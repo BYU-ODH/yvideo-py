@@ -1,0 +1,15 @@
+<button type="button"
+        class="setting-toggle"
+        role="switch"
+        aria-label="{{ aria_label }}"
+        aria-checked="{{ checked|yesno:'true,false,false' }}"
+        data-update-url="{{ update_url }}"
+        data-checked-word="{{ checked_word }}"
+        data-unchecked-word="{{ unchecked_word }}">
+    <span class="setting-toggle-track" aria-hidden="true">
+        <span class="setting-toggle-peg"></span>
+    </span>
+    {% if checked_word and unchecked_word %}
+        <span class="setting-toggle-text">{% if checked %}{{ checked_word }}{% else %}{{ unchecked_word }}{% endif %}</span>
+    {% endif %}
+</button>
