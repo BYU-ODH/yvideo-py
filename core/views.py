@@ -16,6 +16,7 @@ from django.db import transaction
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.http import HttpResponse
 from django.http import HttpResponseBadRequest
@@ -69,6 +70,7 @@ from .permissions import playlist_read_required
 from .permissions import playlist_write_required
 from .utils import display_yearterm
 from .utils import estimate_current_yearterm
+from .utils import title_sort
 from .youtube_utils import get_or_create_youtube_resource
 from .youtube_utils import parse_youtube_video_id
 from .youtube_utils import youtube_video_id_for_content
@@ -1105,7 +1107,11 @@ def render_create_from_resource_resources(request, playlist):
     return render(
         request,
         "core/partials/resource_list.html",
-        {"resources": request.user.accessible_resources()},
+        {
+            "resources": request.user.accessible_resources().order_by(
+                title_sort("name"), Lower("name_disambiguator"), "pk"
+            )
+        },
     )
 
 
@@ -1320,7 +1326,7 @@ def _search_resources(user, query):
             | Q(resource_files__barcode=query)
         )
         .distinct()
-        .order_by("name", "name_disambiguator")
+        .order_by(title_sort("name"), Lower("name_disambiguator"))
         .prefetch_related(_barcoded_files("resource_files"))[:SEARCH_RESULT_LIMIT]
     )
     accessible_ids = set(

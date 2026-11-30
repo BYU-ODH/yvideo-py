@@ -1,6 +1,20 @@
 {% extends "core/partials/modals/user_view_modal.html" %}
 
+{% load static %}
+
 {% block modal_title %}Select a Resource{% endblock %}
 {% block modal_body %}
+    <div class="resource-search-bar">
+        <div class="search-wrapper">
+            <input type="text"
+                   id="resource-search"
+                   class="list-search-input"
+                   placeholder="Search"
+                   aria-label="Search resources"
+                   autofocus>
+            <img src="{% static 'img/search-icon.svg' %}" class="search-icon" alt="">
+        </div>
+    </div>
     <div id="modal-resource-list"></div>
+    <p id="resource-search-status" role="status"></p>
 {% endblock %}

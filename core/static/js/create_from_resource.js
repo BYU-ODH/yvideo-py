@@ -58,6 +58,18 @@ function setupResourceDetailHandlers(
   }
 }
 
+function filterResources(searchInput, resourceList, searchStatus) {
+  const searchText = searchInput.value.toLowerCase();
+  const resourceDetails = resourceList.querySelectorAll(".resource-details");
+  let anyMatch = false;
+  for (const resourceDetail of resourceDetails) {
+    const name = resourceDetail.querySelector(".resource-detail-title").textContent.toLowerCase();
+    resourceDetail.hidden = !name.includes(searchText);
+    anyMatch ||= !resourceDetail.hidden;
+  }
+  searchStatus.textContent = anyMatch || resourceDetails.length === 0 ? "" : "No matching resources.";
+}
+
 function setupPlaylistResourcePicker() {
   const openButton = document.getElementById("add-from-resource-button");
   if (!openButton) {
@@ -69,6 +81,9 @@ function setupPlaylistResourcePicker() {
   const resourcePickerModal = document.getElementById("select-resource-dialog");
   const resourceList = document.getElementById("modal-resource-list");
   const formModal = document.getElementById("create-from-resource-modal");
+  const searchInput = document.getElementById("resource-search");
+  const searchStatus = document.getElementById("resource-search-status");
+  searchInput.addEventListener("input", () => filterResources(searchInput, resourceList, searchStatus));
 
   openButton.addEventListener("click", async () => {
     const response = await fetch(
@@ -85,6 +100,8 @@ function setupPlaylistResourcePicker() {
     }
 
     resourceList.innerHTML = resourceListHTML;
+    searchInput.value = "";
+    searchStatus.textContent = "";
     setupResourceDetailHandlers(
       resourceList,
       playlistId,

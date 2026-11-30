@@ -1845,9 +1845,14 @@ dialog .assignment-search-input {
 
 /* Video Page */
 #modal-resource-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 320px));
-    gap: 30px;
+    column-width: 280px;
+    column-gap: 30px;
+}
+
+#modal-resource-list .resource-details {
+    break-inside: avoid;
+    max-width: 320px;
+    margin-bottom: 30px;
 }
 
 .video-item-title {
@@ -2090,6 +2095,22 @@ dialog .assignment-search-input {
 #select-resource-dialog .user-view-modal-body {
     overflow-y: auto;
     max-height: 70vh;
+    padding-top: 0;
+}
+
+#select-resource-dialog .resource-search-bar {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+
+    margin: 0 -2rem;
+    padding: 2rem 2rem 1.5rem;
+
+    background: white;
+}
+
+#select-resource-dialog .list-search-input {
+    border: none;
 }
 
 .content-form-group {

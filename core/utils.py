@@ -1,5 +1,9 @@
 import logging
 
+from django.db.models import Case
+from django.db.models import When
+from django.db.models.functions import Lower
+from django.db.models.functions import Substr
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -99,3 +103,14 @@ def seconds2hms(seconds):
     minutes = int((seconds % 3600) // 60)
     secs = seconds - (hours * 3600 + minutes * 60)
     return f"{hours}:{minutes:02d}:{secs:05.2f}"
+
+
+def title_sort(field):
+    """Sorts a text field ignoring case and a leading "a", "an", or "the"."""
+    lowered = Lower(field)
+    return Case(
+        When(**{f"{field}__istartswith": "the "}, then=Substr(lowered, 5)),
+        When(**{f"{field}__istartswith": "an "}, then=Substr(lowered, 4)),
+        When(**{f"{field}__istartswith": "a "}, then=Substr(lowered, 3)),
+        default=lowered,
+    )
