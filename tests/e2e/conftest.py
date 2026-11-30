@@ -55,6 +55,32 @@ _EDITOR_READY = """(video) => {
 }"""
 
 
+def pytest_addoption(parser):
+    parser.addoption(
+        "--shard",
+        metavar="K/N",
+        help="run only the Kth of N interleaved slices of the collected tests",
+    )
+
+
+# Last, so a shard is cut from what is left after -k/-m deselection and the slices stay even.
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    shard = config.getoption("shard")
+    if not shard:
+        return
+    try:
+        k, n = (int(part) for part in shard.split("/"))
+    except ValueError:
+        k = n = 0
+    if not 1 <= k <= n:
+        raise pytest.UsageError(f"--shard must be K/N with 1 <= K <= N, got {shard}")
+    # Interleaved, so the tests of one slow file are spread across every shard.
+    deselected = [item for i, item in enumerate(items) if i % n != k - 1]
+    items[:] = items[k - 1 :: n]
+    config.hook.pytest_deselected(items=deselected)
+
+
 @pytest.fixture
 def seeded_demo_data(settings, tmp_path, transactional_db):
     media_root = tmp_path / "media"
