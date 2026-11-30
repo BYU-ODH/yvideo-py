@@ -86,17 +86,19 @@
                                                 title="Copy video link">
                                             <img src="{% static 'img/link.svg' %}" alt="L">
                                         </button>
-                                        <button type="button"
-                                                class="setting-toggle"
-                                                role="switch"
-                                                aria-label="Publish {{ content.display_name }}"
-                                                aria-checked="{{ content.published|yesno:'true,false' }}"
-                                                {% if can_edit %}data-publish-url="{% url 'update_content' content.id %}"{% else %}disabled{% endif %}>
-                                            <span class="setting-toggle-track" aria-hidden="true">
-                                                <span class="setting-toggle-peg"></span>
-                                            </span>
-                                            <span class="setting-toggle-text">{% if content.published %}Published{% else %}Unpublished{% endif %}</span>
-                                        </button>
+                                        {% if can_edit %}
+                                            <button type="button"
+                                                    class="setting-toggle"
+                                                    role="switch"
+                                                    aria-label="Publish {{ content.display_name }}"
+                                                    aria-checked="{{ content.published|yesno:'true,false' }}"
+                                                    data-publish-url="{% url 'update_content' content.id %}">
+                                                <span class="setting-toggle-track" aria-hidden="true">
+                                                    <span class="setting-toggle-peg"></span>
+                                                </span>
+                                                <span class="setting-toggle-text">{% if content.published %}Published{% else %}Unpublished{% endif %}</span>
+                                            </button>
+                                        {% endif %}
                                     </div>
                                 </div>
                             {% empty %}
