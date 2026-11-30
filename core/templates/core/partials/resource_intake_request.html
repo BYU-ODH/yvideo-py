@@ -82,7 +82,23 @@
                                         {{ form.resource_title }}
                                     </div>
                                     <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator</label>
+                                        <div class="label-with-info">
+                                            <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
+                                            <button type="button"
+                                                    class="info-button"
+                                                    popovertarget="title-disambiguator-info"
+                                                    aria-label="About title disambiguator"
+                                                    title="About title disambiguator">
+                                                <span aria-hidden="true">ⓘ</span>
+                                            </button>
+                                            <div id="title-disambiguator-info" class="info-popover" popover>
+                                                <p>
+                                                    The disambiguator is shown in parentheses after the title to tell this resource apart from others with the same or a similar name.
+                                                    For example: <i>Hamlet (1996, Kenneth Branagh)</i>.
+                                                </p>
+                                                <p>Useful details include the release year, director, a starring actor or actress, studio, publisher, or country.</p>
+                                            </div>
+                                        </div>
                                         {{ form.resource_name_disambiguator }}
                                     </div>
                                     <div class="resource-intake-form-group">

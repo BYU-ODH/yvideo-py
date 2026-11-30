@@ -534,6 +534,21 @@ def test_the_resource_request_form_has_no_a11y_violations_when_it_rejects_a_subm
     assert_no_violations(page, "the rejected resource request form")
 
 
+def test_the_title_disambiguator_info_popover_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=Grid")
+
+    page.locator("#resource-intake-details > summary").click()
+    page.get_by_role("button", name="About title disambiguator").click()
+    expect(page.locator("#title-disambiguator-info")).to_be_visible()
+
+    assert_no_violations(
+        page, "the title disambiguator info popover", include=["#resource-intake-form"]
+    )
+
+
 # ---------------------------------------------------------------------- player states
 
 

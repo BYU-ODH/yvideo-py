@@ -2341,7 +2341,7 @@ class ResourceIntakeRequest(models.Model):
         max_length=200,
         blank=True,
         default="",
-        help_text="Provide some information that would differentiate this resource from another of the same name (e.g. release year, starting actor/actress, or director)",
+        help_text="Provide some information that would differentiate this resource from another of the same name (e.g. release year, starring actor/actress, or director)",
     )
     imdb_link = models.URLField(default="", blank=True)
     audio_language = models.ForeignKey(
