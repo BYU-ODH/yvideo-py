@@ -773,17 +773,20 @@ def unassign_playlist_from_course(request, playlist):
 
 
 @require_POST
-@playlist_write_required
 def update_playlist_settings(request, playlist):
     form = PlaylistSettingsForm(request.POST)
     if form.is_valid():
+        # there are two user permissions that can change a value in the PlaylistSettingsForm:
+        # user.is_ic_editor and playlist.can_be_edited_by. A user may have one, both, or none
+        # of these permissions
         try:
-            playlist.archived = form.cleaned_data["archived"]
-            if form.cleaned_data["archived"]:
-                playlist.published = False
-            else:
-                playlist.published = form.cleaned_data["published"]
-            # Only IC editors see (and so submit) the field.
+            if playlist.can_be_edited_by(request.user):
+                playlist.archived = form.cleaned_data["archived"]
+                if form.cleaned_data["archived"]:
+                    playlist.published = False
+                else:
+                    playlist.published = form.cleaned_data["published"]
+
             if request.user.is_ic_editor:
                 playlist.is_ic = form.cleaned_data["is_ic"]
             playlist.save()
