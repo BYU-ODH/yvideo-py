@@ -1,0 +1,10 @@
+{% extends "core/user_guide/base.html" %}
+
+{% block guide_content %}
+    <p>
+        The Skip tool makes the video jump directly from the Start Time to the End Time,
+        effectively removing the selected section of the video.
+    </p>
+    <h2>Add a Skip item</h2>
+    {% include "core/user_guide/partials/add_tool_steps.html" with tool_name="Skip" %}
+{% endblock %}
