@@ -1119,6 +1119,7 @@ def render_create_from_resource_form(request, playlist, resource_id):
 
         context = {
             "playlist_id": playlist.pk,
+            "title": str(resource),
             "options": resource.resource_files.filter(is_projection_file=False),
         }
         return render(request, "core/partials/create_from_resource_form.html", context)
