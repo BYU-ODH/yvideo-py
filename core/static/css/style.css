@@ -1095,6 +1095,28 @@ button:hover {
     padding: 0 clamp(16px, 5vw, 80px);
 }
 
+.playlist-card {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+
+    border-radius: var(--basic-border-radius);
+
+    text-decoration: none;
+
+    box-shadow: 0 0 5px var(--box-shadow-color);
+}
+
+.playlist-card .tile-body {
+    padding: 10px;
+    background-color: white;
+}
+
+.playlist-card .tile-body p {
+    margin: 0;
+    color: black;
+}
+
 .playlist-header-name {
     font-weight: bold;
 }
@@ -2262,6 +2284,10 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     background-position: center;
     background-size: cover;
+}
+
+.playlist-card .thumbnail {
+    border-radius: 0;
 }
 
 .thumbnail-text {
