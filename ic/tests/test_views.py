@@ -231,6 +231,64 @@ class PlaylistToggleTests(ICTempDirsMixin, TestCase):
             playlist.refresh_from_db()
             self.assertEqual(playlist.is_ic, expected)
 
+    def test_nonowner_ic_editor_can_only_change_is_ic(self):
+        editor = make_ic_editor()
+        self.client.force_login(editor)
+
+        for is_ic in (True, False):
+            with self.subTest(is_ic=is_ic):
+                playlist = PlaylistFactory(
+                    published=True, archived=False, is_ic=not is_ic
+                )
+                self.assertFalse(playlist.can_be_edited_by(editor))
+
+                response = self.client.post(
+                    reverse("update_playlist_settings", args=[playlist.pk]),
+                    {
+                        "published": "",
+                        "archived": "on",
+                        "is_ic": "on" if is_ic else "",
+                    },
+                )
+
+                self.assertEqual(response.status_code, 200)
+                playlist.refresh_from_db()
+                self.assertEqual(playlist.is_ic, is_ic)
+                self.assertTrue(playlist.published)
+                self.assertFalse(playlist.archived)
+
+    def test_non_ic_owner_can_change_settings_but_not_is_ic(self):
+        owner = UserFactory(instructor=True)
+        self.assertFalse(owner.is_ic_editor)
+        self.client.force_login(owner)
+
+        for is_ic, published, archived in (
+            (False, True, False),
+            (True, False, True),
+        ):
+            with self.subTest(is_ic=is_ic, published=published, archived=archived):
+                playlist = PlaylistFactory(
+                    owner=owner,
+                    published=not published,
+                    archived=not archived,
+                    is_ic=is_ic,
+                )
+
+                response = self.client.post(
+                    reverse("update_playlist_settings", args=[playlist.pk]),
+                    {
+                        "published": "on" if published else "",
+                        "archived": "on" if archived else "",
+                        "is_ic": "" if is_ic else "on",
+                    },
+                )
+
+                self.assertEqual(response.status_code, 200)
+                playlist.refresh_from_db()
+                self.assertEqual(playlist.published, published)
+                self.assertEqual(playlist.archived, archived)
+                self.assertEqual(playlist.is_ic, is_ic)
+
 
 @override_settings(IC_SYNC_TOKEN="booth-token")
 class SyncAPITests(ICTempDirsMixin, TestCase):
