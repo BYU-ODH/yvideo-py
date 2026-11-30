@@ -175,7 +175,7 @@ class Resource(models.Model):
         """Every instructor may reach a resource BYU itself holds a copy of."""
         return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
 
-    def _normalize_text_fields(self):
+    def normalize_text_fields(self):
         for field in self._meta.fields:
             value = getattr(self, field.attname)
             if isinstance(field, models.CharField) and isinstance(value, str):
@@ -185,11 +185,11 @@ class Resource(models.Model):
         # Runs before constraint validation, so a name that differs from an
         # existing one only by spacing is reported as a duplicate.
         super().clean()
-        self._normalize_text_fields()
+        self.normalize_text_fields()
 
     @transaction.atomic
     def save(self, *args, **kwargs):
-        self._normalize_text_fields()
+        self.normalize_text_fields()
         if not self.imdb_id:
             # Normalize to NULL (rather than saving "" verbatim) so that two
             # Resources created concurrently without an explicit imdb_id don't

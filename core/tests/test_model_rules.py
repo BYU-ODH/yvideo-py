@@ -248,12 +248,12 @@ class IntakeRequestTests(TestCase):
 
     def test_request_titles_are_saved_with_normalized_whitespace(self):
         self.submit(
-            resource_title="Le \t Fabuleux ", resource_name_disambiguator="2001"
+            resource_title="Le \t Fabuleux ", resource_name_disambiguator=" 2001  film"
         )
 
-        self.assertEqual(
-            ResourceIntakeRequest.objects.get().resource_title, "Le Fabuleux"
-        )
+        intake_request = ResourceIntakeRequest.objects.get()
+        self.assertEqual(intake_request.resource_title, "Le Fabuleux")
+        self.assertEqual(intake_request.resource_name_disambiguator, "2001 film")
 
     def test_a_title_differing_only_by_spacing_is_reported_as_a_duplicate(self):
         self.submit(resource_title="Le Fabuleux")

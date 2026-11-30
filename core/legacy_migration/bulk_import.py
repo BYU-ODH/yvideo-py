@@ -591,7 +591,7 @@ class LegacyBulkImporter:
 
     def _save(self, target):
         if isinstance(target, Resource):
-            target._normalize_text_fields()
+            target.normalize_text_fields()
         for field in target._meta.fields:
             value = getattr(target, field.attname)
             if (
