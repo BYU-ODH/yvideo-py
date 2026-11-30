@@ -30,6 +30,8 @@ PERMISSION_EXEMPT_VIEWS = {
     "create_playlist": "instructor_required; there is no object yet",
     "display_annotation_set_create_option": "static form fragment, no object",
     "display_annotation_set_import_option": "static form fragment, no object",
+    # Has complex permissions relevant to only this view.
+    "update_playlist_settings": "allows changes to different playlist attributes based on what the user is authorized to edit",
 }
 
 # Methods that change state. A view answering one of these without a method guard also
