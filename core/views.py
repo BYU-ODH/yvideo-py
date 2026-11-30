@@ -773,12 +773,14 @@ def unassign_playlist_from_course(request, playlist):
 
 
 @require_POST
-def update_playlist_settings(request, playlist):
+def update_playlist_settings(request, playlist_id):
+    """This method should remain locked down such that only the ic editor can make changes to playlist.is_ic
+    and only users authorized to edit the playlist can make changes to the other fields."""
     form = PlaylistSettingsForm(request.POST)
+    playlist = get_object_or_404(Playlist, pk=playlist_id)
+    if not playlist.can_be_edited_by(request.user) and not request.user.is_ic_editor:
+        return HttpResponse(status=403)
     if form.is_valid():
-        # there are two user permissions that can change a value in the PlaylistSettingsForm:
-        # user.is_ic_editor and playlist.can_be_edited_by. A user may have one, both, or none
-        # of these permissions
         try:
             if playlist.can_be_edited_by(request.user):
                 playlist.archived = form.cleaned_data["archived"]
