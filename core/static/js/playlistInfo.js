@@ -101,36 +101,47 @@ function setupPlaylistSettings() {
     e.preventDefault();
   });
 
-  playlistContent.addEventListener("click", async (e) => {
-    const checkboxButton = e.target.closest(".playlist-setting-checkbox-button");
-    if (checkboxButton) {
-      const settingCheckbox = checkboxButton.querySelector("input[type='checkbox']");
-      if (!settingCheckbox) return;
-      settingCheckbox.checked = !settingCheckbox.checked;
-
+  playlistContent.addEventListener("change", async (e) => {
+    const settingCheckbox = e.target.closest(".playlist-setting-input");
+    if (settingCheckbox) {
       const playlistSettings = document.getElementById("playlist-settings");
       if (!playlistSettings) return;
 
       const settingsData = new FormData(playlistSettings);
 
       // We don't want the user to make another change while request is in flight
-      const inputs = playlistSettings.querySelectorAll(".playlist-setting-input");
+      const inputs = [...playlistSettings.querySelectorAll(".playlist-setting-input")];
+      const wasDisabled = inputs.map((input) => input.disabled);
       for (let input of inputs) {
         input.disabled = true;
       }
 
-      const result = await fetch(playlistSettings.action, {
-        method: playlistSettings.method,
-        body: settingsData
-      });
-      if (!result.ok) {
-        displayUserMessage("error", "The playlist settings could not be updated. Please refresh the page.");
+      // Undo the unsaved toggle so the buttons still match what is saved.
+      const restoreInputs = () => {
+        settingCheckbox.checked = !settingCheckbox.checked;
+        inputs.forEach((input, i) => { input.disabled = wasDisabled[i]; });
+        settingCheckbox.focus();
+      };
+
+      let result;
+      try {
+        result = await fetch(playlistSettings.action, {
+          method: playlistSettings.method,
+          body: settingsData
+        });
+      } catch {
+        result = null;
+      }
+      if (!result?.ok) {
+        restoreInputs();
+        displayUserMessage("error", "The playlist settings could not be updated. Please try again.");
         return;
       }
 
       try {
         const updatedForm = await result.text();
         playlistSettings.outerHTML = updatedForm;
+        document.getElementById(settingCheckbox.id)?.focus();
         displayUserMessage("success", "The playlist settings were updated successfully");
       }
       catch {
@@ -148,6 +159,22 @@ function setupPlaylistSettings() {
 function markInvalid(field) {
   field?.classList.add("invalid-input");
   field?.setAttribute("aria-invalid", "true");
+}
+
+// Swapping in a re-rendered form drops focus, so move it to the first problem; screen
+// readers then read that field's error, or the form-wide errors.
+function focusFirstError(form, errorsSelector) {
+  const target = form.querySelector("[aria-invalid='true']") ?? form.querySelector(errorsSelector);
+  target?.focus();
+}
+
+// Reopening a dialog should not show errors from an earlier attempt.
+function clearFormErrors(form) {
+  form.querySelectorAll(".errorlist").forEach((list) => list.remove());
+  form.querySelectorAll("[aria-invalid='true']").forEach((field) => {
+    field.classList.remove("invalid-input");
+    field.removeAttribute("aria-invalid");
+  });
 }
 
 function clearInvalid(event) {
@@ -195,6 +222,11 @@ function setupAssignCourses() {
     }
   });
 
+  addDialog.addEventListener("close", () => {
+    const form = addDialog.querySelector("form[data-course-assignment-form]");
+    if (form) clearFormErrors(form);
+  });
+
   for (const dialog of [addDialog, editDialog]) {
     dialog.addEventListener("invalid", (event) => markInvalid(event.target), true);
     dialog.addEventListener("input", clearInvalid);
@@ -227,6 +259,7 @@ function setupAssignCourses() {
           form.replaceWith(updatedForm);
           const invalidFields = updatedForm.querySelectorAll("[aria-invalid='true']");
           invalidFields.forEach(markInvalid);
+          focusFirstError(updatedForm, "[data-course-form-errors]");
           return;
         }
         if (!response.ok) throw new Error("Assignment failed");
@@ -261,7 +294,7 @@ function setupUnassignCourses() {
       yearterm: semesterSelector.value
     };
     const semester = semesterSelector.selectedOptions[0].textContent.trim();
-    description.textContent = `Remove ${courseToUnassign.dept} ${courseToUnassign.catalog_number}, and its sections from this playlist for ${semester}?`;
+    description.textContent = `Remove ${courseToUnassign.dept} ${courseToUnassign.catalog_number} and its sections from this playlist for ${semester}?`;
     confirmButton.disabled = requestPending;
   });
 
@@ -276,14 +309,22 @@ function setupUnassignCourses() {
     requestPending = true;
     confirmButton.disabled = true;
 
-    await fetch(confirmButton.dataset.unassignUrl, {
-      method: "POST",
-      headers: {
-        "X-CSRFToken": getCSRFToken(),
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(target)
-    });
+    try {
+      await fetch(confirmButton.dataset.unassignUrl, {
+        method: "POST",
+        headers: {
+          "X-CSRFToken": getCSRFToken(),
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(target)
+      });
+    } catch {
+      displayUserMessage("error", "The course could not be removed from the playlist. Please try again.");
+      requestPending = false;
+      confirmButton.disabled = !courseToUnassign;
+      return;
+    }
+    // The server queues its success or error message for the reloaded page to show.
     window.location.reload();
   });
 }
@@ -296,6 +337,23 @@ function setupAssignMember(dialogId) {
   dialog.addEventListener("invalid", (event) => markInvalid(event.target), true);
   dialog.addEventListener("input", clearInvalid);
   dialog.addEventListener("change", clearInvalid);
+
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.name === "search") event.preventDefault();
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+
+    // Arrow keys step between the search field and its results, like Tab and Shift+Tab.
+    const form = event.target.closest("form[data-individual-assignment-form]");
+    if (!form) return;
+    const items = [
+      form.elements.namedItem("search"),
+      ...form.querySelectorAll("button[data-individual-user-id]:not(:disabled)"),
+    ];
+    const index = items.indexOf(event.target);
+    if (index === -1) return;
+    event.preventDefault();
+    items[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
+  });
 
   dialog.addEventListener("submit", async (event) => {
     const form = event.target;
@@ -334,9 +392,10 @@ function setupAssignMember(dialogId) {
         form.replaceWith(updatedForm);
         const invalidFields = updatedForm.querySelectorAll("[aria-invalid='true']");
         invalidFields.forEach(markInvalid);
+        focusFirstError(updatedForm, "[data-assignment-form-errors]");
         return;
       }
-      if (response.status !== 200) throw new Error("Assignment failed");
+      if (!response.ok) throw new Error("Assignment failed");
       window.location.reload();
     } catch {
       displayUserMessage("error", "Could not assign this person to the playlist. Please try again.")
@@ -353,6 +412,13 @@ function setupAssignMember(dialogId) {
   dialog.addEventListener("close", () => {
     clearTimeout(searchTimeout);
     ++requestId;
+    const form = dialog.querySelector("form[data-individual-assignment-form]");
+    if (!form) return;
+    clearFormErrors(form);
+    form.elements.namedItem("search").value = "";
+    form.elements.namedItem("user_id").value = "";
+    form.querySelector("[data-individual-search-results]").replaceChildren();
+    form.querySelector("[data-assignment-form-errors]").hidden = true;
   });
 
   dialog.addEventListener("input", (event) => {
@@ -367,6 +433,7 @@ function setupAssignMember(dialogId) {
 
     results.replaceChildren();
     errors.hidden = true;
+    if (!query) return;
     searchTimeout = setTimeout(async () => {
       const body = new FormData();
       body.append("search", query);
@@ -446,7 +513,7 @@ function initialize() {
   setupUnassignCourses();
   const playlistNameWrapper = document.getElementById("playlist-name-wrapper");
   const playlistId = getPlaylistIdValue();
-  if (playlistNameWrapper && playlistId !== undefined) {
+  if (playlistNameWrapper?.querySelector("button") && playlistId !== undefined) {
     setupInPlaceFieldEdit(playlistNameWrapper, `/playlists/${playlistId}/change-name/`, {
       onSuccess: () => {
         const playlistTitle = playlistNameWrapper.querySelector("h3");

@@ -13,7 +13,6 @@ from django.contrib.messages.storage.base import Message
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import IntegrityError
 from django.db import transaction
-from django.db.models import Count
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
 from django.db.models import Q
@@ -545,104 +544,83 @@ def playlist_info(request, playlist):
         if not can_edit:
             contents = contents.filter(published=True)
         contents = [(content, Thumbnail.for_item(content)) for content in contents]
-        now = timezone.now()
-
-        # If the user refreshes the page after selecting yearterm, we want to preserve that selection
-        yearterm = request.GET.get("yearterm")
-
-        yearterms = list(YearTerm.objects.all())
-        if yearterm is None:
-            for term in yearterms:
-                if term.start_date_time <= now < term.end_date_time:
-                    yearterm = term.yearterm
-                    break
-            if yearterm is None:
-                yearterm = estimate_current_yearterm(timezone.localdate(now))
-
-        if not re.fullmatch(r"[0-9]{4}[1345]", yearterm):
-            return HttpResponseBadRequest("Select a valid semester.")
-        assigned_courses = get_assigned_courses(playlist, yearterm)
-        available_yearterms = [
-            {"value": value, "label": display_yearterm(value)}
-            for value in sorted({term.yearterm for term in yearterms} | {yearterm})
-        ]
-
-        accesses = (
-            PlaylistUserAccess.objects.filter(playlist=playlist)
-            .exclude(user_id=playlist.owner_id)
-            .select_related("user")
-            .order_by("user__last_name", "user__username")
-            if can_edit
-            else []
-        )
-        individual_accesses = []
-        collaborator_accesses = []
-        for access in accesses:
-            if access.playlist_role == PlaylistRole.STUDENT:
-                individual_accesses.append(access)
-            elif access.playlist_role == PlaylistRole.COLLABORATOR:
-                collaborator_accesses.append(access)
 
         context = {
             "playlist": playlist,
             "contents": contents,
             "thumbnail": Thumbnail.for_item(playlist) if can_edit else None,
             "can_edit": can_edit,
-            "can_administer": playlist.can_be_administered_by(request.user),
             "form": PlaylistSettingsForm(instance=playlist),
-            "assigned_courses": assigned_courses,
-            "individual_accesses": individual_accesses,
-            "collaborator_accesses": collaborator_accesses,
-            "assign_individual_form": AssignIndividualForm(
-                playlist=playlist, auto_id="assign-individual-%s"
-            )
-            if can_edit
-            else None,
-            "assign_collaborator_form": AssignIndividualForm(
-                playlist=playlist,
-                allow_reassignment=True,
-                auto_id="assign-collaborator-%s",
-            )
-            if playlist.can_be_administered_by(request.user)
-            else None,
-            "available_yearterms": available_yearterms,
-            "selected_yearterm": yearterm,
-            "assign_courses_form": AssignCoursesForm(auto_id="assign-courses-%s")
-            if can_edit
-            else None,
             "breadcrumbs": breadcrumb_trail((playlist.name, None)),
         }
+        if can_edit:
+            context_or_error = _playlist_editing_context(request, playlist)
+            if isinstance(context_or_error, HttpResponse):
+                return context_or_error
+            context.update(context_or_error)
         return render(request, "core/playlist_info.html", context)
     except Exception as e:
         logger.error(f"Failed to retrieve playlist info. Exception: {e}")
         return HttpResponseServerError()
 
 
-@require_POST
-@playlist_write_required
-def render_course_assignment(request, playlist):
-    try:
-        parsed_data = json.loads(request.body)
-        semester = parsed_data["semester"]
-        year = parsed_data["year"]
+def _playlist_editing_context(request, playlist):
+    """The course and people panels, which only editors see."""
+    now = timezone.now()
 
-        # perform some minimal sanitation since we are passing this value into the db
-        if len(semester) > 1 or len(year) > 4:
-            return HttpResponseBadRequest()
+    # If the user refreshes the page after selecting yearterm, we want to preserve that selection
+    yearterm = request.GET.get("yearterm")
 
-        return render_course_assignment_partial(request, playlist, f"{year}{semester}")
+    yearterms = list(YearTerm.objects.all())
+    if yearterm is None:
+        for term in yearterms:
+            if term.start_date_time <= now < term.end_date_time:
+                yearterm = term.yearterm
+                break
+        if yearterm is None:
+            yearterm = estimate_current_yearterm(timezone.localdate(now))
 
-    except Exception:
-        logger.exception("Failed to render course assignment information.")
-        return HttpResponseServerError()
+    if not re.fullmatch(r"[0-9]{4}[1345]", yearterm):
+        return HttpResponseBadRequest("Select a valid semester.")
+    available_yearterms = [
+        {"value": value, "label": display_yearterm(value)}
+        for value in sorted({term.yearterm for term in yearterms} | {yearterm})
+    ]
 
-
-def render_course_assignment_partial(request, playlist, yearterm):
-    return render(
-        request,
-        "core/partials/course_assignment.html",
-        {"assigned_courses": get_assigned_courses(playlist, yearterm)},
+    individual_accesses = []
+    collaborator_accesses = []
+    accesses = (
+        PlaylistUserAccess.objects.filter(playlist=playlist)
+        .exclude(user_id=playlist.owner_id)
+        .select_related("user")
+        .order_by("user__last_name", "user__username")
     )
+    for access in accesses:
+        if access.playlist_role == PlaylistRole.STUDENT:
+            individual_accesses.append(access)
+        elif access.playlist_role == PlaylistRole.COLLABORATOR:
+            collaborator_accesses.append(access)
+
+    can_administer = playlist.can_be_administered_by(request.user)
+    return {
+        "can_administer": can_administer,
+        "assigned_courses": get_assigned_courses(playlist, yearterm),
+        "individual_accesses": individual_accesses,
+        "collaborator_accesses": collaborator_accesses,
+        "assign_individual_form": AssignIndividualForm(
+            playlist=playlist, auto_id="assign-individual-%s"
+        ),
+        "assign_collaborator_form": AssignIndividualForm(
+            playlist=playlist,
+            allow_reassignment=True,
+            auto_id="assign-collaborator-%s",
+        )
+        if can_administer
+        else None,
+        "available_yearterms": available_yearterms,
+        "selected_yearterm": yearterm,
+        "assign_courses_form": AssignCoursesForm(auto_id="assign-courses-%s"),
+    }
 
 
 @require_POST
@@ -662,11 +640,11 @@ def assign_playlist_to_course(request, playlist):
         )
 
     try:
-        form.save(playlist=playlist, yearterm=form.cleaned_data["yearterm"])
+        form.save(playlist=playlist)
     except Exception:
         logger.exception("Failed to assign courses to playlist %s", playlist.pk)
         return HttpResponseServerError()
-    return JsonResponse({"success": True})
+    return HttpResponse(status=204)
 
 
 @require_GET
@@ -680,10 +658,6 @@ def prepare_playlist_course_edit_form(request, playlist):
         )
     )
     if not courses:
-        logger.error(
-            f"There are no courses with dept {request.GET.get('dept')}, catalog number {request.GET.get('catalog_number')}, and yearterm {request.GET.get('yearterm')} associated with this playlist ({playlist.id})"
-        )
-        messages.error(request, "The course you are trying to edit could not be found.")
         return HttpResponse(status=404)
     course = courses[0]
     form = EditAssignedCoursesForm(
@@ -724,9 +698,7 @@ def update_playlist_course_sections(request, playlist):
     # save new additions and then remove any missing sections
     try:
         with transaction.atomic():
-            courses = form.save(
-                playlist=playlist, yearterm=form.cleaned_data["yearterm"]
-            )
+            courses = form.save(playlist=playlist)
             playlist.courses.remove(
                 *(original_course_ids - {course.pk for course in courses})
             )
@@ -736,22 +708,7 @@ def update_playlist_course_sections(request, playlist):
         )
         return HttpResponseServerError()
 
-    # rebuild form to refresh UI
-    sections = playlist.courses.filter(
-        dept=form.cleaned_data["dept"],
-        catalog_number=form.cleaned_data["catalog_number"],
-        yearterm=form.cleaned_data["yearterm"],
-    ).values_list("section_number", flat=True)
-    form = EditAssignedCoursesForm(
-        initial={
-            **form.cleaned_data,
-            "sections": ", ".join(sections),
-            "original_dept": form.cleaned_data["dept"],
-            "original_catalog_number": form.cleaned_data["catalog_number"],
-        },
-        auto_id="edit-courses-%s",
-    )
-    return render_edit_playlist_courses_form(request, playlist, form)
+    return HttpResponse(status=204)
 
 
 def render_edit_playlist_courses_form(request, playlist, form, *, status=200):
@@ -829,8 +786,7 @@ def update_playlist_settings(request, playlist):
             # Only IC editors see (and so submit) the field.
             if request.user.is_ic_editor:
                 playlist.is_ic = form.cleaned_data["is_ic"]
-            with transaction.atomic():
-                playlist.save()
+            playlist.save()
             return render(
                 request,
                 "core/partials/playlist_settings.html",
@@ -840,10 +796,8 @@ def update_playlist_settings(request, playlist):
                     "can_edit": playlist.can_be_edited_by(request.user),
                 },
             )
-        except Exception as e:
-            logger.error(
-                f"An error occured while attempting to update playlist settings. {e}"
-            )
+        except Exception:
+            logger.exception("Failed to update settings for playlist %s", playlist.pk)
             return HttpResponseServerError()
     else:
         return HttpResponseBadRequest()
@@ -852,32 +806,37 @@ def update_playlist_settings(request, playlist):
 @require_POST
 @playlist_write_required
 def update_playlist_name(request, playlist):
-    parsed_body = json.loads(request.body)
-    update_fields = []
-    if "new_value" in parsed_body:
-        # name change only. see utils.js::setupInPlaceFieldEdit
-        new_name = parsed_body["new_value"]
-        if new_name is None:
-            return HttpResponseBadRequest()
-        new_name = new_name.strip()
-        if new_name == "":
-            messages.error(request, "A playlist name cannot be blank")
-            return HttpResponseBadRequest()
-        playlist.name = new_name[:255]
-        update_fields.append("name")
+    # see utils.js::setupInPlaceFieldEdit
+    try:
+        new_name = json.loads(request.body)["new_value"]
+    except (json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError):
+        return HttpResponseBadRequest()
+    if not isinstance(new_name, str):
+        return HttpResponseBadRequest()
+    new_name = new_name.strip()
+    # Messages go in the body because the page does not reload; utils.js shows text/plain bodies.
+    if new_name == "":
+        return HttpResponseBadRequest(
+            "A playlist name cannot be blank.", content_type="text/plain"
+        )
+    playlist.name = new_name[:255]
 
     try:
+        # Its own savepoint, so a duplicate name doesn't break any enclosing transaction.
         with transaction.atomic():
-            playlist.save(update_fields=update_fields)
-            return HttpResponse(status=200)
-
-    except Exception as e:
-        logger.exception(e)
-        messages.error(
-            request,
-            "An error occurred while attempting to update the playlist. Your changes have been reverted.",
+            playlist.save(update_fields=["name"])
+        return HttpResponse(status=200)
+    except IntegrityError:
+        return HttpResponseBadRequest(
+            "The playlist owner already has a playlist with that name.",
+            content_type="text/plain",
         )
-        return HttpResponseServerError()
+    except Exception:
+        logger.exception("Failed to rename playlist %s", playlist.pk)
+        return HttpResponseServerError(
+            "The playlist could not be renamed. Please try again.",
+            content_type="text/plain",
+        )
 
 
 def scheduled_in_ic_programs(subject):
@@ -889,89 +848,6 @@ def scheduled_in_ic_programs(subject):
         status=409,
         content_type="text/plain",
     )
-
-
-def get_course_access_summary(playlist):
-    """Courses that reach this playlist, and how many students that is.
-
-    The count mirrors Playlist.can_be_viewed_by exactly -- distinct users holding a
-    UserCourses row on a course assigned here whose yearterm is active. Counting
-    any other way would advertise access the app does not actually grant.
-    """
-    yearterms = active_yearterms()
-    # One grouped query rather than a COUNT per course: this runs on the playlist page for
-    # every editor, and a playlist assigned to a dozen sections paid a dozen round trips.
-    # distinct=True because a student enrolled in two sections of the same course is one
-    # person who can see it, which is what can_be_viewed_by would say.
-    counts = (
-        playlist.courses.filter(yearterm__in=yearterms)
-        .values("dept", "catalog_number")
-        .annotate(student_count=Count("usercourses__user", distinct=True))
-        .order_by("dept", "catalog_number")
-    )
-
-    sections = {}
-    for course in playlist.courses.filter(yearterm__in=yearterms).order_by(
-        "section_number"
-    ):
-        sections.setdefault((course.dept, course.catalog_number), []).append(
-            course.section_number
-        )
-
-    return [
-        {
-            "name": f"{row['dept']} {row['catalog_number']}",
-            "section_list": ", ".join(sections[(row["dept"], row["catalog_number"])]),
-            "section_count": len(sections[(row["dept"], row["catalog_number"])]),
-            "student_count": row["student_count"],
-        }
-        for row in counts
-    ]
-
-
-def playlist_members_context(request, playlist):
-    """Renders the assign individuals portion of the playlist assignment panel."""
-    accesses = (
-        PlaylistUserAccess.objects.filter(playlist=playlist)
-        .exclude(user_id=playlist.owner_id)
-        .select_related("user")
-        .order_by("playlist_role", "user__last_name", "user__username")
-    )
-    # A stray role integer degrades to its number instead of raising: migrations 0011 and
-    # 0014 and map_legacy_collection_role cover the values we know about (legacy auditor
-    # and TA), but this now renders on the playlist page itself, so an unknown one would
-    # take the whole page down rather than just this panel.
-    labels = {role.value: role.label for role in PlaylistRole}
-    members = [
-        {
-            "user": access.user,
-            "role": access.playlist_role,
-            "role_label": labels.get(access.playlist_role, str(access.playlist_role)),
-            "may_manage": playlist.can_grant_role(request.user, access.playlist_role),
-        }
-        for access in accesses
-    ]
-    return {
-        "playlist": playlist,
-        "members": members,
-        "course_access": get_course_access_summary(playlist),
-    }
-
-
-def render_playlist_members_roster(request, playlist):
-    """Renders the assigned individuals panel."""
-    return render(
-        request,
-        "core/partials/playlist_members_roster.html",
-        playlist_members_context(request, playlist),
-    )
-
-
-@require_GET
-@playlist_write_required
-def render_playlist_members(request, playlist):
-    """Render the playlist's membership roster."""
-    return render_playlist_members_roster(request, playlist)
 
 
 def _playlist_member_search(request, playlist, *, collaborators=False):
@@ -1052,15 +928,22 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
         auto_id=f"assign-{assignment_kind}-%s",
     )
     if form.is_valid():
-        playlist_role = (
-            PlaylistRole.COLLABORATOR if collaborator else PlaylistRole.STUDENT
-        )
-        PlaylistUserAccess.objects.update_or_create(
-            playlist=playlist,
-            user=form.cleaned_data["user_id"],
-            defaults={"playlist_role": playlist_role},
-        )
-        return HttpResponse(status=200)
+        user = form.cleaned_data["user_id"]
+        if collaborator:
+            PlaylistUserAccess.objects.update_or_create(
+                playlist=playlist,
+                user=user,
+                defaults={"playlist_role": PlaylistRole.COLLABORATOR},
+            )
+        else:
+            # Never overwrite an existing role: a collaborator added by an overlapping
+            # request must not be turned into a student.
+            PlaylistUserAccess.objects.get_or_create(
+                playlist=playlist,
+                user=user,
+                defaults={"playlist_role": PlaylistRole.STUDENT},
+            )
+        return HttpResponse(status=204)
     return render(
         request,
         "core/partials/assign_individual_to_playlist_form.html",
@@ -1096,7 +979,7 @@ def remove_playlist_member(request, playlist, user_id):
         return _member_forbidden("Only the playlist owner can remove that person.")
 
     access.delete()
-    return render_playlist_members_roster(request, playlist)
+    return HttpResponse(status=204)
 
 
 def get_playlist_contents(playlist):

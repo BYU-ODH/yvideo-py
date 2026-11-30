@@ -96,9 +96,11 @@ class AssignCoursesForm(forms.Form):
     dept = Course._meta.get_field("dept").formfield(
         form_class=_UppercaseCharField,
         label="Department",
+        widget=forms.TextInput(attrs={"autofocus": True}),
         validators=Course._meta.get_field("dept").validators,
     )
     catalog_number = Course._meta.get_field("catalog_number").formfield(
+        form_class=_UppercaseCharField,
         validators=Course._meta.get_field("catalog_number").validators,
     )
     sections = forms.CharField(
@@ -111,6 +113,8 @@ class AssignCoursesForm(forms.Form):
         sections = []
         for value in self.cleaned_data["sections"].split(","):
             section = value.strip()
+            if not section:
+                continue
             if not re.fullmatch(r"[0-9]{1,3}", section):
                 raise ValidationError(
                     "Enter section numbers of 1 to 3 digits, separated by commas."
@@ -118,21 +122,22 @@ class AssignCoursesForm(forms.Form):
             section = section_field.clean(section.zfill(3), None)
             if section not in sections:
                 sections.append(section)
+        if not sections:
+            raise ValidationError("Enter at least one section number.")
         return sections
 
     @transaction.atomic
-    def save(self, *, playlist, yearterm):
+    def save(self, *, playlist):
         """Add one course per section without removing existing assignments."""
         if not self.is_valid():
             raise ValueError("Cannot save an invalid course assignment form.")
-        yearterm = Course._meta.get_field("yearterm").clean(yearterm, None)
         courses = []
         for section in self.cleaned_data["sections"]:
             course, _ = Course.objects.get_or_create(
                 dept=self.cleaned_data["dept"],
                 catalog_number=self.cleaned_data["catalog_number"],
                 section_number=section,
-                yearterm=yearterm,
+                yearterm=self.cleaned_data["yearterm"],
             )
             courses.append(course)
         playlist.courses.add(*courses)
@@ -162,7 +167,6 @@ class AssignIndividualForm(forms.Form):
 
     def clean_user_id(self):
         user = self.cleaned_data["user_id"]
-        self.selected_user = user
         if user.pk == self.playlist.owner_id:
             raise ValidationError("This person already owns the playlist.")
         if (

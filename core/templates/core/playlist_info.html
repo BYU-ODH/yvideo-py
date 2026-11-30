@@ -9,15 +9,15 @@
                 <h2>Playlist</h2>
                 <div id="playlist-name-wrapper">
                     <h3>{{ playlist.name }}</h3>
-                    <input type="text"
-                           class="playlist-rename-input hidden"
-                           value="{{ playlist.name }}"
-                           placeholder="{{ playlist.name }}"
-                           aria-label="Rename playlist"
-                           maxlength="255">
                     {% if can_edit %}
+                        <input type="text"
+                               class="playlist-rename-input hidden"
+                               value="{{ playlist.name }}"
+                               placeholder="{{ playlist.name }}"
+                               aria-label="Rename playlist"
+                               maxlength="255">
                         <button class="text-edit-icon-button" aria-label="Edit playlist name">
-                            <img src="{% static 'img/edit.svg' %}" alt="E">
+                            <img src="{% static 'img/edit.svg' %}" alt="">
                         </button>
                     {% endif %}
                 </div>
@@ -35,7 +35,7 @@
                                     command="show-modal">+ Add New Video</button>
                             <button id="playlist-settings-thumbnail"
                                     class="white-button-with-border"
-                                    data-thumbnail-editor-url="/playlists/{{ playlist.id }}/thumbnail/">
+                                    data-thumbnail-editor-url="{% url 'playlist_thumbnail_editor' playlist.pk %}">
                                 Change Thumbnail
                             </button>
                             <button id="playlist-settings-delete"
@@ -84,7 +84,7 @@
                                                 data-video-url="{% url 'player' content.id %}"
                                                 aria-label="Copy video link for {{ content.display_name }}"
                                                 title="Copy video link">
-                                            <img src="{% static 'img/link.svg' %}" alt="L">
+                                            <img src="{% static 'img/link.svg' %}" alt="">
                                         </button>
                                         {% if can_edit %}
                                             <button type="button"
@@ -117,7 +117,7 @@
                                 <div class="column-flex">
                                     <div id="assigned-courses">
                                         <p class="pnc-section-header">Courses</p>
-                                        <div id="playlist-semseter-selector-wrapper" class="row-flex">
+                                        <div id="playlist-semester-selector-wrapper" class="row-flex">
                                             <label for="playlist-semester-selector">Semester</label>
                                             <select id="playlist-semester-selector">
                                                 {% for option in available_yearterms %}
@@ -126,10 +126,12 @@
                                                 {% endfor %}
                                             </select>
                                         </div>
-                                        <div id="pnc-courses-header">
-                                            <p class="course-title playlist-assignment-item-lead-p">Course</p>
-                                            <p class="course-sections">Sections</p>
-                                        </div>
+                                        {% if assigned_courses %}
+                                            <div id="pnc-courses-header">
+                                                <p class="course-title playlist-assignment-item-lead-p">Course</p>
+                                                <p class="course-sections">Sections</p>
+                                            </div>
+                                        {% endif %}
                                         {% include "core/partials/course_assignment_list.html" %}
 
                                         <button class="blue-button playlist-assignment-button"
@@ -158,7 +160,7 @@
                                     <h3>Collaborators</h3>
                                     <p>These people can edit</p>
                                 </div>
-                                <div id="assigned-collaborators">
+                                <div>
                                     {% include "core/partials/individual_assignment_list.html" with individual_accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
 
                                     {% if can_administer %}
