@@ -144,7 +144,7 @@ PAGES = [
     Page(f"{TOOLS_SLUG}/skip", "Skip", "Jump over a section of the video."),
     Page(f"{TOOLS_SLUG}/mute", "Mute", "Silence audio while keeping the picture."),
     Page(
-        f"{TOOLS_SLUG}/blank", "Blank", "Replace the picture while keeping the audio."
+        f"{TOOLS_SLUG}/blank", "Blank", "Black out the picture while keeping the audio."
     ),
     Page(f"{TOOLS_SLUG}/pause", "Pause", "Stop the video on a single frame."),
     Page(
