@@ -1300,6 +1300,29 @@ button:hover {
     margin-bottom: 1rem;
 }
 
+#playlist-semester-selector-wrapper {
+    column-gap: 0.75rem;
+    align-items: center;
+
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-left: 4px solid var(--primary-blue);
+    border-radius: var(--basic-border-radius);
+
+    background-color: var(--selectable-grey);
+}
+
+#playlist-semester-selector-wrapper label {
+    font-weight: bold;
+}
+
+#playlist-semester-selector {
+    flex-grow: 1;
+    padding: 0.4rem;
+    font-size: 1rem;
+    font-weight: bold;
+}
+
 #assigned-courses {
     margin-top: 1rem;
 }

@@ -437,6 +437,8 @@ function setupAssignMember(dialogId) {
     searchTimeout = setTimeout(async () => {
       const body = new FormData();
       body.append("search", query);
+      const yearterm = form.elements.namedItem("yearterm");
+      if (yearterm) body.append("yearterm", yearterm.value);
       try {
         const response = await fetch(form.dataset.searchUrl, {
           method: "POST",
@@ -470,7 +472,10 @@ function setupRemoveMember() {
     const button = event.target.closest(".assigned-individual-delete");
     if (!button || button.disabled || requestPending) return;
     removeUrl = button.dataset.removeUrl;
-    description.textContent = `Remove ${button.dataset.individualName}'s direct access to this playlist?`;
+    const semester = button.closest("#assigned-individuals")
+      ? ` for ${document.getElementById("playlist-semester-selector").selectedOptions[0].textContent.trim()}`
+      : "";
+    description.textContent = `Remove ${button.dataset.individualName}'s direct access to this playlist${semester}?`;
     confirmButton.disabled = false;
   });
 

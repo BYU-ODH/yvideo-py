@@ -1095,8 +1095,8 @@ class ResourceAccessRequestAdmin(VersionAdmin):
 
 @admin.register(PlaylistUserAccess)
 class PlaylistUserAccessAdmin(VersionAdmin):
-    list_display = ("user", "playlist", "playlist_role", "created_at")
-    list_filter = ("playlist_role", "created_at")
+    list_display = ("user", "playlist", "playlist_role", "yearterm", "created_at")
+    list_filter = ("playlist_role", "yearterm", "created_at")
     search_fields = ("user__netid", "user__username", "playlist__name")
     autocomplete_fields = ("user", "playlist")
 

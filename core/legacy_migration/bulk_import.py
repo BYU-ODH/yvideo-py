@@ -24,6 +24,7 @@ from ..models import Content
 from ..models import Course
 from ..models import Language
 from ..models import Playlist
+from ..models import PlaylistRole
 from ..models import PlaylistUserAccess
 from ..models import PrivilegeLevel
 from ..models import Resource
@@ -176,7 +177,6 @@ class LegacyBulkImporter:
             name: {"created": 0, "reused": 0, "deleted": 0, "skipped": 0}
             for name in REQUIRED_COLUMNS
         }
-        self.created_access = set()
         self.skipped_users = {}
         self._annotation_set_has_retired_column = None
         self.context = "configuration"
@@ -1115,22 +1115,12 @@ class LegacyBulkImporter:
             raise BulkImportError(
                 f"Unknown collection account_role: {row['account_role']!r}"
             )
-        target, created = PlaylistUserAccess.objects.get_or_create(
-            playlist=playlist,
-            user=user,
-            defaults={"playlist_role": role},
+        # Legacy student assignments have no term to scope them to.
+        if role == PlaylistRole.STUDENT:
+            return None, False
+        return PlaylistUserAccess.objects.get_or_create(
+            playlist=playlist, user=user, playlist_role=role
         )
-        if created:
-            self.created_access.add(target.pk)
-        elif target.pk in self.created_access:
-            if role < target.playlist_role:
-                target.playlist_role = role
-                target.save(update_fields=["playlist_role"])
-        elif target.playlist_role != role:
-            raise BulkImportError(
-                "Existing target playlist access has a different role; refusing to overwrite it."
-            )
-        return target, created
 
     def _resource_access(self, row):
         user = self._user_by_netid(row["username"])

@@ -23,10 +23,16 @@
             {% include "core/user_guide/partials/screenshot.html" with caption="Publishing Details panel" wide=True %}
         </li>
         <li class="guide-step">
+            <h3>Choose a semester</h3>
+            <p>
+                Choose the semester at the top of <strong>Publishing Details</strong>. The courses and individuals
+                listed, and any you add, apply only to that semester.
+            </p>
+        </li>
+        <li class="guide-step">
             <h3>Add a course and its sections</h3>
             <p>
-                Select <strong>Add Course</strong>. A modal will appear where you can select the semester from a
-                dropdown. Once a semester is selected, you can search for the course. Enter the sections that should see
+                Select <strong>Assign Course</strong> and enter the course. Enter the sections that should see
                 the playlist. If no sections are entered, it will default to all of them.
             </p>
             {% include "core/user_guide/partials/screenshot.html" with caption="Add Course modal" wide=True %}
@@ -35,6 +41,13 @@
             <h3>Confirm courses</h3>
             {% include "core/user_guide/partials/review_note.html" with note="Text for this step has not been written yet." %}
             {% include "core/user_guide/partials/screenshot.html" with caption="Confirmed course in Publishing Details" %}
+        </li>
+        <li class="guide-step">
+            <h3>Add an individual</h3>
+            <p>
+                Select <strong>Assign Individual</strong> and search for the person by name or netid. They can view the
+                playlist during the selected semester.
+            </p>
         </li>
     </ol>
     <h2 id="remove-courses-or-individuals">Remove courses or individuals</h2>

@@ -451,16 +451,18 @@ class Playlist(models.Model):
         )
 
     def can_be_viewed_by(self, user):
-        return self.can_be_edited_by(user) or (
-            self.published
-            and not self.archived
-            and (
-                PlaylistUserAccess.objects.filter(user=user, playlist=self).exists()
-                or self.courses.filter(
-                    usercourses__user=user,
-                    yearterm__in=active_yearterms(),
-                ).exists()
-            )
+        if self.can_be_edited_by(user):
+            return True
+        if not self.published or self.archived:
+            return False
+        yearterms = active_yearterms()
+        return (
+            PlaylistUserAccess.objects.filter(
+                user=user, playlist=self, yearterm__in=yearterms
+            ).exists()
+            or self.courses.filter(
+                usercourses__user=user, yearterm__in=yearterms
+            ).exists()
         )
 
     def can_grant_role(self, user, role):
@@ -475,18 +477,43 @@ class PlaylistUserAccess(models.Model):  # "through" model
     playlist_role = models.IntegerField(
         choices=PlaylistRole.choices, default=PlaylistRole.STUDENT
     )
+    # Students are assigned for a single term, like a course; collaborators are not.
+    yearterm = models.CharField(
+        max_length=5, blank=True, null=True, validators=[YEARTERM_VALIDATOR]
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["user", "playlist"], name="unique_playlist_user_access"
-            )
+                fields=["user", "playlist", "yearterm"],
+                name="unique_playlist_user_access_per_yearterm",
+            ),
+            # The constraint above treats NULL terms as distinct.
+            models.UniqueConstraint(
+                fields=["user", "playlist"],
+                condition=models.Q(yearterm__isnull=True),
+                name="unique_playlist_user_access_without_yearterm",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(playlist_role=PlaylistRole.STUDENT, yearterm__isnull=False)
+                    | (
+                        ~models.Q(playlist_role=PlaylistRole.STUDENT)
+                        & models.Q(yearterm__isnull=True)
+                    )
+                ),
+                name="playlist_user_access_only_students_have_yearterm",
+                violation_error_message=(
+                    "Students need a semester; collaborators must not have one."
+                ),
+            ),
         ]
 
     def __str__(self):
-        return f"{self.user.netid} {self.user.username} | {self.playlist.name}"
+        term = f" ({display_yearterm(self.yearterm)})" if self.yearterm else ""
+        return f"{self.user.netid} {self.user.username} | {self.playlist.name}{term}"
 
 
 def validate_media_file(file):

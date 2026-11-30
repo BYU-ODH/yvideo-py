@@ -14,7 +14,7 @@
                 <button type="button"
                         class="assigned-individual-delete assigned-playlist-button"
                         aria-label="Remove {{ access.user.get_full_name|default:access.user.username }} from playlist access"
-                        data-remove-url="{% url 'remove_playlist_member' playlist.id access.user_id %}"
+                        data-remove-url="{% url 'remove_playlist_member' playlist.id access.id %}"
                         data-individual-name="{{ access.user.get_full_name|default:access.user.username }}"
                         command="show-modal"
                         commandfor="delete-assigned-individual-modal"

@@ -11,9 +11,11 @@
             {% if assign_individual_form.errors %}
                 Please correct the errors below.
                 {{ assign_individual_form.non_field_errors }}
+                {{ assign_individual_form.yearterm.errors }}
             {% endif %}
         </div>
-        <p>{% if assignment_kind == "collaborator" %}Assigning a collaborator gives them editing access, including people currently assigned as students.{% else %}Individuals are assigned as students and can view this playlist.{% endif %}</p>
+        {{ assign_individual_form.yearterm }}
+        <p>{% if assignment_kind == "collaborator" %}Assigning a collaborator gives them editing access, including people currently assigned as students.{% else %}Individuals are assigned as students and can view this playlist during the selected semester.{% endif %}</p>
         <div class="column-flex">
             <div class="playlist-field-wrapper">
                 <div class="assignment-search-wrapper">
