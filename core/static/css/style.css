@@ -1284,6 +1284,10 @@ button:hover {
     row-gap: 0.75rem;
 }
 
+#assigned-collaborators {
+    margin-bottom: 1rem;
+}
+
 .playlist-assignment-category-header, .playlist-assignment-item-lead-p {
     margin-left: 10px;
 }
