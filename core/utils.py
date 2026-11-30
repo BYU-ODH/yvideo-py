@@ -114,3 +114,7 @@ def title_sort(field):
         When(**{f"{field}__istartswith": "a "}, then=Substr(lowered, 3)),
         default=lowered,
     )
+
+
+def normalize_whitespace(value):
+    return " ".join(value.split())

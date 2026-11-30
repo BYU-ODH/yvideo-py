@@ -70,6 +70,7 @@ from .permissions import playlist_read_required
 from .permissions import playlist_write_required
 from .utils import display_yearterm
 from .utils import estimate_current_yearterm
+from .utils import normalize_whitespace
 from .utils import title_sort
 from .youtube_utils import get_or_create_youtube_resource
 from .youtube_utils import parse_youtube_video_id
@@ -1326,7 +1327,7 @@ def _search_resources(user, query):
             | Q(resource_files__barcode=query)
         )
         .distinct()
-        .order_by(title_sort("name"), Lower("name_disambiguator"))
+        .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
         .prefetch_related(_barcoded_files("resource_files"))[:SEARCH_RESULT_LIMIT]
     )
     accessible_ids = set(
@@ -1423,7 +1424,7 @@ def approve_resource_access_request(request, access_request_id):
 @require_http_methods(["GET", "POST"])
 @instructor_required
 def request_resource(request):
-    query = request.GET.get("q", "").strip()
+    query = normalize_whitespace(request.GET.get("q", ""))
     title_collision_error = False
     if request.method == "POST":
         form = ResourceIntakeRequestForm(request.POST)

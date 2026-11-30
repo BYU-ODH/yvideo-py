@@ -48,6 +48,7 @@ from .models import Track
 from .models import User
 from .models import UserCourses
 from .models import YearTerm
+from .utils import normalize_whitespace
 from .utils import title_sort
 
 logger = logging.getLogger(__name__)
@@ -442,9 +443,10 @@ class ResourceIntakeRequestAdminForm(forms.ModelForm):
             if resource_choice == self.CREATE_RESOURCE:
                 resource_title = cleaned_data.get("resource_title") or ""
                 if Resource.objects.filter(
-                    name=resource_title,
-                    name_disambiguator=cleaned_data.get("resource_name_disambiguator")
-                    or "",
+                    name=normalize_whitespace(resource_title),
+                    name_disambiguator=normalize_whitespace(
+                        cleaned_data.get("resource_name_disambiguator") or ""
+                    ),
                 ).exists():
                     self.add_error(
                         "resource_to_use",

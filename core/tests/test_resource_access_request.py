@@ -78,6 +78,15 @@ class ResourceAccessRequestTests(TestCase):
         self.assertContains(response, "012345678905")
         self.assertContains(response, "Request access")
 
+    def test_search_results_sort_ignoring_case_and_leading_articles(self):
+        for name in ["Cherry Ring", "banana Ring", "The Apple Ring"]:
+            ResourceFactory(name=name)
+
+        response = self.client.get(self.url, {"q": "ring"})
+
+        names = [r.name for r in response.context["results"]]
+        self.assertEqual(names, ["The Apple Ring", "banana Ring", "Cherry Ring"])
+
     def test_search_by_barcode(self):
         ResourceFileFactory(resource=self.resource, barcode="012345678905")
 

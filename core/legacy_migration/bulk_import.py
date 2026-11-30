@@ -31,6 +31,7 @@ from ..models import ResourceAccess
 from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
+from ..utils import normalize_whitespace
 from . import LEGACY_USERNAME_PREFIX
 from .annotations import annotation_model_for_type
 from .annotations import import_annotations
@@ -589,6 +590,8 @@ class LegacyBulkImporter:
         return next(iter(users.values()))
 
     def _save(self, target):
+        if isinstance(target, Resource):
+            target._normalize_text_fields()
         for field in target._meta.fields:
             value = getattr(target, field.attname)
             if (
@@ -852,7 +855,10 @@ class LegacyBulkImporter:
             "online-media",
         }:
             raise BulkImportError(f"Unknown resource_type: {media_type!r}")
-        name = (row["resource_name"] or "Untitled").strip()[:255] or "Untitled"
+        name = (
+            normalize_whitespace(row["resource_name"] or "")[:255].rstrip()
+            or "Untitled"
+        )
         disambiguator = ""
         if Resource.objects.filter(name=name, name_disambiguator="").exists():
             disambiguator = f"legacy {row['id']}"
