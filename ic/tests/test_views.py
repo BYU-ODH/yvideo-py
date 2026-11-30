@@ -11,8 +11,10 @@ from django.utils import timezone
 from reversion.models import Version
 
 from core.factories import PlaylistFactory
+from core.factories import PlaylistUserAccessFactory
 from core.factories import ResourceFactory
 from core.factories import UserFactory
+from core.models import PlaylistRole
 from core.models import ResourceFile
 from ic.models import ICBoothReport
 from ic.models import ICProgram
@@ -217,19 +219,62 @@ class PlaylistToggleTests(ICTempDirsMixin, TestCase):
         self.scenario = make_program_scenario()
         self.playlist = self.scenario["playlist"]
 
-    def test_only_ic_editors_can_mark_a_playlist(self):
-        for user, expected in (
-            (make_ic_editor(), True),
-            (UserFactory(instructor=True), False),
-        ):
-            playlist = PlaylistFactory(owner=user)
-            self.client.force_login(user)
-            self.client.post(
-                reverse("update_playlist_settings", args=[playlist.pk]),
-                {"name": playlist.name, "is_ic": "on"},
-            )
-            playlist.refresh_from_db()
-            self.assertEqual(playlist.is_ic, expected)
+    def test_ic_editor_can_change_is_ic_for_their_own_playlist(self):
+        editor = make_ic_editor()
+        playlist = PlaylistFactory(owner=editor, is_ic=False)
+        self.client.force_login(editor)
+
+        for is_ic in (True, False):
+            with self.subTest(is_ic=is_ic):
+                response = self.client.post(
+                    reverse("update_playlist_settings", args=[playlist.pk]),
+                    {"is_ic": "on" if is_ic else ""},
+                )
+
+                self.assertEqual(response.status_code, 200)
+                playlist.refresh_from_db()
+                self.assertEqual(playlist.is_ic, is_ic)
+
+    def test_ic_editor_cannot_change_is_ic_for_another_owners_playlist(self):
+        editor = make_ic_editor()
+        self.client.force_login(editor)
+
+        for collaborator in (False, True):
+            for is_ic in (True, False):
+                with self.subTest(collaborator=collaborator, is_ic=is_ic):
+                    playlist = PlaylistFactory(is_ic=not is_ic)
+                    if collaborator:
+                        PlaylistUserAccessFactory(
+                            playlist=playlist,
+                            user=editor,
+                            playlist_role=PlaylistRole.COLLABORATOR,
+                        )
+
+                    response = self.client.post(
+                        reverse("update_playlist_settings", args=[playlist.pk]),
+                        {"is_ic": "on" if is_ic else ""},
+                    )
+
+                    self.assertEqual(response.status_code, 200 if collaborator else 403)
+                    playlist.refresh_from_db()
+                    self.assertEqual(playlist.is_ic, not is_ic)
+
+    def test_non_ic_owner_cannot_change_is_ic(self):
+        owner = UserFactory(instructor=True)
+        self.assertFalse(owner.is_ic_editor)
+        self.client.force_login(owner)
+
+        for is_ic in (True, False):
+            with self.subTest(is_ic=is_ic):
+                playlist = PlaylistFactory(owner=owner, is_ic=not is_ic)
+                response = self.client.post(
+                    reverse("update_playlist_settings", args=[playlist.pk]),
+                    {"is_ic": "on" if is_ic else ""},
+                )
+
+                self.assertEqual(response.status_code, 200)
+                playlist.refresh_from_db()
+                self.assertEqual(playlist.is_ic, not is_ic)
 
 
 @override_settings(IC_SYNC_TOKEN="booth-token")
