@@ -1,4 +1,4 @@
-import { getCSRFToken, displayUserMessage } from "./utils.js";
+import { getCSRFToken, displayUserMessage, setupInPlaceFieldEdit } from "./utils.js";
 
 function setupDeleteFromPlaylist() {
   const confirmDeleteButton = document.getElementById("content-confirm-delete");
@@ -26,6 +26,23 @@ function setupDeleteFromPlaylist() {
 
 function initialize() {
   setupDeleteFromPlaylist();
+
+  const nameWrapper = document.getElementById("overlay-name-wrapper");
+  if (nameWrapper?.querySelector("button") && nameWrapper.dataset.renameUrl) {
+    setupInPlaceFieldEdit(nameWrapper, nameWrapper.dataset.renameUrl, {
+      onSuccess: async (response) => {
+        const data = await response.json();
+        nameWrapper.querySelector("h3").textContent = data.title;
+        const input = nameWrapper.querySelector("input");
+        input.value = data.title;
+        input.defaultValue = data.title;
+        input.placeholder = data.title;
+        document.getElementById("overlay-display-name").textContent = data.display_name;
+        const breadcrumb = document.querySelector('.breadcrumbs [aria-current="page"]');
+        if (breadcrumb) breadcrumb.textContent = `${data.title} Details`;
+      },
+    });
+  }
 }
 
 initialize();

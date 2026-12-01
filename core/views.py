@@ -1217,6 +1217,43 @@ def render_overlay_settings_form(request, content):
         return HttpResponseServerError()
 
 
+@require_POST
+@content_write_required
+def update_content_title(request, content):
+    try:
+        new_title = json.loads(request.body)["new_value"]
+    except (json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError):
+        return HttpResponseBadRequest()
+    if not isinstance(new_title, str):
+        return HttpResponseBadRequest()
+    new_title = new_title.strip()
+    if not new_title:
+        return HttpResponseBadRequest(
+            "A content name cannot be blank.", content_type="text/plain"
+        )
+    if len(new_title) > Content._meta.get_field("title").max_length:
+        return HttpResponseBadRequest(
+            "A content name cannot exceed 255 characters.", content_type="text/plain"
+        )
+    content.title = new_title
+
+    try:
+        with transaction.atomic():
+            content.save(update_fields=["title", "updated_at"])
+    except IntegrityError:
+        return HttpResponseBadRequest(
+            "This playlist already has content with that name.",
+            content_type="text/plain",
+        )
+    except Exception:
+        logger.exception("Failed to rename content %s", content.pk)
+        return HttpResponseServerError(
+            "The content could not be renamed. Please try again.",
+            content_type="text/plain",
+        )
+    return JsonResponse({"title": content.title, "display_name": content.display_name})
+
+
 @require_http_methods(["POST", "PATCH"])
 @content_write_required
 def update_content(request, content):

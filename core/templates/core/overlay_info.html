@@ -9,22 +9,25 @@
     <div class="main-content">
         <div id="overlay-main-content" class="column-flex standard-page-layout">
             <div id="content-details-header">
-                <h2>Overlay Details</h2>
-                <h3>{{ content.playlist.name }}: {{ content.display_name }}</h3>
+                <h2>Content Details</h2>
+                <h3>{{ content.playlist.name }}: <span id="overlay-display-name">{{ content.display_name }}</span></h3>
             </div>
             <div id="content-details-video-player">
                 {% include 'core/partials/player-wrapper.html' %}
             </div>
-            <div id="overlay-name-wrapper">
-                <h3>{{ content.display_name }}</h3>
+            <div id="overlay-name-wrapper"
+                 data-rename-url="{% url 'update_content_title' content.pk %}">
+                <h3>{{ content.title }}</h3>
                 {% if can_edit %}
                     <input type="text"
                            class="overlay-rename-input hidden"
-                           value="{{ content.display_name }}"
-                           placeholder="{{ content.display_name }}"
-                           aria-label="Rename overlay"
+                           value="{{ content.title }}"
+                           placeholder="{{ content.title }}"
+                           aria-label="Rename content"
                            maxlength="255">
-                    <button class="text-edit-icon-button" aria-label="Edit overlay name">
+                    <button type="button"
+                            class="text-edit-icon-button"
+                            aria-label="Edit content name">
                         <img src="{% static 'img/edit.svg' %}" alt="">
                     </button>
                 {% endif %}
