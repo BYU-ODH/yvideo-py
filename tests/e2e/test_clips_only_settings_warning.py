@@ -11,7 +11,7 @@ pytestmark = [
 ]
 
 
-def test_clips_only_checkbox_shows_warning_live_when_no_clips_are_defined(
+def test_clips_only_button_shows_warning_live_when_no_clips_are_defined(
     logged_in_page, live_server
 ):
     page = logged_in_page
@@ -21,20 +21,24 @@ def test_clips_only_checkbox_shows_warning_live_when_no_clips_are_defined(
 
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
 
-    checkbox = page.locator("#clips-only")
+    button = page.locator("#clips-only")
     warning = page.locator("#clips-only-warning")
     form_group = page.locator("#clips-only-form-group")
 
-    expect(checkbox).not_to_be_checked()
+    expect(button).to_have_attribute("aria-checked", "false")
     expect(warning).to_be_hidden()
 
-    checkbox.check()
+    button.click()
+
+    expect(button).to_have_attribute("aria-checked", "true")
 
     expect(warning).to_be_visible()
     expect(warning).to_contain_text("This video has no clips defined")
     expect(form_group).to_have_class(re.compile(r"clips-only-invalid"))
 
-    checkbox.uncheck()
+    button.click()
+
+    expect(button).to_have_attribute("aria-checked", "false")
 
     expect(warning).to_be_hidden()
     expect(form_group).not_to_have_class(re.compile(r"clips-only-invalid"))
