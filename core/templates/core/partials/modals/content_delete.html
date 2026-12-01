@@ -1,6 +1,6 @@
 {% extends "core/partials/modals/user_view_modal.html" %}
 
-{% block modal_title %}Remove "{{ content.title }}" from the playlist?{% endblock %}
+{% block modal_title %}Remove "<span id="content-delete-title">{{ content.title }}</span>" from the playlist?{% endblock %}
 {% block modal_body_classes %}row-flex flex-apart-aligned{% endblock %}
 {% block modal_body %}
     <button id="content-confirm-delete" class="blue-button">Yes</button>
