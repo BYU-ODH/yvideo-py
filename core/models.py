@@ -1120,12 +1120,10 @@ class Content(models.Model):
         return f"{self.title} | {self.playlist.name} | {self.id}"
 
     @property
-    def display_name(self):
-        return f"{self.title}: {self.resource or 'unknown resource'}"
-
-    @property
     def extended_display_name(self):
-        return f"{self.display_name} | {self.resource.imdb_id if self.resource else 'unknown imdb_id'}"
+        resource = self.resource or "unknown resource"
+        imdb_id = self.resource.imdb_id if self.resource else "unknown imdb_id"
+        return f"{self.title}: {resource} | {imdb_id}"
 
     def clean(self):
         super().clean()
