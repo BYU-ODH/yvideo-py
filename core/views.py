@@ -35,6 +35,7 @@ from django.views.decorators.http import require_POST
 import requests
 import reversion
 
+from . import user_guide as guide
 from .forms import AssignCoursesForm
 from .forms import AssignIndividualForm
 from .forms import EditAssignedCoursesForm
@@ -205,6 +206,31 @@ def whats_new(request):
         request,
         "core/whats_new.html",
         {"breadcrumbs": breadcrumb_trail(("What's new?", None))},
+    )
+
+
+@require_GET
+def user_guide(request, slug=""):
+    page = guide.PAGES_BY_SLUG.get(slug)
+    if page is None:
+        raise Http404
+    previous_page, next_page = guide.neighbors(page)
+    if page.slug:
+        crumbs = (("User Guide", reverse("user_guide")), (page.title, None))
+    else:
+        crumbs = (("User Guide", None),)
+    return render(
+        request,
+        page.template,
+        {
+            "breadcrumbs": breadcrumb_trail(*crumbs),
+            "guide_page": page,
+            "guide_ancestors": guide.ancestors_of(page),
+            "guide_nav": guide.nav_tree(page),
+            "guide_children": guide.children_of(page.slug),
+            "previous_page": previous_page,
+            "next_page": next_page,
+        },
     )
 
 
@@ -1363,7 +1389,7 @@ def request_resource_access(request, resource_id):
             request,
             f"Your request for access to {resource} has been submitted. Please bring "
             "your physical copy of this resource to the Humanities Learning Commons "
-            "(HLC) as proof of ownership.",
+            "(HLC) in 1141 JFSB as proof of ownership.",
         )
     query = request.POST.get("q") or resource.name
     return redirect(f"{reverse('request_resource')}?{urlencode({'q': query})}")
@@ -1429,7 +1455,9 @@ def request_resource(request):
                 request,
                 "Your resource request has been submitted. Please bring your VHS, "
                 "DVD, Blu-ray, or other physical copy of this resource to the "
-                "Humanities Learning Commons (HLC) so we can begin processing it.",
+                "Humanities Learning Commons (HLC) in 1141 JFSB so we can begin "
+                "processing it. If the physical copy is from the library, please "
+                "bring us the library copy.",
             )
             return redirect("request_resource")
         else:

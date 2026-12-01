@@ -110,21 +110,41 @@ jobs:
       run: node --test tests/js/*.test.js
 
   e2e:
+    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: ci-image
     runs-on: ubuntu-latest
     container: *ci-container
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       SKIP_LIVE_YOUTUBE_TESTS: "1"
     steps:
     - uses: actions/checkout@v6
 
     - name: Run e2e tests
-      run: uv run pytest tests/e2e --ignore=tests/e2e/test_a11y.py --browser chromium  # a11y tests run in their own job
+      run: uv run pytest tests/e2e --ignore=tests/e2e/test_a11y.py --browser chromium --shard ${{ matrix.shard }}/${{ strategy.job-total }} --tracing retain-on-failure --output test-results  # a11y tests run in their own job
+
+    # Flaky failures rarely reproduce locally, so keep what the browser saw.
+    # Open a trace with `uv run playwright show-trace <trace.zip>`.
+    - name: Upload Playwright traces
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: playwright-traces-e2e-${{ matrix.shard }}
+        path: test-results/
+        retention-days: 14
 
   a11y:
+    name: a11y (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: ci-image
     runs-on: ubuntu-latest
     container: *ci-container
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
     - uses: actions/checkout@v6
 
@@ -132,4 +152,12 @@ jobs:
       run: npm ci  # provides axe-core for the accessibility tests
 
     - name: Run accessibility tests
-      run: uv run pytest tests/e2e/test_a11y.py --browser chromium
+      run: uv run pytest tests/e2e/test_a11y.py --browser chromium --shard ${{ matrix.shard }}/${{ strategy.job-total }} --tracing retain-on-failure --output test-results
+
+    - name: Upload Playwright traces
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: playwright-traces-a11y-${{ matrix.shard }}
+        path: test-results/
+        retention-days: 14
