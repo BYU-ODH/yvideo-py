@@ -1933,9 +1933,25 @@ dialog .assignment-search-input {
 }
 
 .setting-toggle {
+    cursor: pointer;
+
+    position: relative;
+
     gap: 1rem;
+
     border-radius: 4px;
+
     white-space: nowrap;
+}
+
+.setting-toggle-input {
+    position: absolute;
+
+    width: 1px;
+    height: 1px;
+    margin: 0;
+
+    opacity: 0;
 }
 
 .setting-toggle-text {
@@ -1960,7 +1976,7 @@ dialog .assignment-search-input {
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%), 0 3px 5px 0 #00000050;
 }
 
-.setting-toggle:focus-visible .setting-toggle-track {
+.setting-toggle-input:focus-visible + .setting-toggle-track {
     box-shadow: none;
 }
 
@@ -1985,20 +2001,20 @@ dialog .assignment-search-input {
     }
 }
 
-.setting-toggle[aria-checked="true"] .setting-toggle-track {
+.setting-toggle-input:checked + .setting-toggle-track {
     background-color: var(--primary-blue);
 }
 
-.setting-toggle[aria-checked="true"] .setting-toggle-peg {
+.setting-toggle-input:checked + .setting-toggle-track .setting-toggle-peg {
     transform: translateX(2rem);
 }
 
-.setting-toggle[aria-busy="true"] {
+.setting-toggle:has(.setting-toggle-input[aria-busy="true"]) {
     cursor: progress;
 }
 
 #playlist-video-list .copy-video-link-button:focus-visible,
-.setting-toggle:focus-visible {
+.setting-toggle:has(.setting-toggle-input:focus-visible) {
     outline: 2px solid var(--medium-blue);
     outline-offset: 3px;
 }

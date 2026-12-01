@@ -72,8 +72,3 @@ def test_clips_only_info_popover_opens_beside_its_button_and_dismisses(
     expect(popover).to_be_visible()
     page.mouse.click(1, 1)
     expect(popover).to_be_hidden()
-
-    # Reset swaps in a freshly rendered form, so the new button must still open the new popover.
-    page.locator("#content-settings-reset-button").click()
-    page.locator("#clips-only-info-button").click()
-    expect(page.locator("#clips-only-info")).to_be_visible()

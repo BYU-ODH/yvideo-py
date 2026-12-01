@@ -515,7 +515,7 @@ def test_the_thumbnail_editor_has_no_a11y_violations(
     page = logged_in_page
     page.goto(f"{live_server.url}/content/{awkward_data.birds.id}/display-settings/")
 
-    page.get_by_role("button", name="Edit thumbnail").click()
+    page.get_by_role("button", name="Change thumbnail").click()
     page.wait_for_selector("#thumbnail-editor-form", state="visible")
     assert_no_violations(page, "the thumbnail editor", include=["dialog[open]"])
 
@@ -1127,6 +1127,7 @@ UNAUDITED_TEMPLATES = {
         "unreferenced: playlists.html uses partials/modals/add_new_playlist.html instead"
     ),
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
+    "core/partials/setting_toggle.html": "Used as a component of other templates so it is already audited when used by them",
     "core/partials/no_playlists_text.html": "unreferenced by any view or template",
     "core/partials/vtt_cues.html": (
         "unreferenced: the subtitle editor renders partials/subtitle_cues.html"

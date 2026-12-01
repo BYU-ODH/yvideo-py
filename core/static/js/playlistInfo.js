@@ -35,9 +35,12 @@ function setupVideoEntryControls() {
       return;
     }
 
-    const toggle = event.target.closest(".setting-toggle[data-update-url]");
+  });
+
+  videoList.addEventListener("change", async (event) => {
+    const toggle = event.target.closest(".setting-toggle-input[data-update-url]");
     if (!toggle || toggle.disabled) return;
-    const published = toggle.getAttribute("aria-checked") !== "true";
+    const published = toggle.checked;
     toggle.disabled = true;
     toggle.setAttribute("aria-busy", "true");
     try {
@@ -50,15 +53,15 @@ function setupVideoEntryControls() {
         body: JSON.stringify({ published }),
       });
 
-      if (!response.ok) throw new Error("Publishing update failed")
-      toggle.setAttribute("aria-checked", String(published));
-      const toggleText = toggle.querySelector(".setting-toggle-text");
+      if (!response.ok) throw new Error("Publishing update failed");
+      const toggleText = toggle.closest(".setting-toggle").querySelector(".setting-toggle-text");
       if (toggleText) {
         toggleText.textContent = published
           ? toggle.dataset.checkedWord
           : toggle.dataset.uncheckedWord;
       }
     } catch {
+      toggle.checked = !published;
       displayUserMessage("error", "Could not update the video's published status. Please try again.");
     } finally {
       toggle.disabled = false;
