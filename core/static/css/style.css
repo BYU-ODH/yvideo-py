@@ -828,9 +828,6 @@ button:hover {
 
 /* Navigation bar */
 .navbar {
-    position: relative;
-    z-index: 1;
-
     display: grid;
     grid-template-columns: auto 1fr auto;
     column-gap: 1rem;
@@ -840,8 +837,6 @@ button:hover {
     padding: 1rem 1.25rem 1rem 1rem;
 
     color: black;
-
-    box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
 .navbar a,
@@ -922,9 +917,13 @@ button:hover {
     color: var(--grey);
 }
 
-/* Prefixed with .navbar to beat `.navbar a` on specificity rather than source order. */
-.navbar .breadcrumb-item a {
+.breadcrumb-item a {
     color: var(--dark-grey);
+    text-decoration: none;
+}
+
+.breadcrumb-item a:hover {
+    text-decoration: underline;
 }
 
 /* The li is a flex container, so its text-overflow never reaches these children. */
@@ -1621,7 +1620,14 @@ dialog .assignment-search-input {
 
 /* Header */
 .site-header {
+    position: relative;
+    z-index: 1;
+
+    flex-shrink: 0;
+
     min-height: var(--header-height);
+
+    box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
 .navbar-start {
@@ -1634,14 +1640,39 @@ dialog .assignment-search-input {
     min-width: 0;
 }
 
-.navbar-center {
+.navbar-links {
     display: flex;
     grid-column: 2;
     grid-row: 1;
-    justify-content: center;
-    justify-self: center;
+    column-gap: 2rem;
 
-    min-width: 0;
+    margin: 0 0 0 1rem;
+    padding: 0;
+
+    font-size: 1.1rem;
+    list-style: none;
+}
+
+.navbar-links [aria-current="page"] {
+    color: var(--dark-primary-blue);
+    text-decoration: underline;
+}
+
+.subnav {
+    display: flex;
+    column-gap: 1rem;
+    align-items: center;
+    padding: 0 1.25rem 0.75rem 1rem;
+}
+
+.subnav:not(:has(*)) {
+    display: none;
+}
+
+/* Pushes the spoof controls to the right whether or not there are breadcrumbs. */
+.subnav #spoof-warning,
+.subnav .spoof-form {
+    margin-left: auto;
 }
 
 .navbar-brand {
