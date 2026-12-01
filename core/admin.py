@@ -6,10 +6,14 @@ import re
 from django import forms
 from django.contrib import admin
 from django.contrib import messages
+from django.contrib.admin.views.main import ChangeList
+from django.core.exceptions import FieldDoesNotExist
 from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.db import models
 from django.db import transaction
+from django.db.models.functions import Lower
 from django.http import HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
@@ -44,6 +48,8 @@ from .models import Track
 from .models import User
 from .models import UserCourses
 from .models import YearTerm
+from .utils import normalize_whitespace
+from .utils import title_sort
 
 logger = logging.getLogger(__name__)
 
@@ -437,9 +443,10 @@ class ResourceIntakeRequestAdminForm(forms.ModelForm):
             if resource_choice == self.CREATE_RESOURCE:
                 resource_title = cleaned_data.get("resource_title") or ""
                 if Resource.objects.filter(
-                    name=resource_title,
-                    name_disambiguator=cleaned_data.get("resource_name_disambiguator")
-                    or "",
+                    name=normalize_whitespace(resource_title),
+                    name_disambiguator=normalize_whitespace(
+                        cleaned_data.get("resource_name_disambiguator") or ""
+                    ),
                 ).exists():
                     self.add_error(
                         "resource_to_use",
@@ -608,6 +615,28 @@ class AutocompleteTargetAdmin(VersionAdmin):
         return queryset if queryset.ordered else queryset.order_by("-pk")
 
 
+class CaseInsensitiveChangeList(ChangeList):
+    def get_ordering_field(self, field_name):
+        order_field = super().get_ordering_field(field_name)
+        if not isinstance(order_field, str):
+            return order_field
+        try:
+            field = self.lookup_opts.get_field(order_field)
+        except FieldDoesNotExist:
+            return order_field
+        if order_field in ("name", "title"):
+            return title_sort(order_field)
+        if isinstance(field, (models.CharField, models.TextField, models.FileField)):
+            return Lower(order_field)
+        return order_field
+
+
+class CaseInsensitiveSortAdmin:
+    # SQLite sorts uppercase before lowercase, so "Zebra" would precede "apple".
+    def get_changelist(self, request, **kwargs):
+        return CaseInsensitiveChangeList
+
+
 @admin.register(User)
 class UserAdmin(AutocompleteTargetAdmin):
     list_display = (
@@ -691,7 +720,7 @@ class UserAdmin(AutocompleteTargetAdmin):
 
 
 @admin.register(Resource)
-class ResourceAdmin(AutocompleteTargetAdmin):
+class ResourceAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
     list_display = (
         "name",
         "name_disambiguator",
@@ -895,7 +924,7 @@ class PlaylistAdmin(AutocompleteTargetAdmin):
 
 
 @admin.register(ResourceFile)
-class ResourceFileAdmin(AutocompleteTargetAdmin):
+class ResourceFileAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
     label_related = ("resource",)
     list_display = (
         "file",
@@ -922,7 +951,7 @@ class ResourceFileAdmin(AutocompleteTargetAdmin):
 
 
 @admin.register(Content)
-class ContentAdmin(AutocompleteTargetAdmin):
+class ContentAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
     label_related = ("playlist",)
     list_select_related = ("playlist__owner", "resource")
     list_display = (

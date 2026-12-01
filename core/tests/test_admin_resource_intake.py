@@ -480,6 +480,26 @@ class ResourceIntakeRequestAdminTests(TestCase):
         self.assertEqual(resource.imdb_id, "tt7654321")
         self.assertEqual(resource_file.resource, resource)
 
+    def test_new_resource_title_differing_only_by_spacing_is_a_duplicate(self):
+        self.create_resource()
+        intake_request = self.create_request(
+            resource_title="The  Grand Budapest Hotel ",
+            imdb_link="https://www.imdb.com/title/tt7654321/",
+        )
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_file=self.upload("spaced.mp4"),
+            ),
+        )
+
+        self.assertContains(response, "A Resource with this exact name already exists")
+        self.assertEqual(Resource.objects.count(), 1)
+
     def test_new_resource_requires_imdb_id_or_not_in_imdb_confirmation(self):
         intake_request = self.create_request(
             resource_title="Unidentified New Resource",
