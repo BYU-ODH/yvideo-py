@@ -1,90 +1,119 @@
 import { getCSRFToken, displayUserMessage } from "./utils.js";
 
-function setupSubmit() {
-  const submitButton = document.getElementById("content-settings-submit-button");
-  submitButton.addEventListener("click", async () => {
-    const idInput = document.getElementById("content-id-input");
-    const titleInput = document.getElementById("content-title");
-    const publishedInput = document.getElementById("published");
-    const allowDefsInput = document.getElementById("allow-definitions");
-    const allowCaptsInput = document.getElementById("allow-captions");
-    const allowFastPlaybackInput = document.getElementById("allow-fast-playback");
-    const clipsOnlyInput = document.getElementById("clips-only");
-    const descriptionInput = document.getElementById("description");
-    const defaultSubtitleTrackInput = document.getElementById("default-subtitle-track");
-    const isNull = [idInput, titleInput, publishedInput, allowDefsInput, allowCaptsInput, allowFastPlaybackInput, clipsOnlyInput, descriptionInput].some(el => el === null);
-    if (isNull) {
-      console.log("at least one content settings form input is undefined.");
-      return;
-    }
-    await fetch(`/content/${idInput.value}/update/`, {
-      method: "POST",
-      headers: {
-        "X-CSRFToken": getCSRFToken(),
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        "title": titleInput.value,
-        "published": publishedInput.checked,
-        "allow_definitions": allowDefsInput.checked,
-        "allow_captions": allowCaptsInput.checked,
-        "allow_fast_playback": allowFastPlaybackInput.checked,
-        "clips_only": clipsOnlyInput.checked,
-        "description": descriptionInput.value,
-        "default_subtitle_track_id": defaultSubtitleTrackInput ? defaultSubtitleTrackInput.value : "",
-      })
-    });
-    window.location.reload();
+const toggleFields = {
+  "overlay-allow-defs-setting": "allow_definitions",
+  "overlay-allow-captions-setting": "allow_captions",
+  "overlay-allow-fast-playback-setting": "allow_fast_playback",
+  "clips-only": "clips_only",
+};
+
+function updateSettings(url, data) {
+  return fetch(url, {
+    method: "PATCH",
+    headers: {
+      "X-CSRFToken": getCSRFToken(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(5000),
   });
 }
 
-function setupReset() {
-  const resetButton = document.getElementById("content-settings-reset-button");
-  const contentIdInput = document.getElementById("content-id-input");
-  if (!resetButton || !contentIdInput) {
-    console.error("resetButton or contentIdInput are not defined");
-    return;
+function updateClipsOnlyWarning(form) {
+  const toggle = form.querySelector("#clips-only");
+  const group = form.querySelector("#clips-only-form-group");
+  const warning = form.querySelector("#clips-only-warning");
+  if (!toggle || !group || !warning) return;
+
+  const shouldWarn = toggle.getAttribute("aria-checked") === "true"
+    && form.dataset.contentHasClips !== "true";
+  group.classList.toggle("clips-only-invalid", shouldWarn);
+  warning.hidden = !shouldWarn;
+}
+
+async function saveToggle(toggle, field) {
+  const checked = toggle.getAttribute("aria-checked") !== "true";
+  const label = toggle.getAttribute("aria-label");
+  toggle.disabled = true;
+  toggle.setAttribute("aria-busy", "true");
+
+  try {
+    const body = { [field]: checked };
+    const response = await updateSettings(toggle.dataset.updateUrl, body);
+    if (!response.ok || response.redirected) throw new Error("Settings update failed");
+
+    toggle.setAttribute("aria-checked", String(checked));
+
+    updateClipsOnlyWarning(toggle.closest("#content-settings-form"));
+    displayUserMessage("success", `${label} updated successfully.`);
+  } catch {
+    displayUserMessage("error", `Could not update "${label}". Please try again.`);
+  } finally {
+    toggle.disabled = false;
+    toggle.removeAttribute("aria-busy");
   }
-  resetButton.addEventListener("click", async () => {
-    const contentId = contentIdInput.value;
-    const resetResponse = await fetch(`/content/${contentId}/render-settings-form/`);
-    if (!resetResponse.ok) {
-      displayUserMessage("error", "Failed to reset content settings form");
-      return;
-    }
-
-    const newFormHTML = await resetResponse.text();
-    const oldForm = document.getElementById("content-settings-form");
-    oldForm.outerHTML = newFormHTML;
-    // Scripts inserted via outerHTML never run, so the new form's elements need their listeners attached here.
-    initialize();
-  });
 }
 
-function setupClipsOnlyWarning() {
-  const clipsOnlyInput = document.getElementById("clips-only");
-  const formGroup = document.getElementById("clips-only-form-group");
-  const warning = document.getElementById("clips-only-warning");
-  if (!clipsOnlyInput || !formGroup || !warning) return;
+async function saveDescription(description) {
+  if (description.disabled || description.value === description.defaultValue) return;
 
-  const hasClips = clipsOnlyInput.dataset.contentHasClips === "true";
+  const value = description.value;
+  const form = description.closest("#content-settings-form");
+  let restored = false;
+  description.disabled = true;
+  description.setAttribute("aria-busy", "true");
 
-  // Mirrors the server-rendered initial state in overlay_settings_form.html
-  // ("clips_only and not content_has_clips") - keep both in sync.
-  const updateWarning = () => {
-    const shouldWarn = clipsOnlyInput.checked && !hasClips;
-    formGroup.classList.toggle("clips-only-invalid", shouldWarn);
-    warning.hidden = !shouldWarn;
-  };
+  try {
+    const response = await updateSettings(form.dataset.updateUrl, { description: value });
+    if (!response.ok || response.redirected) {
+      if (!response.redirected && response.headers.get("content-type")?.includes("application/json")) {
+        const data = await response.json();
+        if (typeof data.saved_description === "string") {
+          description.value = data.saved_description;
+          description.defaultValue = data.saved_description;
+          restored = true;
+        }
+      }
+      throw new Error("Description update failed");
+    }
 
-  clipsOnlyInput.addEventListener("change", updateWarning);
-  updateWarning();
+    description.defaultValue = value;
+    displayUserMessage("success", "Description updated successfully.");
+  } catch {
+    displayUserMessage("error", restored
+      ? "Could not update the description. The saved description has been restored to the text before your change was attempted."
+      : "Could not confirm the description was saved. Please check your network connection and refresh the page.");
+  } finally {
+    description.disabled = false;
+    description.removeAttribute("aria-busy");
+    description.focus();
+  }
 }
 
 function initialize() {
-  setupReset();
-  setupSubmit();
-  setupClipsOnlyWarning();
+  const wrapper = document.getElementById("overlay-settings-wrapper");
+  if (!wrapper) return;
+
+  let descriptionTimeout;
+  wrapper.addEventListener("click", (event) => {
+    const toggle = event.target.closest(".setting-toggle[data-update-url]");
+    const field = toggleFields[toggle?.id];
+    if (!field || toggle.disabled) return;
+    saveToggle(toggle, field);
+  });
+
+  wrapper.addEventListener("input", (event) => {
+    const description = event.target.closest("#overlay-description");
+    if (!description || description.disabled) return;
+
+    clearTimeout(descriptionTimeout);
+    descriptionTimeout = setTimeout(() => {
+      if (wrapper.contains(description)) saveDescription(description);
+    }, 500);
+  });
+
+  const form = wrapper.querySelector("#content-settings-form");
+  if (form) updateClipsOnlyWarning(form);
 }
 
 initialize();

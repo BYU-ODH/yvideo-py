@@ -259,8 +259,8 @@ FULL_PAGE_VIEWS = {
     "playlist_info_with_no_videos": lambda d, everything: (
         f"/playlists/{d.empty_playlist.id}/"
     ),
-    "content_info": lambda d, everything: f"/content/{d.birds.id}/display-settings/",
-    "content_info_warning_about_clips_only": lambda d, everything: (
+    "overlay_info": lambda d, everything: f"/content/{d.birds.id}/display-settings/",
+    "overlay_info_warning_about_clips_only": lambda d, everything: (
         f"/content/{d.clips_only_content_without_clips.id}/display-settings/"
     ),
     "player": lambda d, everything: f"/player/{d.birds.id}/",

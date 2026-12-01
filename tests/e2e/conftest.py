@@ -27,9 +27,9 @@ DRAIN_TIMEOUT_MS = 5_000
 DRAIN_POLL_MS = 50
 # The quiet stretch must outlast the longest client-side debounce, or a save the page
 # schedules just before teardown starts after the drain and collides with the DB flush
-# ("database table is locked"). The editor debounces item-form saves by 250 ms
-# (editor.js, `update`), so 8 x 50 ms leaves margin.
-DRAIN_QUIET_CHECKS = 8
+# ("database table is locked"). Overlay descriptions debounce saves by 500 ms
+# (updateContentSettings.js), so 12 x 50 ms leaves margin.
+DRAIN_QUIET_CHECKS = 12
 # Also busy while the editor's save status shows an edit held back to save later, which
 # covers a debounce of any length. Must match WAITING_TEXT in core/static/js/save-status.js.
 _SAVE_PENDING = """() => Array.from(document.querySelectorAll('.save-status-text'))

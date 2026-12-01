@@ -11,7 +11,7 @@ pytestmark = [
 ]
 
 
-def test_clips_only_button_shows_warning_live_when_no_clips_are_defined(
+def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
     logged_in_page, live_server
 ):
     page = logged_in_page
@@ -28,17 +28,32 @@ def test_clips_only_button_shows_warning_live_when_no_clips_are_defined(
     expect(button).to_have_attribute("aria-checked", "false")
     expect(warning).to_be_hidden()
 
-    button.click()
+    update_url = f"{live_server.url}/content/{content.pk}/update/"
+    with page.expect_response(update_url) as saved:
+        button.click()
 
+    assert saved.value.status == 204
+    assert saved.value.request.method == "PATCH"
+    assert saved.value.request.post_data_json == {"clips_only": True}
     expect(button).to_have_attribute("aria-checked", "true")
+    expect(page.locator(".django-message.success").last).to_contain_text(
+        "Clips only updated successfully."
+    )
+    content.refresh_from_db()
+    assert content.clips_only is True
 
     expect(warning).to_be_visible()
     expect(warning).to_contain_text("This video has no clips defined")
     expect(form_group).to_have_class(re.compile(r"clips-only-invalid"))
 
-    button.click()
+    with page.expect_response(update_url) as saved:
+        button.click()
 
+    assert saved.value.status == 204
+    assert saved.value.request.post_data_json == {"clips_only": False}
     expect(button).to_have_attribute("aria-checked", "false")
+    content.refresh_from_db()
+    assert content.clips_only is False
 
     expect(warning).to_be_hidden()
     expect(form_group).not_to_have_class(re.compile(r"clips-only-invalid"))

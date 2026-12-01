@@ -1,6 +1,10 @@
 {% load static %}
 
-<div id="content-settings-form" class="column-flex">
+{% url 'update_content' content.id as toggle_update_url %}
+<div id="content-settings-form"
+     class="column-flex"
+     data-update-url="{{ toggle_update_url }}"
+     data-content-has-clips="{{ content_has_clips|yesno:'true,false' }}">
     <input id="content-id-input"
            type="hidden"
            hidden
@@ -14,11 +18,10 @@
     <div class="column-flex">
         <div id="content-settings-description-wrapper"
              class="content-settings-form-group column-flex">
-            <label for="description">Description:</label>
+            <label for="overlay-description">Description:</label>
             <textarea id="overlay-description" rows="4">{{ content.description }}</textarea>
         </div>
         <div>
-            {% url 'update_content' content.id as toggle_update_url %}
             <div class="overlay-setting-group">
                 <label for="overlay-allow-defs-setting">Allow definitions:</label>
                 {% with toggle_aria_label="Allow definitions" %}
@@ -55,7 +58,8 @@
                 {% endwith %}
             </div>
             <div class="column-flex">
-                <div id="clips-only-form-group" class="overlay-setting-group">
+                <div id="clips-only-form-group"
+                     class="overlay-setting-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
                     <div class="label-with-info">
                         <label for="clips-only">Clips only:</label>
                         <button type="button"

@@ -826,21 +826,10 @@ class ContentClipsOnlyViewTests(TestCase):
     def _get_player_data(self, content):
         return self.client.post(reverse("get_player_data", args=[content.pk]))
 
-    def _update_content(self, content, **field_overrides):
-        payload = {
-            "id": content.pk,
-            "title": content.title,
-            "description": content.description,
-            "allow_definitions": content.allow_definitions,
-            "allow_captions": content.allow_captions,
-            "allow_fast_playback": content.allow_fast_playback,
-            "clips_only": content.clips_only,
-            "published": content.published,
-        }
-        payload.update(field_overrides)
-        return self.client.post(
+    def _patch_content(self, content, **fields):
+        return self.client.patch(
             reverse("update_content", args=[content.pk]),
-            data=json.dumps(payload),
+            data=json.dumps(fields),
             content_type="application/json",
         )
 
@@ -869,12 +858,12 @@ class ContentClipsOnlyViewTests(TestCase):
         annotation_class_types = [a["class_type"] for a in data["annotations"]]
         self.assertNotIn("Clip", annotation_class_types)
 
-    def test_update_content_toggles_clips_only(self):
-        set_response = self._update_content(self.content_no_clips_only, clips_only=True)
-        clear_response = self._update_content(self.content_clips_only, clips_only=False)
+    def test_patch_content_toggles_clips_only(self):
+        set_response = self._patch_content(self.content_no_clips_only, clips_only=True)
+        clear_response = self._patch_content(self.content_clips_only, clips_only=False)
 
-        self.assertEqual(set_response.status_code, 200)
-        self.assertEqual(clear_response.status_code, 200)
+        self.assertEqual(set_response.status_code, 204)
+        self.assertEqual(clear_response.status_code, 204)
         self.content_no_clips_only.refresh_from_db()
         self.content_clips_only.refresh_from_db()
         self.assertTrue(self.content_no_clips_only.clips_only)
@@ -948,7 +937,7 @@ class ContentAllowCaptionsViewTests(TestCase):
     }
 )
 class ContentHasClipsWarningTests(TestCase):
-    """Tests for Content.has_clips() and the settings-form no-clips warning."""
+    """Tests for Content.has_clips() and the overlay settings no-clips warning."""
 
     def setUp(self):
         self.user = UserFactory(instructor=True)
@@ -984,20 +973,21 @@ class ContentHasClipsWarningTests(TestCase):
 
     def _clips_only_warning_is_visible(self, content):
         # The warning <div> is always rendered (so updateContentSettings.js can
-        # toggle it live as the checkbox changes) - whether it's shown or not
+        # toggle it live as the button changes) - whether it's shown or not
         # comes down to the "hidden" attribute on that element, not whether its
         # text appears in the response at all.
         response = self.client.get(
             reverse("render_overlay_settings_form", args=[content.pk])
         )
         self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "core/partials/overlay_settings_form.html")
         warning_tag = re.search(
             rb'<div id="clips-only-warning"[^>]*>', response.content
         )
         self.assertIsNotNone(warning_tag, "clips-only-warning element not rendered")
         return b"hidden" not in warning_tag.group()
 
-    def test_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
+    def test_overlay_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1005,7 +995,7 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.assertTrue(self._clips_only_warning_is_visible(content))
 
-    def test_settings_form_does_not_warn_when_clips_exist(self):
+    def test_overlay_settings_form_does_not_warn_when_clips_exist(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1014,7 +1004,7 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.assertFalse(self._clips_only_warning_is_visible(content))
 
-    def test_settings_form_does_not_warn_when_clips_only_is_off(self):
+    def test_overlay_settings_form_does_not_warn_when_clips_only_is_off(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1113,29 +1103,160 @@ class GetSubtitlesSrclangTests(TestCase):
         self.assertEqual(subtitles[0]["srclang"], "ase")
 
 
-class UpdateContentPublishedTests(TestCase):
-    def test_patch_updates_published_status(self):
-        owner = UserFactory(instructor=True)
-        playlist = PlaylistFactory(owner=owner)
-        content = ContentFactory(playlist=playlist, published=False)
-        self.client.force_login(owner)
+class UpdateContentSettingsPatchTests(TestCase):
+    """Overlay settings PATCH requests change only the supplied content fields."""
 
+    toggle_fields = (
+        "published",
+        "allow_definitions",
+        "allow_captions",
+        "allow_fast_playback",
+        "clips_only",
+    )
+
+    def setUp(self):
+        self.owner = UserFactory(instructor=True)
+        playlist = PlaylistFactory(owner=self.owner)
+        resource_file = ResourceFileFactory()
+        subtitle = SubtitleFactory(resource=resource_file.resource, owner=self.owner)
+        self.content = ContentFactory(
+            playlist=playlist,
+            resource_file=resource_file,
+            title="Original title",
+            description="Original saved description",
+            default_subtitle_track=subtitle,
+            **{field: False for field in self.toggle_fields},
+        )
+        self.client.force_login(self.owner)
+        self.url = reverse("update_content", args=[self.content.pk])
+        self.original_values = Content.objects.filter(pk=self.content.pk).values().get()
+
+    def _patch_content(self, fields):
+        return self.client.patch(
+            self.url,
+            data=json.dumps(fields),
+            content_type="application/json",
+        )
+
+    def _assert_only_supplied_fields_changed(self, **fields):
+        expected = {**self.original_values, **fields}
+        actual = Content.objects.filter(pk=self.content.pk).values().get()
+        # A successful PATCH also advances updated_at; all other fields must
+        # retain their persisted values unless explicitly supplied.
+        expected.pop("updated_at")
+        actual.pop("updated_at")
+        self.assertEqual(actual, expected)
+
+    def _assert_rejected_patch(self, response, status=400):
+        self.assertEqual(response.status_code, status)
+        self.assertEqual(
+            response.json(),
+            {"saved_description": self.original_values["description"]},
+        )
+        self.assertEqual(
+            Content.objects.filter(pk=self.content.pk).values().get(),
+            self.original_values,
+        )
+
+    def test_patch_updates_published_status(self):
         for published in (True, False):
             with self.subTest(published=published):
-                response = self.client.patch(
-                    reverse("update_content", args=[content.pk]),
-                    data=json.dumps({"published": published}),
-                    content_type="application/json",
-                )
+                response = self._patch_content({"published": published})
 
                 self.assertEqual(response.status_code, 204)
                 self.assertEqual(response.content, b"")
-                content.refresh_from_db()
-                self.assertEqual(content.published, published)
+                self._assert_only_supplied_fields_changed(published=published)
+
+    def test_patch_updates_each_overlay_toggle_without_changing_other_fields(self):
+        for field in self.toggle_fields[1:]:
+            for enabled in (True, False):
+                with self.subTest(field=field, enabled=enabled):
+                    response = self._patch_content({field: enabled})
+
+                    self.assertEqual(response.status_code, 204)
+                    self.assertEqual(response.content, b"")
+                    self._assert_only_supplied_fields_changed(**{field: enabled})
+
+    def test_patch_updates_description_without_changing_other_fields(self):
+        for description in ("Updated café description\nSecond line", "  ", ""):
+            with self.subTest(description=description):
+                response = self._patch_content({"description": description})
+
+                self.assertEqual(response.status_code, 204)
+                self.assertEqual(response.content, b"")
+                self._assert_only_supplied_fields_changed(description=description)
+
+    def test_patch_saves_only_supplied_fields_and_updated_at(self):
+        fields = {"description": "Updated description", "allow_captions": True}
+        with unittest.mock.patch.object(
+            Content, "save", autospec=True, side_effect=Content.save
+        ) as save:
+            response = self._patch_content(fields)
+
+        self.assertEqual(response.status_code, 204)
+        save.assert_called_once()
+        self.assertEqual(save.call_args.args[0].pk, self.content.pk)
+        self.assertCountEqual(
+            save.call_args.kwargs["update_fields"], [*fields, "updated_at"]
+        )
+        self._assert_only_supplied_fields_changed(**fields)
+
+    def test_patch_rejects_invalid_toggle_values_without_saving(self):
+        for field in self.toggle_fields:
+            for value in (None, 0, 1, "false", [], {}):
+                with self.subTest(field=field, value=value):
+                    response = self._patch_content(
+                        {"description": "Must not be saved", field: value}
+                    )
+                    self._assert_rejected_patch(response)
+
+    def test_patch_rejects_non_string_descriptions_without_saving(self):
+        for description in (None, False, 0, [], {}):
+            with self.subTest(description=description):
+                response = self._patch_content(
+                    {"published": True, "description": description}
+                )
+                self._assert_rejected_patch(response)
+
+    def test_patch_rejects_unknown_and_legacy_post_fields_without_saving(self):
+        for field, value in (
+            ("unknown_setting", True),
+            ("title", "Must not be saved"),
+            ("default_subtitle_track_id", None),
+        ):
+            with self.subTest(field=field):
+                response = self._patch_content(
+                    {"description": "Must not be saved", field: value}
+                )
+                self._assert_rejected_patch(response)
+
+    def test_patch_rejects_invalid_json_and_empty_or_non_object_payloads(self):
+        for body in ("", "{", b"\xff", "{}", "null", "[]", '"text"', "true", "1"):
+            with self.subTest(body=body):
+                response = self.client.patch(
+                    self.url, data=body, content_type="application/json"
+                )
+                self._assert_rejected_patch(response)
+
+    def test_patch_rolls_back_failed_save_and_returns_saved_description(self):
+        original_save = Content.save
+
+        def save_then_fail(content, *args, **kwargs):
+            original_save(content, *args, **kwargs)
+            raise RuntimeError("Settings save failed")
+
+        with unittest.mock.patch.object(
+            Content, "save", autospec=True, side_effect=save_then_fail
+        ):
+            response = self._patch_content(
+                {"description": "Must be rolled back", "published": True}
+            )
+
+        self._assert_rejected_patch(response, status=500)
 
 
 class UpdateContentDefaultSubtitleTrackTests(TestCase):
-    """Tests for setting the default subtitle track through the update_content view."""
+    """The legacy full-settings POST still supports the default subtitle track."""
 
     def setUp(self):
         self.owner = UserFactory(instructor=True)
@@ -1167,11 +1288,26 @@ class UpdateContentDefaultSubtitleTrackTests(TestCase):
             content_type="application/json",
         )
 
-    def test_setting_default_subtitle_track_id_saves_it_on_content(self):
-        response = self._post_update_content(default_subtitle_track_id=self.subtitle.pk)
+    def test_post_saves_default_subtitle_track_and_legacy_settings(self):
+        fields = {
+            "title": "Legacy title",
+            "description": "Legacy description",
+            "allow_definitions": not self.content.allow_definitions,
+            "allow_captions": not self.content.allow_captions,
+            "allow_fast_playback": not self.content.allow_fast_playback,
+            "clips_only": not self.content.clips_only,
+            "published": not self.content.published,
+        }
+        response = self._post_update_content(
+            default_subtitle_track_id=self.subtitle.pk, **fields
+        )
+
         self.assertEqual(response.status_code, 200)
         content = Content.objects.get(pk=self.content.pk)
         self.assertEqual(content.default_subtitle_track_id, self.subtitle.pk)
+        for field, value in fields.items():
+            with self.subTest(field=field):
+                self.assertEqual(getattr(content, field), value)
 
     def test_omitting_default_subtitle_track_id_leaves_default_unset(self):
         response = self._post_update_content()

@@ -277,7 +277,7 @@ class PlayerViewYoutubeRenderingTests(TestCase):
 @modify_settings(
     MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
 )
-class DisplayContentInfoYoutubeRenderingTests(TestCase):
+class DisplayOverlayInfoYoutubeRenderingTests(TestCase):
     def setUp(self):
         self.owner = UserFactory(instructor=True)
 
@@ -295,5 +295,7 @@ class DisplayContentInfoYoutubeRenderingTests(TestCase):
         response = self.client.get(reverse("display_content_info", args=[content.pk]))
 
         self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "core/overlay_info.html")
+        self.assertTemplateUsed(response, "core/partials/overlay_settings_form.html")
         self.assertContains(response, "<youtube-video")
         self.assertContains(response, 'data-video-id="eHEsJyVQn3w"')

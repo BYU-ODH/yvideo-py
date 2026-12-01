@@ -1221,18 +1221,39 @@ def render_overlay_settings_form(request, content):
 @content_write_required
 def update_content(request, content):
     if request.method == "PATCH":
+        saved_description = content.description
         try:
             data = json.loads(request.body)
         except (json.JSONDecodeError, UnicodeDecodeError):
-            return HttpResponse(status=400)
+            return JsonResponse({"saved_description": saved_description}, status=400)
+
+        allowed_fields = {
+            "published",
+            "allow_definitions",
+            "allow_captions",
+            "allow_fast_playback",
+            "clips_only",
+            "description",
+        }
         if (
             not isinstance(data, dict)
-            or set(data) != {"published"}
-            or not isinstance(data["published"], bool)
+            or not data
+            or not set(data).issubset(allowed_fields)
+            or any(
+                not isinstance(value, str if field == "description" else bool)
+                for field, value in data.items()
+            )
         ):
-            return HttpResponse(status=400)
-        content.published = data["published"]
-        content.save(update_fields=["published", "updated_at"])
+            return JsonResponse({"saved_description": saved_description}, status=400)
+
+        try:
+            with transaction.atomic():
+                for field, value in data.items():
+                    setattr(content, field, value)
+                content.save(update_fields=[*data, "updated_at"])
+        except Exception:
+            logger.exception("Failed to update settings for content %s", content.pk)
+            return JsonResponse({"saved_description": saved_description}, status=500)
         return HttpResponse(status=204)
 
     try:
