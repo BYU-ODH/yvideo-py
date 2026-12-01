@@ -1150,15 +1150,28 @@ button:hover {
 .search-wrapper {
     display: flex;
     flex-direction: row;
+    column-gap: 1rem;
     align-items: center;
-    justify-content: space-between;
 
     width: 300px;
     max-width: 300px;
-    padding: 0.3rem 0.75rem;
+    padding: 0.5rem 1rem;
     border-radius: 30px;
 
     background-color: #e0e0e0;
+}
+
+.search-wrapper input {
+    flex: 1;
+
+    padding: 10px 5px;
+    border: none;
+    border-bottom: 1px solid var(--box-shadow-color);
+
+    font-size: 0.9rem;
+    font-weight: bold;
+
+    background-color: transparent;
 }
 
 .search-icon {
@@ -2050,18 +2063,6 @@ dialog .assignment-search-input {
     margin-top: 0;
 }
 
-.list-search-input {
-    flex: 1;
-
-    width: 100%;
-    padding: 10px;
-    border: none;
-
-    font-size: 0.9rem;
-
-    background-color: transparent;
-}
-
 .user-view-modal {
     padding: 0;
     border: 2px solid var(--primary-blue);
@@ -2137,6 +2138,9 @@ dialog .assignment-search-input {
 
 #select-resource-dialog .list-search-input {
     border: none;
+    border-bottom: 1px solid var(--box-shadow-color);
+    border-radius: 0;
+    background-color: transparent;
 }
 
 .content-form-group {
