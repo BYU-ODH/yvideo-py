@@ -5,7 +5,7 @@
 {% block title %}Request a resource{% endblock %}
 {% block content %}
     <div id="resource-intake-form-wrapper">
-        <h2>Resource Intake Request</h2>
+        <h2>Request a resource</h2>
         <div id="resource-intake-form-main-content">
             <section aria-labelledby="resource-search-heading">
                 <h3 id="resource-search-heading">Step 1: Check whether the resource is already in Y-Video</h3>
@@ -42,7 +42,7 @@
                                     {% if resource.user_has_access %}
                                         <span>You already have access.</span>
                                     {% elif resource.access_requested %}
-                                        <span>Access requested. Bring your physical copy to the HLC as proof of ownership.</span>
+                                        <span>Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.</span>
                                     {% else %}
                                         <button class="white-button-with-border"
                                                 type="submit"
@@ -70,7 +70,7 @@
                                 You are responsible for ensuring that your use of Y-video is lawful. The Office of Digital Humanities and its Humanities Learning Commons seek to conform to all applicable copyright laws, and we reserve the right to refuse service if we judge your use to be unlawful.
                             </p>
                             <p>
-                                After submitting this request, please bring your VHS, DVD, Blu-ray, or other physical copy of this resource to the Humanities Learning Commons (HLC) so we can begin processing it.
+                                After submitting this request form, please bring your VHS, DVD, Blu-ray, or other physical copy of this resource to the Humanities Learning Commons (HLC) in 1141 JFSB so we can begin processing it. If the physical copy is from a BYU library, please bring us the library copy.
                             </p>
                         </div>
                         <div>
@@ -82,7 +82,23 @@
                                         {{ form.resource_title }}
                                     </div>
                                     <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator</label>
+                                        <div class="label-with-info">
+                                            <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
+                                            <button type="button"
+                                                    class="info-button"
+                                                    popovertarget="title-disambiguator-info"
+                                                    aria-label="About title disambiguator"
+                                                    title="About title disambiguator">
+                                                <span aria-hidden="true">ⓘ</span>
+                                            </button>
+                                            <div id="title-disambiguator-info" class="info-popover" popover>
+                                                <p>
+                                                    The disambiguator is shown in parentheses after the title to tell this resource apart from others with the same or a similar name.
+                                                    For example: <i>Hamlet (1996, Kenneth Branagh)</i>.
+                                                </p>
+                                                <p>Useful details include the release year, director, a starring actor or actress, studio, publisher, or country.</p>
+                                            </div>
+                                        </div>
                                         {{ form.resource_name_disambiguator }}
                                     </div>
                                     <div class="resource-intake-form-group">

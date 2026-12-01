@@ -1,0 +1,10 @@
+{% extends "core/user_guide/base.html" %}
+
+{% block guide_content %}
+    <p>
+        The Blank tool replaces the video image between the Start and End times with a black screen while leaving
+        any audio unedited.
+    </p>
+    <h2>Add a Blank item</h2>
+    {% include "core/user_guide/partials/add_tool_steps.html" with tool_name="Blank" %}
+{% endblock %}

@@ -26,6 +26,7 @@ import pytest
 
 from core.models import Content
 from core.models import Playlist
+from core.user_guide import PAGES as USER_GUIDE_PAGES
 from ic.testing import FFMPEG_AVAILABLE
 
 pytestmark = [
@@ -105,10 +106,9 @@ def assert_no_violations(page: Page, where: str, include=None, exclude=None) -> 
 def content_with_every_annotation_type(seeded_demo_data):
     """One content carrying every annotation type, spread over three tracks.
 
-    The seed covers the five types the demo needs to look real; this covers the two it does
-    not (skip and pause) and both remaining blank types, because the editor's detail form,
-    its panel groups and its timeline items are all per-type templates. Three tracks because
-    a single track hides every "is this the first/last track" branch in the track menu.
+    The editor's detail form, its panel groups and its timeline items are all per-type
+    templates, so each type needs an instance to be audited. Three tracks because a single
+    track hides every "is this the first/last track" branch in the track menu.
     """
     from core.factories import AnnotationSetFactory
     from core.factories import BlankAnnotationFactory
@@ -148,19 +148,9 @@ def content_with_every_annotation_type(seeded_demo_data):
         start_time=9.0,
         end_time=10.0,
     )
-    # All three blank types, because each is a different <option selected> in the form.
-    for name, blank_type, start in (
-        ("A11y Blank Black", "k", 1.0),
-        ("A11y Blank Blur", "#", 3.0),
-        ("A11y Blank White", "w", 5.0),
-    ):
-        BlankAnnotationFactory(
-            track=second,
-            name=name,
-            start_time=start,
-            end_time=start + 1.0,
-            type=blank_type,
-        )
+    BlankAnnotationFactory(
+        track=second, name="A11y Blank", start_time=3.0, end_time=4.0
+    )
     PauseAnnotation.objects.create(
         track=second,
         name="A11y Pause",
@@ -258,6 +248,12 @@ def awkward_data(seeded_demo_data):
 FULL_PAGE_VIEWS = {
     "about": lambda d, everything: "/about/",
     "whats_new": lambda d, everything: "/whats-new/",
+    **{
+        f"user_guide:{page.slug or 'index'}": lambda d, everything, slug=page.slug: (
+            f"/user-guide/{slug}/" if slug else "/user-guide/"
+        )
+        for page in USER_GUIDE_PAGES
+    },
     "playlists": lambda d, everything: "/playlists/",
     "playlist_info": lambda d, everything: f"/playlists/{d.playlist.id}/",
     "playlist_info_with_no_videos": lambda d, everything: (
@@ -411,7 +407,7 @@ def test_the_playlists_page_states_have_no_a11y_violations(
 def test_the_playlist_page_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
-    """The delete confirmation and the course-assignment editor."""
+    """The delete confirmation and the separate student/collaborator assignments."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/{awkward_data.playlist.id}/")
 
@@ -420,52 +416,62 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
     assert_no_violations(page, "the delete-playlist dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    page.locator("#playlist-edit-course-assignment-button").click()
-    page.wait_for_selector("#assign-course-button", state="visible")
-    assert_no_violations(
-        page, "the course-assignments dialog", include=["dialog[open]"]
-    )
-    page.keyboard.press("Escape")
+    for assignment_kind in ("individual", "collaborator"):
+        dialog_id = f"add-assigned-{assignment_kind}-modal"
+        page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
+        dialog = page.locator(f"#{dialog_id}")
+        expect(dialog).to_be_visible()
+        assert_no_violations(
+            page, f"the assign-{assignment_kind} dialog", include=["dialog[open]"]
+        )
+
+        dialog.locator("input[name='search']").fill("prof")
+        expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
+        assert_no_violations(
+            page,
+            f"the assign-{assignment_kind} search results",
+            include=["dialog[open]"],
+        )
+        # A populated search input can consume Escape instead of closing the dialog.
+        dialog.get_by_role("button", name="Close", exact=True).click()
+        expect(dialog).to_be_hidden()
 
 
-def test_the_manage_people_dialog_has_no_a11y_violations(
+def test_the_playlist_course_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
-    """Manage People, its search results, and the remove confirmation.
+    from core.factories import CourseFactory
 
-    The results list is fetched, so the empty <select> the page ships with is not what a
-    screen reader meets in practice - the audit has to run against a populated one.
-
-    Ada's shelf rather than awkward_data.playlist because it is the seeded playlist with
-    members other than its owner, and the remove confirmation needs a row to open on.
-    The demo admin is a superuser, so every row is theirs to manage.
-    """
+    course = CourseFactory(yearterm="20265")
+    playlist = awkward_data.playlist
+    playlist.courses.add(course)
     page = logged_in_page
-    populated_playlist = Playlist.objects.get(name="Birds of a Feather")
-    page.goto(f"{live_server.url}/playlists/{populated_playlist.id}/")
+    page.goto(f"{live_server.url}/playlists/{playlist.pk}/?yearterm={course.yearterm}")
+    assert_no_violations(page, "the playlist with an assigned course")
 
-    page.locator("#playlist-manage-people-button").click()
-    page.wait_for_selector("#playlist-member-add-button", state="visible")
-    assert_no_violations(page, "the manage-people dialog", include=["dialog[open]"])
-
-    # "iv" matches seeded Ivy, who is on Ben's shelf rather than this one so the search
-    # can find her. Long enough to clear MEMBER_SEARCH_MINIMUM_LENGTH, and waiting for a
-    # *selectable* option rather than any option is what makes this a populated list --
-    # a too-short or unmatched query renders one disabled placeholder and hides the list,
-    # which axe would skip entirely.
-    page.locator("#playlist-member-search").fill("iv")
-    page.wait_for_selector(
-        "#playlist-member-results option:not([disabled])", state="visible"
-    )
-    assert_no_violations(
-        page, "the manage-people search results", include=["dialog[open]"]
-    )
-
-    page.locator(".playlist-member-remove-button").first.click()
-    page.wait_for_selector("#playlist-member-confirm-remove", state="visible")
-    assert_no_violations(
-        page, "the remove-member confirmation", include=["dialog[open]"]
-    )
+    for dialog_id, trigger, ready_selector in (
+        (
+            "add-assigned-course-modal",
+            "[commandfor='add-assigned-course-modal'][command='show-modal']",
+            "form[data-course-assignment-form]",
+        ),
+        (
+            "edit-assigned-course",
+            "#assigned-courses .edit-course-button",
+            "form[data-course-assignment-form]",
+        ),
+        (
+            "delete-assigned-course-modal",
+            "#assigned-courses .assigned-course-delete",
+            "#unassign-course-confirm:not([disabled])",
+        ),
+    ):
+        page.locator(trigger).first.click()
+        dialog = page.locator(f"#{dialog_id}")
+        expect(dialog.locator(ready_selector)).to_be_visible()
+        assert_no_violations(page, dialog_id, include=["dialog[open]"])
+        dialog.get_by_role("button", name="Close", exact=True).click()
+        expect(dialog).to_be_hidden()
 
 
 def test_the_add_video_modal_chain_has_no_a11y_violations(
@@ -543,6 +549,21 @@ def test_the_resource_request_form_has_no_a11y_violations_when_it_rejects_a_subm
     page.wait_for_selector("#resource-intake-form .resource-intake-field-error")
 
     assert_no_violations(page, "the rejected resource request form")
+
+
+def test_the_title_disambiguator_info_popover_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=Grid")
+
+    page.locator("#resource-intake-details > summary").click()
+    page.get_by_role("button", name="About title disambiguator").click()
+    expect(page.locator("#title-disambiguator-info")).to_be_visible()
+
+    assert_no_violations(
+        page, "the title disambiguator info popover", include=["#resource-intake-form"]
+    )
 
 
 # ---------------------------------------------------------------------- player states
@@ -703,7 +724,7 @@ def test_the_annotation_form_has_no_a11y_violations(
 ):
     """annotation_form.html is seven forms in one template, and each is only reachable by
     selecting an annotation of that type: pause has no end time, comment has the text and
-    geometry fields, blank has the type picker, blur carries the whole points table."""
+    geometry fields, blur carries the whole points table."""
     page = logged_in_page
     page.goto(
         f"{live_server.url}/video-editor/{content_with_every_annotation_type.pk}/"
@@ -967,7 +988,7 @@ def test_find_replace_interface_has_no_a11y_violations(
     from core.factories import SubtitleFactory
 
     subtitle_track = SubtitleFactory(
-        resource=demo_content.get_resource(),
+        resource=demo_content.resource,
         owner=demo_content.playlist.owner,
     )
     open_editor()
@@ -1099,6 +1120,9 @@ def test_admin_page_has_no_a11y_violations(
 # list should be provided in the following format: "template path": "reason for exclusion"
 # e.g. "core/partials/unaudited.html": "Never seen in UI"
 UNAUDITED_TEMPLATES = {
+    "core/partials/modals/delete_assigned_individual.html": (
+        "the audited Demo Review Shelf has no direct assignments to open this dialog"
+    ),
     "core/partials/add_playlist_modal.html": (
         "unreferenced: playlists.html uses partials/modals/add_new_playlist.html instead"
     ),
@@ -1158,12 +1182,21 @@ AUDITED_TEMPLATES = {
     "core/playlists.html",
     "core/video_editor.html",
     "core/whats_new.html",
+    "core/user_guide/base.html",
+    "core/user_guide/partials/add_tool_steps.html",
+    "core/user_guide/partials/cards.html",
+    "core/user_guide/partials/nav_items.html",
+    "core/user_guide/partials/review_note.html",
+    "core/user_guide/partials/screenshot.html",
+    *(page.template for page in USER_GUIDE_PAGES),
     "core/partials/content_settings_form.html",
     "core/partials/landing_page_playlist.html",
     "core/partials/player-wrapper.html",
     "core/partials/editable_thumbnail.html",
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
+    "core/partials/individual_assignment_list.html",
+    "core/partials/course_assignment_list.html",
     "core/partials/resource_intake_request.html",
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",
@@ -1172,26 +1205,29 @@ AUDITED_TEMPLATES = {
     "core/partials/user_message.html",
     # dialogs
     "core/partials/course_assignment.html",
+    "core/partials/assign_courses_to_playlist_form.html",
+    "core/partials/modals/add_assigned_courses.html",
+    "core/partials/modals/edit_assigned_course.html",
+    "core/partials/modals/delete_assigned_course.html",
     "core/partials/create_from_resource_form.html",
     "core/partials/modals/add_new_playlist.html",
     "core/partials/modals/add_video.html",
     "core/partials/modals/content_delete.html",
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
-    "core/partials/modals/playlist_course_assignments.html",
     "core/partials/modals/playlist_delete.html",
-    "core/partials/modals/playlist_member_remove.html",
-    "core/partials/modals/playlist_members.html",
+    "core/partials/modals/add_assigned_individuals.html",
+    "core/partials/modals/add_assigned_collaborators.html",
+    "core/partials/assign_individual_to_playlist_form.html",
+    "core/partials/playlist_member_search_results.html",
     "core/partials/modals/create_subtitle_track.html",
     "core/partials/modals/delete_subtitle_track.html",
     "core/partials/modals/edit_subtitle_track.html",
     "core/partials/modals/select_subtitle_track.html",
-    "core/partials/playlist_member_options_for_select.html",
-    "core/partials/playlist_members_list.html",
-    "core/partials/playlist_members_roster.html",
     "core/partials/modals/select_resource.html",
     "core/partials/modals/tools_info.html",
     "core/partials/modals/thumbnail_editor.html",
+    "core/partials/thumbnail_palette.html",
     "core/partials/resource_details.html",
     "core/partials/resource_list.html",
     "core/partials/modals/user_view_modal.html",

@@ -1,0 +1,32 @@
+{% comment %}
+    Steps for adding an item with one of the overlay tools. Pass tool_name, and
+    point=True for tools that mark a single moment instead of a time range.
+{% endcomment %}
+<ol class="guide-steps">
+    <li class="guide-step">
+        <h3>Move the Scrub Head to where the edit should start</h3>
+        <p>The new tool item’s Start Time defaults to the timecode where the Scrub Head is located.</p>
+        {% include "core/user_guide/partials/screenshot.html" with caption="Scrub Head on the timeline" wide=True %}
+    </li>
+    <li class="guide-step">
+        <h3>Click (+) next to {{ tool_name }}</h3>
+        <p>
+            The (+) button is to the right of the tool in the Overlay Tool Selection Panel.
+            A colored block appears on the timeline.
+        </p>
+        {% include "core/user_guide/partials/screenshot.html" with caption=tool_name|add:" row in the Tool Selection Panel" %}
+    </li>
+    {% if point %}
+        <li class="guide-step">
+            <h3>Set the Start Time</h3>
+            <p>Drag the block on the timeline, or type the timecode in the Properties Panel.</p>
+            {% include "core/user_guide/partials/screenshot.html" with caption=tool_name|add:" item Start field" %}
+        </li>
+    {% else %}
+        <li class="guide-step">
+            <h3>Set the Start and End Times</h3>
+            <p>Drag the handles on either end of the timeline block, or type the timecodes in the Properties Panel.</p>
+            {% include "core/user_guide/partials/screenshot.html" with caption=tool_name|add:" item Start and End fields" %}
+        </li>
+    {% endif %}
+</ol>
