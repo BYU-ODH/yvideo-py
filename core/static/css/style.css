@@ -2187,9 +2187,13 @@ dialog .assignment-search-input {
 }
 
 /* overlay styles */
-#content-details-video-player {
+#content-details-video-player, .player-page {
     width: 48vw;
     margin: 0 auto;
+}
+
+.player-page {
+    margin-top: 5rem;
 }
 
 .overlay-setting-group {
