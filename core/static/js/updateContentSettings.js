@@ -15,7 +15,6 @@ function updateSettings(url, data) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(5000),
   });
 }
 
@@ -55,12 +54,12 @@ async function saveToggle(toggle, field) {
 }
 
 async function saveDescription(description) {
-  if (description.disabled || description.value === description.defaultValue) return;
+  if (description.getAttribute("aria-busy") === "true"
+    || description.value === description.defaultValue) return;
 
   const value = description.value;
   const form = description.closest("#content-settings-form");
   let restored = false;
-  description.disabled = true;
   description.setAttribute("aria-busy", "true");
 
   try {
@@ -68,7 +67,8 @@ async function saveDescription(description) {
     if (!response.ok || response.redirected) {
       if (!response.redirected && response.headers.get("content-type")?.includes("application/json")) {
         const data = await response.json();
-        if (typeof data.saved_description === "string") {
+        // Text typed while this save was running is newer than the saved copy, so keep it.
+        if (typeof data.saved_description === "string" && description.value === value) {
           description.value = data.saved_description;
           description.defaultValue = data.saved_description;
           restored = true;
@@ -84,9 +84,10 @@ async function saveDescription(description) {
       ? "Could not update the description. The saved description has been restored to the text before your change was attempted."
       : "Could not confirm the description was saved. Please check your network connection and refresh the page.");
   } finally {
-    description.disabled = false;
     description.removeAttribute("aria-busy");
-    description.focus();
+  }
+  if (description.value !== value && description.value !== description.defaultValue) {
+    saveDescription(description);
   }
 }
 
@@ -104,7 +105,7 @@ function initialize() {
 
   wrapper.addEventListener("input", (event) => {
     const description = event.target.closest("#overlay-description");
-    if (!description || description.disabled) return;
+    if (!description) return;
 
     clearTimeout(descriptionTimeout);
     descriptionTimeout = setTimeout(() => {
