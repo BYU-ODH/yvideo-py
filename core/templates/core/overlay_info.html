@@ -59,9 +59,9 @@
                         <h4>Settings</h4>
                         {% include 'core/partials/overlay_settings_form.html' %}
                     </div>
-                    <div id="overlay-publishing-details" class="row-flex">
+                    <div id="overlay-publishing-details" class="column-flex-no-gap">
                         <h4>Playlists</h4>
-                        <div>
+                        <div id="overlay-playlist-name-list" class="column-flex">
                             {% for playlist in playlist_list %}
                                 <p>{{ playlist.name }}</p>
                             {% endfor %}

@@ -2213,6 +2213,12 @@ dialog .assignment-search-input {
     flex: 0.4;
 }
 
+#overlay-playlist-name-list p {
+    overflow-y: auto;
+    max-height: 15rem;
+    margin: 0;
+}
+
 #content-details-header h3,
 #content-settings h3 {
     margin: 0;
