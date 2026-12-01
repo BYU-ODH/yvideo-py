@@ -15,7 +15,7 @@
         <div id="content-settings-description-wrapper"
              class="content-settings-form-group column-flex">
             <label for="description">Description:</label>
-            <textarea id="description" rows="4">{{ content.description }}</textarea>
+            <textarea id="overlay-description" rows="4">{{ content.description }}</textarea>
         </div>
         <div>
             {% url 'update_content' content.id as toggle_update_url %}
