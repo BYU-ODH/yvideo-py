@@ -1266,11 +1266,10 @@ def update_content_title(request, content):
 @content_write_required
 def update_content(request, content):
     if request.method == "PATCH":
-        saved_description = content.description
         try:
             data = json.loads(request.body)
         except (json.JSONDecodeError, UnicodeDecodeError):
-            return JsonResponse({"saved_description": saved_description}, status=400)
+            return HttpResponseBadRequest()
 
         allowed_fields = {
             "published",
@@ -1289,7 +1288,7 @@ def update_content(request, content):
                 for field, value in data.items()
             )
         ):
-            return JsonResponse({"saved_description": saved_description}, status=400)
+            return HttpResponseBadRequest()
 
         try:
             with transaction.atomic():
@@ -1298,7 +1297,7 @@ def update_content(request, content):
                 content.save(update_fields=[*data, "updated_at"])
         except Exception:
             logger.exception("Failed to update settings for content %s", content.pk)
-            return JsonResponse({"saved_description": saved_description}, status=500)
+            return HttpResponseServerError()
         return HttpResponse(status=204)
 
     try:

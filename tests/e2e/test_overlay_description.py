@@ -42,3 +42,23 @@ def test_typing_during_a_slow_description_save_is_kept_and_saved(
     expect(description).to_have_value("First draft and more")
     content.refresh_from_db()
     assert content.description == "First draft and more"
+
+
+def test_failed_description_save_keeps_the_typed_text(logged_in_page, live_server):
+    page = logged_in_page
+    content = Content.objects.get(title="Birds Overview")
+    original_description = content.description
+    page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
+    description = page.locator("#overlay-description")
+    page.route(
+        f"**/content/{content.pk}/update/", lambda route: route.fulfill(status=500)
+    )
+
+    with page.expect_response(f"**/content/{content.pk}/update/") as failed:
+        description.fill("Unsaved draft")
+
+    assert failed.value.status == 500
+    expect(page.get_by_text("Could not save the description.")).to_be_visible()
+    expect(description).to_have_value("Unsaved draft")
+    content.refresh_from_db()
+    assert content.description == original_description

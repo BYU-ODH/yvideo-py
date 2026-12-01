@@ -1172,10 +1172,6 @@ class UpdateContentSettingsPatchTests(TestCase):
     def _assert_rejected_patch(self, response, status=400):
         self.assertEqual(response.status_code, status)
         self.assertEqual(
-            response.json(),
-            {"saved_description": self.original_values["description"]},
-        )
-        self.assertEqual(
             Content.objects.filter(pk=self.content.pk).values().get(),
             self.original_values,
         )
@@ -1260,7 +1256,7 @@ class UpdateContentSettingsPatchTests(TestCase):
                 )
                 self._assert_rejected_patch(response)
 
-    def test_patch_rolls_back_failed_save_and_returns_saved_description(self):
+    def test_patch_rolls_back_failed_save(self):
         original_save = Content.save
 
         def save_then_fail(content, *args, **kwargs):

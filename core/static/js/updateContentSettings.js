@@ -59,30 +59,16 @@ async function saveDescription(description) {
 
   const value = description.value;
   const form = description.closest("#content-settings-form");
-  let restored = false;
   description.setAttribute("aria-busy", "true");
 
   try {
     const response = await updateSettings(form.dataset.updateUrl, { description: value });
-    if (!response.ok || response.redirected) {
-      if (!response.redirected && response.headers.get("content-type")?.includes("application/json")) {
-        const data = await response.json();
-        // Text typed while this save was running is newer than the saved copy, so keep it.
-        if (typeof data.saved_description === "string" && description.value === value) {
-          description.value = data.saved_description;
-          description.defaultValue = data.saved_description;
-          restored = true;
-        }
-      }
-      throw new Error("Description update failed");
-    }
+    if (!response.ok || response.redirected) throw new Error("Description update failed");
 
     description.defaultValue = value;
     displayUserMessage("success", "Description updated successfully.");
   } catch {
-    displayUserMessage("error", restored
-      ? "Could not update the description. The saved description has been restored to the text before your change was attempted."
-      : "Could not confirm the description was saved. Please check your network connection and refresh the page.");
+    displayUserMessage("error", "Could not save the description. Your text has been kept; edit it to try again.");
   } finally {
     description.removeAttribute("aria-busy");
   }
