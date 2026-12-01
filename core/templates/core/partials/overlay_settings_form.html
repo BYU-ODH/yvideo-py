@@ -1,0 +1,93 @@
+{% load static %}
+
+<div id="content-settings-form" class="column-flex">
+    <input id="content-id-input"
+           type="hidden"
+           hidden
+           disabled
+           value="{{ content.id }}">
+    <input id="playlist-id-input"
+           type="hidden"
+           hidden
+           disabled
+           value="{{ content.playlist_id }}">
+    <div class="column-flex">
+        <div id="content-settings-description-wrapper"
+             class="content-settings-form-group column-flex">
+            <label for="description">Description:</label>
+            <textarea id="description" rows="4">{{ content.description }}</textarea>
+        </div>
+        <div>
+            {% url 'update_content' content.id as toggle_update_url %}
+            <div class="overlay-setting-group">
+                <label for="overlay-allow-defs-setting">Allow definitions:</label>
+                {% with toggle_aria_label="Allow definitions" %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="overlay-allow-defs-setting" update_url=toggle_update_url checked=content.allow_definitions aria_label=toggle_aria_label only %}
+                {% endwith %}
+            </div>
+            <div class="overlay-setting-group">
+                <div class="label-with-info">
+                    <label for="overlay-allow-captions-setting">Allow captions:</label>
+                    <button type="button"
+                            id="allow-captions-info-button"
+                            class="info-button"
+                            popovertarget="allow-captions-info"
+                            aria-label="About allow captions"
+                            title="About allow captions">
+                        <span aria-hidden="true">ⓘ</span>
+                    </button>
+                    <div id="allow-captions-info" class="info-popover" popover>
+                        <p>
+                            When this setting is turned off, the player shows no captions or subtitle sidebar, including for you and other editors.
+                            The player then looks the way it does for students.
+                        </p>
+                        <p>Subtitles are still available in the video editor, where you can keep working on them.</p>
+                    </div>
+                </div>
+                {% with toggle_aria_label="Allow captions" %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="overlay-allow-captions-setting" update_url=toggle_update_url checked=content.allow_captions aria_label=toggle_aria_label only %}
+                {% endwith %}
+            </div>
+            <div class="overlay-setting-group">
+                <label for="overlay-allow-fast-playback-setting">Allow fast playback:</label>
+                {% with toggle_aria_label="Allow fast playback" %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="overlay-allow-fast-playback-setting" update_url=toggle_update_url checked=content.allow_fast_playback aria_label=toggle_aria_label only %}
+                {% endwith %}
+            </div>
+            <div class="column-flex">
+                <div class="overlay-setting-group">
+                    <div class="label-with-info">
+                        <label for="overlay-clips-only-setting">Clips only:</label>
+                        <button type="button"
+                                id="clips-only-info-button"
+                                class="info-button"
+                                popovertarget="clips-only-info"
+                                aria-label="About clips only"
+                                title="About clips only">
+                            <span aria-hidden="true">ⓘ</span>
+                        </button>
+                        <div id="clips-only-info" class="info-popover" popover>
+                            <p>
+                                When this setting is turned on, viewers can only watch the parts of this video that are defined as clips in the video editor.
+                                Playback pauses at the end of each clip. Seeking to a point outside every clip moves to the closest start or end of a clip.
+                            </p>
+                            <p>
+                                Showing only the portions of a video needed for instruction gives better Fair Use protection when using copyrighted material.
+                            </p>
+                            <p>If no clips are defined, turning this setting on will prevent viewers from being able to watch any part of the video.</p>
+                        </div>
+                    </div>
+                    {% with toggle_aria_label="Clips only" %}
+                        {% include "core/partials/setting_toggle.html" with toggle_id="overlay-clips-only-setting" update_url=toggle_update_url checked=content.clips_only aria_label=toggle_aria_label only %}
+                    {% endwith %}
+                </div>
+                <div id="clips-only-warning"
+                     class="clips-only-warning"
+                     {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
+                    Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script type="module" src="{% static 'js/updateContentSettings.js' %}"></script>

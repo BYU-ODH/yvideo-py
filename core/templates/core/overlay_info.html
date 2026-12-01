@@ -1,0 +1,76 @@
+{% extends 'core/base.html' %}
+
+{% load static %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/AnnotationPlayer.css' %}">
+{% endblock %}
+{% block content %}
+    <div class="main-content">
+        <div id="overlay-main-content" class="column-flex standard-page-layout">
+            <div id="content-details-header">
+                <h2>Overlay Details</h2>
+                <h3>{{ content.playlist.name }}: {{ content.display_name }}</h3>
+            </div>
+            <div id="content-details-video-player">
+                {% include 'core/partials/player-wrapper.html' %}
+            </div>
+            <div id="overlay-name-wrapper">
+                <h3>{{ content.display_name }}</h3>
+                {% if can_edit %}
+                    <input type="text"
+                           class="overlay-rename-input hidden"
+                           value="{{ content.display_name }}"
+                           placeholder="{{ content.display_name }}"
+                           aria-label="Rename overlay"
+                           maxlength="255">
+                    <button class="text-edit-icon-button" aria-label="Edit overlay name">
+                        <img src="{% static 'img/edit.svg' %}" alt="">
+                    </button>
+                {% endif %}
+            </div>
+            {% if can_edit %}
+                <div class="row-flex flex-apart-aligned">
+                    <div class="row-flex">
+                        {% url 'video_editor' content.id as video_editor_url %}
+                        {% include 'core/partials/action_link.html' with link_href=video_editor_url link_text="Edit Overlay" %}
+
+                        {% url 'player' content.id as player_url %}
+                        {% include 'core/partials/action_link.html' with link_href=player_url link_text="Preview" %}
+                    </div>
+                    <div class="row-flex">
+                        {% url 'overlay_thumbnail_editor' content.id as thumbnail_editor_url %}
+                        <button id="overlay-settings-thumbnail"
+                                class="white-button-with-border"
+                                data-thumbnail-editor-url="{% url 'overlay_thumbnail_editor' content.pk %}">
+                            Change Thumbnail
+                        </button>
+                        {% include "core/partials/modals/content_delete.html" with dialog_id="content-delete-modal" %}
+
+                        <button type="button"
+                                id="content-details-delete-button"
+                                class="red-button"
+                                command="show-modal"
+                                commandfor="content-delete-modal">Remove from playlist</button>
+                    </div>
+                </div>
+                <div id="overlay-extra-details-wrapper">
+                    <div id="overlay-settings-wrapper">
+                        <h4>Settings</h4>
+                        {% include 'core/partials/overlay_settings_form.html' %}
+                    </div>
+                    <div id="overlay-publishing-details" class="row-flex">
+                        <h4>Playlists</h4>
+                        <div>
+                            {% for playlist in playlist_list %}
+                                <p>{{ playlist.name }}</p>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+                <script type="module" src="{% static 'js/contentInfo.js' %}"></script>
+                <script type="module" src="{% static 'js/thumbnailEditor.js' %}"></script>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

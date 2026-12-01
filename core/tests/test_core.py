@@ -988,7 +988,7 @@ class ContentHasClipsWarningTests(TestCase):
         # comes down to the "hidden" attribute on that element, not whether its
         # text appears in the response at all.
         response = self.client.get(
-            reverse("render_content_settings_form", args=[content.pk])
+            reverse("render_overlay_settings_form", args=[content.pk])
         )
         self.assertEqual(response.status_code, 200)
         warning_tag = re.search(

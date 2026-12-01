@@ -1029,7 +1029,7 @@ def create_content(request, playlist):
             resource_file=resource_file,
         )
         messages.success(request, "Video added to playlist.")
-        return thumbnail_editor_response("content_thumbnail_editor", content)
+        return thumbnail_editor_response("overlay_thumbnail_editor", content)
     except ResourceFile.DoesNotExist:
         logger.error("Failed to create new content due to missing ResourceFile")
         return HttpResponseBadRequest()
@@ -1070,7 +1070,7 @@ def create_content_from_youtube_url(request, playlist):
             resource=resource,
         )
         messages.success(request, "YouTube video added to playlist.")
-        return thumbnail_editor_response("content_thumbnail_editor", content)
+        return thumbnail_editor_response("overlay_thumbnail_editor", content)
     except json.JSONDecodeError:
         logger.error(
             "Failed to create new content from URL because of a malformed body"
@@ -1169,7 +1169,7 @@ def display_content_info(request, content):
             "subtitle_options": content.get_subtitles(),
             "breadcrumbs": content_details_trail(content),
         }
-        return render(request, "core/content_info.html", context)
+        return render(request, "core/overlay_info.html", context)
     except Exception as e:
         logger.error(f"Failed to display content settings. Exception: {e}")
         return HttpResponseServerError()
@@ -1177,14 +1177,14 @@ def display_content_info(request, content):
 
 @require_GET
 @content_write_required
-def render_content_settings_form(request, content):
+def render_overlay_settings_form(request, content):
     try:
         context = {
             "content": content,
             "content_has_clips": content.has_clips(),
             "subtitle_options": content.get_subtitles(),
         }
-        return render(request, "core/partials/content_settings_form.html", context)
+        return render(request, "core/partials/overlay_settings_form.html", context)
     except Exception as e:
         logger.error(f"Failed to render content settings form. Exception: {e}")
         return HttpResponseServerError()
@@ -1597,7 +1597,7 @@ def save_playlist_thumbnail(request, playlist):
 
 @require_GET
 @content_write_required
-def content_thumbnail_editor(request, content):
+def overlay_thumbnail_editor(request, content):
     return _render_thumbnail_editor(
         request, content, reverse("save_content_thumbnail", args=[content.pk])
     )

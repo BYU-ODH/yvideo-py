@@ -1,4 +1,5 @@
-<button type="button"
+<button {% if toggle_id %}id="{{ toggle_id }}"{% endif %}
+        type="button"
         class="setting-toggle"
         role="switch"
         aria-label="{{ aria_label }}"
