@@ -1,7 +1,7 @@
 {% load static %}
 
 <a href="{% url 'playlist_info' playlist_id=playlist.pk %}"
-   class="playlist-item-tile">
+   class="playlist-card">
     {% include "core/partials/thumbnail.html" with thumbnail=playlist.thumbnail %}
 
     <div class="tile-body">

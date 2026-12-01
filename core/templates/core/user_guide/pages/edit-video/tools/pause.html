@@ -1,0 +1,10 @@
+{% extends "core/user_guide/base.html" %}
+
+{% block guide_content %}
+    <p>
+        The Pause tool stops the video on the frame indicated by the Start Time. Pressing play resumes the video
+        from that frame.
+    </p>
+    <h2>Add a Pause item</h2>
+    {% include "core/user_guide/partials/add_tool_steps.html" with tool_name="Pause" point=True %}
+{% endblock %}

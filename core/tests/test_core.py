@@ -441,7 +441,6 @@ class AnnotationSetCreateForContentTests(TestCase):
             start_time=6.0,
             end_time=8.0,
             description="blank interlude",
-            type="k",
         )
         self.skip_annotation = SkipAnnotation.objects.create(
             track=full_coverage_track,
@@ -497,7 +496,6 @@ class AnnotationSetCreateForContentTests(TestCase):
             start_time=27.0,
             end_time=30.0,
             description="blank second section",
-            type="#",
         )
         SkipAnnotation.objects.create(
             track=self.tracks[2],
@@ -598,8 +596,6 @@ class AnnotationSetCreateForContentTests(TestCase):
             # check for annotation type specific attributes
             if orig_type == "pause":
                 self.assertTrue(orig_annotation["message"] == new_annotation["message"])
-            elif orig_type == "blank":
-                self.assertTrue(orig_annotation["type"] == new_annotation["type"])
             elif orig_type == "comment":
                 self.assertTrue(orig_annotation["text"] == new_annotation["text"])
                 for field in ("x", "y", "width"):
@@ -1049,6 +1045,27 @@ class GetSubtitlesSrclangTests(TestCase):
         subtitles = self.content.get_subtitles()
 
         self.assertEqual(subtitles[0]["srclang"], "ase")
+
+
+class UpdateContentPublishedTests(TestCase):
+    def test_patch_updates_published_status(self):
+        owner = UserFactory(instructor=True)
+        playlist = PlaylistFactory(owner=owner)
+        content = ContentFactory(playlist=playlist, published=False)
+        self.client.force_login(owner)
+
+        for published in (True, False):
+            with self.subTest(published=published):
+                response = self.client.patch(
+                    reverse("update_content", args=[content.pk]),
+                    data=json.dumps({"published": published}),
+                    content_type="application/json",
+                )
+
+                self.assertEqual(response.status_code, 204)
+                self.assertEqual(response.content, b"")
+                content.refresh_from_db()
+                self.assertEqual(content.published, published)
 
 
 class UpdateContentDefaultSubtitleTrackTests(TestCase):

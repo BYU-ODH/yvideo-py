@@ -1603,22 +1603,6 @@ class MuteAnnotation(BaseAnnotation):
 class BlankAnnotation(BaseAnnotation):
     """Blank annotation - standard time range."""
 
-    type = models.CharField(
-        max_length=10,
-        choices=[
-            ("k", "Black"),  # <video> CSS filter: brightness(0)
-            ("#", "Blur"),  # <video> CSS filter: blur(30px)
-            ("w", "White"),  # <video> CSS filter: brightness(10)
-        ],
-        default="k",
-    )
-
-    @classmethod
-    def from_import(cls, imported_data, track):
-        return super().from_import(
-            imported_data, track, type=imported_data.get("type", "k")
-        )
-
 
 class PauseAnnotation(BaseAnnotation):
     """Pause annotation - point in time, not a range."""
@@ -2365,7 +2349,7 @@ class ResourceIntakeRequest(models.Model):
         max_length=200,
         blank=True,
         default="",
-        help_text="Provide some information that would differentiate this resource from another of the same name (e.g. release year, starting actor/actress, or director)",
+        help_text="Provide some information that would differentiate this resource from another of the same name (e.g. release year, starring actor/actress, or director)",
     )
     imdb_link = models.URLField(default="", blank=True)
     audio_language = models.ForeignKey(
