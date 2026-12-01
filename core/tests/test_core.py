@@ -1103,6 +1103,28 @@ class GetSubtitlesSrclangTests(TestCase):
         self.assertEqual(subtitles[0]["srclang"], "ase")
 
 
+class CreateFromResourceFormTitleTests(TestCase):
+    def test_title_is_prefilled_from_the_chosen_resource(self):
+        owner = UserFactory(admin=True)
+        playlist = PlaylistFactory(owner=owner)
+        self.client.force_login(owner)
+
+        for disambiguator, expected in (("", "Hamlet"), ("1996", "Hamlet (1996)")):
+            with self.subTest(disambiguator=disambiguator):
+                resource = ResourceFactory(
+                    name="Hamlet", name_disambiguator=disambiguator
+                )
+                response = self.client.post(
+                    reverse(
+                        "render_create_from_resource_form",
+                        args=[playlist.pk, resource.pk],
+                    )
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f'value="{expected}"')
+
+
 class UpdateContentSettingsPatchTests(TestCase):
     """Overlay settings PATCH requests change only the supplied content fields."""
 

@@ -70,11 +70,11 @@
                                 <div class="playlist-item-tile">
                                     <div class="row-flex">
                                         <a class="playlist-thumbnail-link"
-                                           {% if can_edit %} href="{% url 'display_content_info' content.id %}" aria-label="View {{ content.display_name }} settings"{% else %} href="{% url 'player' content.id %}" aria-label="Play {{ content.display_name }}"{% endif %}>
+                                           {% if can_edit %} href="{% url 'display_content_info' content.id %}" aria-label="View {{ content.title }} settings"{% else %} href="{% url 'player' content.id %}" aria-label="Play {{ content.title }}"{% endif %}>
                                             {% include "core/partials/thumbnail.html" with thumbnail=content_thumbnail %}
                                         </a>
                                         <div class="column-flex">
-                                            <h3 class="video-item-title">{{ content.display_name }}</h3>
+                                            <h3 class="video-item-title">{{ content.title }}</h3>
                                             <p class="video-item-description">{{ content.description }}</p>
                                         </div>
                                     </div>
@@ -82,13 +82,13 @@
                                         <button type="button"
                                                 class="copy-video-link-button"
                                                 data-video-url="{% url 'player' content.id %}"
-                                                aria-label="Copy video link for {{ content.display_name }}"
+                                                aria-label="Copy video link for {{ content.title }}"
                                                 title="Copy video link">
                                             <img src="{% static 'img/link.svg' %}" alt="">
                                         </button>
                                         {% if can_edit %}
                                             {% url 'update_content' content.id as toggle_update_url %}
-                                            {% with toggle_aria_label="Publish "|add:content.display_name %}
+                                            {% with toggle_aria_label="Publish "|add:content.title %}
                                                 {% include "core/partials/setting_toggle.html" with update_url=toggle_update_url checked=content.published checked_word="Published" unchecked_word="Unpublished" aria_label=toggle_aria_label only %}
                                             {% endwith %}
                                         {% endif %}

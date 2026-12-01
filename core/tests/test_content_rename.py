@@ -40,10 +40,7 @@ class UpdateContentTitleTests(TestCase):
         self.content.refresh_from_db()
         self.assertEqual(
             response.json(),
-            {
-                "title": "Nouveau café <content>",
-                "display_name": self.content.display_name,
-            },
+            {"title": "Nouveau café <content>"},
         )
         actual = Content.objects.filter(pk=self.content.pk).values().get()
         original["title"] = "Nouveau café <content>"

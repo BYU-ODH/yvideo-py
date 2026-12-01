@@ -828,9 +828,6 @@ button:hover {
 
 /* Navigation bar */
 .navbar {
-    position: relative;
-    z-index: 1;
-
     display: grid;
     grid-template-columns: auto 1fr auto;
     column-gap: 1rem;
@@ -840,8 +837,6 @@ button:hover {
     padding: 1rem 1.25rem 1rem 1rem;
 
     color: black;
-
-    box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
 .navbar a,
@@ -922,9 +917,13 @@ button:hover {
     color: var(--grey);
 }
 
-/* Prefixed with .navbar to beat `.navbar a` on specificity rather than source order. */
-.navbar .breadcrumb-item a {
+.breadcrumb-item a {
     color: var(--dark-grey);
+    text-decoration: none;
+}
+
+.breadcrumb-item a:hover {
+    text-decoration: underline;
 }
 
 /* The li is a flex container, so its text-overflow never reaches these children. */
@@ -1150,15 +1149,28 @@ button:hover {
 .search-wrapper {
     display: flex;
     flex-direction: row;
+    column-gap: 1rem;
     align-items: center;
-    justify-content: space-between;
 
     width: 300px;
     max-width: 300px;
-    padding: 0.3rem 0.75rem;
+    padding: 0.5rem 1rem;
     border-radius: 30px;
 
     background-color: #e0e0e0;
+}
+
+.search-wrapper input {
+    flex: 1;
+
+    padding: 10px 5px;
+    border: none;
+    border-bottom: 1px solid var(--box-shadow-color);
+
+    font-size: 0.9rem;
+    font-weight: bold;
+
+    background-color: transparent;
 }
 
 .search-icon {
@@ -1608,7 +1620,14 @@ dialog .assignment-search-input {
 
 /* Header */
 .site-header {
+    position: relative;
+    z-index: 1;
+
+    flex-shrink: 0;
+
     min-height: var(--header-height);
+
+    box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
 .navbar-start {
@@ -1621,14 +1640,39 @@ dialog .assignment-search-input {
     min-width: 0;
 }
 
-.navbar-center {
+.navbar-links {
     display: flex;
     grid-column: 2;
     grid-row: 1;
-    justify-content: center;
-    justify-self: center;
+    column-gap: 2rem;
 
-    min-width: 0;
+    margin: 0 0 0 1rem;
+    padding: 0;
+
+    font-size: 1.1rem;
+    list-style: none;
+}
+
+.navbar-links [aria-current="page"] {
+    color: var(--dark-primary-blue);
+    text-decoration: underline;
+}
+
+.subnav {
+    display: flex;
+    column-gap: 1rem;
+    align-items: center;
+    padding: 0 1.25rem 0.75rem 1rem;
+}
+
+.subnav:not(:has(*)) {
+    display: none;
+}
+
+/* Pushes the spoof controls to the right whether or not there are breadcrumbs. */
+.subnav #spoof-warning,
+.subnav .spoof-form {
+    margin-left: auto;
 }
 
 .navbar-brand {
@@ -1871,9 +1915,14 @@ dialog .assignment-search-input {
 
 /* Video Page */
 #modal-resource-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 320px));
-    gap: 30px;
+    column-width: 280px;
+    column-gap: 30px;
+}
+
+#modal-resource-list .resource-details {
+    break-inside: avoid;
+    max-width: 320px;
+    margin-bottom: 30px;
 }
 
 .video-item-title {
@@ -2045,18 +2094,6 @@ dialog .assignment-search-input {
     margin-top: 0;
 }
 
-.list-search-input {
-    flex: 1;
-
-    width: 100%;
-    padding: 10px;
-    border: none;
-
-    font-size: 0.9rem;
-
-    background-color: transparent;
-}
-
 .user-view-modal {
     padding: 0;
     border: 2px solid var(--primary-blue);
@@ -2111,6 +2148,25 @@ dialog .assignment-search-input {
 #select-resource-dialog .user-view-modal-body {
     overflow-y: auto;
     max-height: 70vh;
+    padding-top: 0;
+}
+
+#select-resource-dialog .resource-search-bar {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+
+    margin: 0 -2rem;
+    padding: 2rem 2rem 1.5rem;
+
+    background: white;
+}
+
+#select-resource-dialog .list-search-input {
+    border: none;
+    border-bottom: 1px solid var(--box-shadow-color);
+    border-radius: 0;
+    background-color: transparent;
 }
 
 .content-form-group {

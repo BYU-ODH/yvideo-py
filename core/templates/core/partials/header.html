@@ -1,17 +1,26 @@
 {% load static %}
 
-<nav class="navbar{% if request.is_spoofing %} navbar-spoofing{% endif %}">
+<nav class="navbar" aria-label="Main">
     <div class="navbar-start">
         <a class="navbar-brand" href="{% url 'index' %}">
             <img class="logo" src="{% static 'img/logo.svg' %}" alt="Logo">
             <h1>Y-VIDEO<sup>2</sup></h1>
         </a>
-        {% include "core/partials/breadcrumbs.html" %}
     </div>
-    <div class="navbar-center">
-        {% include "core/partials/spoof_warning.html" %}
-        {% include "core/partials/spoof_form.html" %}
-    </div>
+    {% with url_name=request.resolver_match.url_name %}
+        <ul class="navbar-links">
+            {# <li><a href="">Your Videos</a></li> #}
+            <li>
+                <a href="{% url 'playlists' %}"
+                   {% if url_name == 'playlists' %}aria-current="page"{% endif %}>Playlists</a>
+            </li>
+            {# <li><a href="">BYU Library</a></li> #}
+            <li>
+                <a href="{% url 'user_guide' %}"
+                   {% if url_name == 'user_guide' %}aria-current="page"{% endif %}>User Guide</a>
+            </li>
+        </ul>
+    {% endwith %}
     <div class="navbar-actions">
         <button class="help-toggle"
                 command="show-modal"
@@ -57,6 +66,11 @@
            rel="noopener noreferrer">Cookie Preferences</a>
     </aside>
 </nav>
+<div class="subnav">
+    {% include "core/partials/breadcrumbs.html" %}
+    {% include "core/partials/spoof_warning.html" %}
+    {% include "core/partials/spoof_form.html" %}
+</div>
 <script src="{% static 'js/spoof.js' %}"></script>
 <script>
   document.addEventListener('DOMContentLoaded', function () {
