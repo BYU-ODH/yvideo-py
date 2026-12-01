@@ -27,6 +27,7 @@ from .subtitle_uploads import subtitle_file_references
 from .subtitle_uploads import validate_subtitle_file
 from .utils import display_yearterm
 from .utils import estimate_current_yearterm
+from .utils import normalize_whitespace
 from .utils import seconds2hms
 
 YEARTERM_VALIDATOR = RegexValidator(
@@ -174,8 +175,21 @@ class Resource(models.Model):
         """Every instructor may reach a resource BYU itself holds a copy of."""
         return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
 
+    def normalize_text_fields(self):
+        for field in self._meta.fields:
+            value = getattr(self, field.attname)
+            if isinstance(field, models.CharField) and isinstance(value, str):
+                setattr(self, field.attname, normalize_whitespace(value))
+
+    def clean(self):
+        # Runs before constraint validation, so a name that differs from an
+        # existing one only by spacing is reported as a duplicate.
+        super().clean()
+        self.normalize_text_fields()
+
     @transaction.atomic
     def save(self, *args, **kwargs):
+        self.normalize_text_fields()
         if not self.imdb_id:
             # Normalize to NULL (rather than saving "" verbatim) so that two
             # Resources created concurrently without an explicit imdb_id don't
@@ -2391,6 +2405,21 @@ class ResourceIntakeRequest(models.Model):
 
     def __str__(self):
         return f"Content request for {self.resource_title} by {self.owner} due by {self.date_needed}"
+
+    def _normalize_title(self):
+        # Approval copies these into a Resource name, which is normalized too.
+        self.resource_title = normalize_whitespace(self.resource_title)
+        self.resource_name_disambiguator = normalize_whitespace(
+            self.resource_name_disambiguator
+        )
+
+    def clean(self):
+        super().clean()
+        self._normalize_title()
+
+    def save(self, *args, **kwargs):
+        self._normalize_title()
+        super().save(*args, **kwargs)
 
 
 # Django only discovers models that core.models imports.

@@ -25,6 +25,7 @@ from ..factories import TrackFactory
 from ..factories import UserFactory
 from ..models import Language
 from ..models import PauseAnnotation
+from ..models import Resource
 from ..models import ResourceIntakeRequest
 from ..models import SkipAnnotation
 
@@ -245,6 +246,24 @@ class IntakeRequestTests(TestCase):
 
         self.assertTrue(ResourceIntakeRequest.objects.exists())
 
+    def test_request_titles_are_saved_with_normalized_whitespace(self):
+        self.submit(
+            resource_title="Le \t Fabuleux ", resource_name_disambiguator=" 2001  film"
+        )
+
+        intake_request = ResourceIntakeRequest.objects.get()
+        self.assertEqual(intake_request.resource_title, "Le Fabuleux")
+        self.assertEqual(intake_request.resource_name_disambiguator, "2001 film")
+
+    def test_a_title_differing_only_by_spacing_is_reported_as_a_duplicate(self):
+        self.submit(resource_title="Le Fabuleux")
+
+        response = self.submit(resource_title="Le  Fabuleux")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["title_collision_error"])
+        self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
+
     def test_free_text_languages_are_matched_when_migrating(self):
         spanish = Language.objects.get(bcp47="es")
         cases = {"English": self.english, "spanish (Spain)": spanish, "Klingon": None}
@@ -254,3 +273,21 @@ class IntakeRequestTests(TestCase):
         }
 
         self.assertEqual(resolved, cases)
+
+
+class ResourceWhitespaceTests(TestCase):
+    def test_saving_collapses_and_strips_whitespace_in_text_fields(self):
+        resource = ResourceFactory(
+            name="  The \t Ring\n", name_disambiguator=" 2002   remake "
+        )
+
+        resource.refresh_from_db()
+        self.assertEqual(resource.name, "The Ring")
+        self.assertEqual(resource.name_disambiguator, "2002 remake")
+
+    def test_name_differing_only_by_spacing_is_reported_as_a_duplicate(self):
+        ResourceFactory(name="The Ring")
+        duplicate = Resource(name="The  Ring ", requester_username="tester")
+
+        with self.assertRaisesMessage(ValidationError, "already exists"):
+            duplicate.full_clean()
