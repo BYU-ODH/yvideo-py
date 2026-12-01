@@ -157,6 +157,9 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
         thumbnail_editor.get_by_role("button", name="Save").click()
 
     expect(logged_in_page).to_have_url(playlist_url)
+    assert Content.objects.filter(
+        playlist=playlist, title="Added in modal chain"
+    ).exists(), "The new video was never saved, so the page could not show it."
     expect(
         logged_in_page.locator(".playlist-item-tile .video-item-title").filter(
             has_text="Added in modal chain"
