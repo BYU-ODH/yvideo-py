@@ -2242,7 +2242,7 @@ dialog .assignment-search-input {
     box-shadow: 3px 6px 10px #00000050;
 }
 
-/* overlay styles */
+/* content styles */
 #content-details-video-player, .player-page {
     width: max(48vw, min(100%, 40rem));
     margin: 0 auto;
@@ -2268,19 +2268,19 @@ dialog .assignment-search-input {
     row-gap: 1rem;
 }
 
-#overlay-extra-details-wrapper {
+#content-extra-details-wrapper {
     display: flex;
     flex-flow: row wrap;
     gap: 1rem;
     justify-content: space-between;
 }
 
-#content-settings-wrapper, #overlay-publishing-details {
+#content-settings-wrapper, #content-publishing-details {
     flex: 0 1 25rem;
     min-width: 0;
 }
 
-#overlay-playlist-name-list p {
+#content-playlist-name-list p {
     overflow-y: auto;
     max-height: 15rem;
     margin: 0;
