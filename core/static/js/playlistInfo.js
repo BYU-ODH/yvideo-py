@@ -529,3 +529,16 @@ function initialize() {
 }
 
 initialize();
+
+// Wait until the thumbnail editor module has registered its click handler.
+document.addEventListener("DOMContentLoaded", () => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.get("new_playlist")) {
+      return;
+    }
+    url.searchParams.delete("new_playlist");
+    window.history.replaceState(window.history.state, "", url);
+    document.getElementById("playlist-settings-thumbnail")?.click();
+  },
+  { once: true }
+);

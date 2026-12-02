@@ -10,6 +10,7 @@ from core.factories import ContentFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import UserFactory
+from core.models import Playlist
 from core.models import Thumbnail
 from core.youtube_utils import get_or_create_youtube_resource
 
@@ -49,7 +50,11 @@ class ThumbnailTests(TestCase):
             content_type="application/json",
         )
 
-        editor_url = response.json()["thumbnail_editor_url"]
+        playlist = Playlist.objects.get(name="New playlist", owner=self.owner)
+        playlist_url = reverse("playlist_info", args=[playlist.pk])
+        self.assertRedirects(response, f"{playlist_url}?new_playlist=true")
+
+        editor_url = reverse("playlist_thumbnail_editor", args=[playlist.pk])
         editor = self.client.get(editor_url)
         self.assertContains(editor, ">New playlist</textarea>")
 

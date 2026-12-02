@@ -518,8 +518,13 @@ def create_playlist(request):
         try:
             playlist = Playlist.objects.create(name=data["name"], owner=request.user)
             messages.success(request, "Playlist created.")
-            return thumbnail_editor_response("playlist_thumbnail_editor", playlist)
+            playlist_url = reverse("playlist_info", args=[playlist.pk])
+            return redirect(f"{playlist_url}?new_playlist=true")
         except Exception as e:
+            messages.error(
+                request,
+                "An error occurred while creating the playlist. Please try again.",
+            )
             logger.error(
                 f"An error occured when the user: {request.user} attempted to create a playlist. Exception: {e}"
             )

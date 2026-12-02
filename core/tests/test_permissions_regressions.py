@@ -857,7 +857,6 @@ class OwnerHappyPathTests(TestCase):
             reverse("create_playlist"), {"name": "Brand new playlist"}
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(
-            type(self.playlist).objects.filter(name="Brand new playlist").exists()
-        )
+        playlist = type(self.playlist).objects.get(name="Brand new playlist")
+        playlist_url = reverse("playlist_info", args=[playlist.pk])
+        self.assertRedirects(response, f"{playlist_url}?new_playlist=true")
