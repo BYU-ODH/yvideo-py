@@ -60,16 +60,12 @@
                 </div>
                 {% include 'core/partials/modals/create_subtitle_track.html' with dialog_id="subtitle-track-creation-modal" %}
                 {% include 'core/partials/modals/add_subtitle_track.html' with dialog_id="add-subtitle-track-modal" %}
-                {% include 'core/partials/modals/edit_subtitle_track.html' with dialog_id="edit-subtitle-track-modal" %}
-                {% include 'core/partials/modals/delete_or_transfer.html' with dialog_id="delete-subtitle-track" noun="subtitle track" %}
             </div>
             {% if attached_subtitle_tracks %}
                 <select id="subtitles-track-selector">
                     <option value="" disabled selected>Select a subtitle track</option>
                     {% for choice in attached_subtitle_tracks %}
-                        <option class="subtitles-track-option"
-                                value="{{ choice.subtitle.pk }}"
-                                data-can-delete="{{ choice.can_delete|yesno:'true,false' }}">
+                        <option class="subtitles-track-option" value="{{ choice.subtitle.pk }}">
                             {% include "core/partials/subtitle_track_option_label.html" %}
                         </option>
                     {% endfor %}

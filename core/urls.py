@@ -185,11 +185,6 @@ urlpatterns = [
         name="create_subtitle_track",
     ),
     path(
-        "subtitles/<int:subtitle_id>/edit/",
-        views_video_editor.edit_subtitle_track,
-        name="edit_subtitle_track",
-    ),
-    path(
         "subtitles/<int:subtitle_id>/update/",
         views_video_editor.update_subtitle,
         name="update_subtitle",
@@ -228,11 +223,6 @@ urlpatterns = [
         "subtitles/<int:subtitle_id>/update-cues/",
         views_video_editor.update_subtitle_content,
         name="update_subtitle_content",
-    ),
-    path(
-        "subtitles/<int:subtitle_id>/delete-dialog/",
-        views_video_editor.delete_subtitle_track_dialog,
-        name="delete_subtitle_track_dialog",
     ),
     path(
         "subtitles/<int:subtitle_id>/delete/",

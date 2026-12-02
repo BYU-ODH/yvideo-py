@@ -240,7 +240,7 @@ class SubtitleSharingTests(TestCase):
         login(self.client, self.owner)
 
         response = self.client.get(
-            reverse("delete_subtitle_track_dialog", args=[self.track.pk])
+            reverse("get_editable_subtitles", args=[self.track.pk])
         )
 
         self.assertContains(response, self.borrower.username)
@@ -283,7 +283,6 @@ class SubtitleSharingTests(TestCase):
         [choice] = context["attached_subtitle_tracks"]
         self.assertEqual(choice["subtitle"], self.track)
         self.assertFalse(choice["can_edit"])
-        self.assertFalse(choice["can_delete"])
         self.assertIn(
             "Ada Lovelace — read-only",
             render_to_string(
@@ -335,12 +334,24 @@ class SubtitleSharingTests(TestCase):
         )
         self.assertFalse(self.borrower_content.subtitle_tracks.exists())
 
+    def test_a_borrower_can_open_a_track_without_a_delete_option(self):
+        self.borrower_content.subtitle_tracks.add(self.track)
+        login(self.client, self.borrower)
+
+        response = self.client.get(
+            reverse("get_editable_subtitles", args=[self.track.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'id="delete-subtitle-track"')
+        self.assertNotContains(response, 'id="subtitle-track-copy"')
+
     def test_an_ownerless_track_can_still_be_opened_in_the_editor(self):
         Subtitle.objects.filter(pk=self.track.pk).update(owner=None)
         login(self.client, self.owner)
 
         response = self.client.get(
-            reverse("edit_subtitle_track", args=[self.track.pk]),
+            reverse("get_editable_subtitles", args=[self.track.pk]),
             {"content_id": self.owner_content.pk},
         )
 

@@ -37,7 +37,6 @@ from .models import AnnotationSet
 from .models import BlurAnchorPoint
 from .models import BlurAnnotation
 from .models import Content
-from .models import Language
 from .models import Subtitle
 from .models import Track
 from .models import User
@@ -303,7 +302,6 @@ def subtitle_track_choices(content, user):
                     "subtitle": subtitle,
                     "attached": subtitle.pk in attached_ids,
                     "can_edit": can_edit,
-                    "can_delete": subtitle.can_be_administered_by(user),
                 }
             )
     return choices
@@ -1488,14 +1486,13 @@ def create_subtitle_track(request, content):
     return JsonResponse({"id": subtitle.pk}, status=201)
 
 
-def _render_subtitle_track_edit_modal(request, subtitle, *, form=None, status=200):
+def _subtitle_track_edit_context(request, subtitle, form=None):
     if form is None:
         form = SubtitleUpdateForm(
             subtitle=subtitle,
             initial={"name": subtitle.name, "language": subtitle.language_id},
         )
     context = {
-        "dialog_id": "edit-subtitle-track-modal",
         "subtitle_track": subtitle,
         "form": form,
         "can_edit": subtitle.can_be_edited_by(request.user),
@@ -1510,18 +1507,19 @@ def _render_subtitle_track_edit_modal(request, subtitle, *, form=None, status=20
             resource = content.resource
             if resource is not None and resource.pk == subtitle.resource_id:
                 context["content_id"] = content.pk
+    return context
+
+
+def _render_subtitle_track_edit_modal(request, subtitle, *, form, status):
     return render(
         request,
         "core/partials/modals/edit_subtitle_track.html",
-        context,
+        {
+            "dialog_id": "edit-subtitle-track-modal",
+            **_subtitle_track_edit_context(request, subtitle, form),
+        },
         status=status,
     )
-
-
-@require_GET
-@subtitle_read_required
-def edit_subtitle_track(request, subtitle):
-    return _render_subtitle_track_edit_modal(request, subtitle)
 
 
 @require_POST
@@ -1715,19 +1713,22 @@ def export_subtitle_track(request, subtitle):
 @require_GET
 @subtitle_read_required
 def get_editable_subtitles(request, subtitle):
+    """The subtitle panel for one track, including its edit, remove, and delete
+    dialogs. Pass ?content_id= so a read-only track's edit dialog can offer a copy."""
     try:
         cues = generate_vtt_cues_from_file_path(subtitle.subtitles_file.path)
-        languages = list(Language.objects.all())
-        return HttpResponse(
-            render_to_string(
-                "core/partials/subtitle_panel_content.html",
-                {
-                    "subtitle_track": subtitle,
-                    "cues": cues,
-                    "languages": languages,
-                    "can_edit": subtitle.can_be_edited_by(request.user),
-                },
-            )
+        can_delete = subtitle.can_be_administered_by(request.user)
+        return render(
+            request,
+            "core/partials/subtitle_panel_content.html",
+            {
+                **_subtitle_track_edit_context(request, subtitle),
+                "cues": cues,
+                "can_delete": can_delete,
+                "delete_candidates": (
+                    subtitle.ownership_candidates(subtitle.owner) if can_delete else []
+                ),
+            },
         )
 
     except ValidationError as exception:
@@ -1937,22 +1938,6 @@ def update_subtitle_content(request, subtitle):
     finally:
         if not committed:
             cleanup_subtitle_files(created_files, using=database)
-
-
-@require_GET
-@subtitle_admin_required
-def delete_subtitle_track_dialog(request, subtitle):
-    """The delete dialog's contents, which depend on who else uses the track."""
-    return render(
-        request,
-        "core/partials/modals/delete_or_transfer.html",
-        {
-            "dialog_id": "delete-subtitle-track",
-            "noun": "subtitle track",
-            "object": subtitle,
-            "candidates": subtitle.ownership_candidates(subtitle.owner),
-        },
-    )
 
 
 @require_http_methods(["DELETE"])

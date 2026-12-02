@@ -2827,13 +2827,10 @@ export class Editor {
 
 
 
-    // Listens on the dialog rather than the button because the subtitle track
-    // dialog's contents are replaced each time it opens.
+    // Listens on the document because the subtitle track dialog is re-rendered with
+    // each loaded track.
     watchForDeleteOrTransfer(dialogId, getUrl, { showSubtitles = false } = {}) {
-      const dialog = document.getElementById(dialogId);
-      if (!dialog) return;
-
-      dialog.addEventListener("click", async (event) => {
+      document.addEventListener("click", async (event) => {
         const confirmButton = event.target.closest(`#${dialogId}-confirm`);
         if (!confirmButton || confirmButton.disabled) return;
         confirmButton.disabled = true;
@@ -3256,14 +3253,15 @@ export class Editor {
 
     async loadSubtitleTrack(trackId) {
       try {
-        const subtitlesResponse = await fetch(`/subtitles/${trackId}/editable/`);
+        const subtitlesResponse = await fetch(
+          `/subtitles/${trackId}/editable/?content_id=${encodeURIComponent(this.contentId)}`
+        );
         if (!subtitlesResponse.ok) {
           displayUserMessage("error", "An error occurred while retrieving the subtitle cues. Please try again or refresh the page.");
           return false;
         }
         const subtitlesPanelContentHTML = await subtitlesResponse.text();
         document.getElementById("subtitle-panel-content").outerHTML = subtitlesPanelContentHTML;
-        const option = document.querySelector(`.subtitles-track-option[value="${trackId}"]`);
         this.selectedSubtitleTrackId = trackId;
         this.sentCueState = JSON.stringify(this.collectCues());
         saveStatus.settle("subtitle-cues");
@@ -3272,7 +3270,7 @@ export class Editor {
         document.getElementById("export-subtitle-track-button").disabled = false;
         document.getElementById("open-remove-subtitle-track-modal").disabled = false;
         document.getElementById("open-delete-subtitle-track-modal").disabled =
-          option?.dataset.canDelete !== "true";
+          !document.getElementById("delete-subtitle-track");
         return true;
       } catch {
         displayUserMessage("error", "Failed to load subtitle track");
@@ -3300,7 +3298,6 @@ export class Editor {
         if (!await this.loadSubtitleTrack(trackId)) return;
         pageUrl.searchParams.delete("subtitle_track");
         window.history.replaceState(window.history.state, "", pageUrl);
-        await this.loadSubtitleTrackEditForm();
       } catch {
         displayUserMessage("warning", "An error occurred while trying to load the selected subtitle track. Please select the track again.");
       }
@@ -3372,55 +3369,27 @@ export class Editor {
       });
     }
 
+    // The edit dialog is re-rendered with each loaded track, so listen on the panel.
     watchForSubtitleTrackEditing() {
-      const openButton = document.getElementById("open-subtitle-track-edit-modal");
-      const dialog = document.getElementById("edit-subtitle-track-modal");
-      if (!openButton || !dialog) return;
+      const panel = document.getElementById("subtitle-editor-panel");
+      if (!panel) return;
 
-      openButton.addEventListener("click", () => this.loadSubtitleTrackEditForm());
-
-      dialog.addEventListener("cancel", (event) => {
-        if (this.subtitleTrackEditBusy) event.preventDefault();
-      });
-      dialog.addEventListener("submit", (event) => {
+      // "cancel" doesn't bubble, so catch it on the way down.
+      panel.addEventListener("cancel", (event) => {
+        if (event.target.id === "edit-subtitle-track-modal" && this.subtitleTrackEditBusy) {
+          event.preventDefault();
+        }
+      }, true);
+      panel.addEventListener("submit", (event) => {
         if (event.target.id !== "subtitle-track-edit-form") return;
         event.preventDefault();
         const form = event.target;
         this.submitSubtitleTrackEdit(form.action, new FormData(form));
       });
-      dialog.addEventListener("click", (event) => {
+      panel.addEventListener("click", (event) => {
         const copyButton = event.target.closest("#subtitle-track-copy");
         if (copyButton) this.submitSubtitleTrackEdit(copyButton.dataset.copyUrl, null, true);
       });
-    }
-
-    async loadSubtitleTrackEditForm() {
-      if (!this.selectedSubtitleTrackId || this.subtitleTrackEditBusy) return;
-      const content = document.getElementById("subtitle-track-edit-content");
-      const status = document.getElementById("subtitle-track-edit-status");
-
-      content.replaceChildren();
-      content.setAttribute("aria-busy", "true");
-      status.textContent = "Loading track details…";
-
-      try {
-        // A queued cue save must finish before a replacement or copy can start.
-        await Promise.allSettled(this.subtitleCueSaves);
-        const response = await fetch(
-          `/subtitles/${this.selectedSubtitleTrackId}/edit/?content_id=${encodeURIComponent(this.contentId)}`
-        );
-        if (!response.ok) {
-          displayUserMessage("error", "Failed to load subtitle track information.");
-          return;
-        }
-        const html = await response.text();
-        content.innerHTML = new DOMParser().parseFromString(html, "text/html").getElementById("subtitle-track-edit-content").innerHTML;
-      } catch {
-        displayUserMessage("error", "Failed to load subtitle track information.");
-      } finally {
-        status.textContent = "";
-        content.removeAttribute("aria-busy");
-      }
     }
 
     async submitSubtitleTrackEdit(url, body, copying = false) {
@@ -3435,12 +3404,24 @@ export class Editor {
       status.textContent = copying ? "Copying track…" : "Saving changes…";
       dialog.setAttribute("aria-busy", "true");
       try {
+        // A queued cue save must finish before a replacement or copy can start.
+        await Promise.allSettled(this.subtitleCueSaves);
         const response = await fetch(url, {
           method: "POST",
           headers: { "X-CSRFToken": getCSRFToken() },
           body
         });
         if (!response.ok) {
+          const form = document.getElementById("subtitle-track-edit-form");
+          if (form && response.status === 400 && response.headers.get("Content-Type")?.includes("text/html")) {
+            const html = new DOMParser().parseFromString(await response.text(), "text/html");
+            const renderedForm = html.getElementById(form.id);
+            if (renderedForm) {
+              form.replaceWith(renderedForm);
+              renderedForm.querySelector('[aria-invalid="true"]')?.focus();
+              return;
+            }
+          }
           displayUserMessage("error", "Failed to edit subtitle track.");
           return;
         }
@@ -3521,30 +3502,6 @@ export class Editor {
     }
 
     watchForSubtitleTrackDeletion() {
-      const openButton = document.getElementById("open-delete-subtitle-track-modal");
-      const content = document.getElementById("delete-subtitle-track-content");
-      if (!openButton || !content) return;
-
-      openButton.addEventListener("click", async () => {
-        const trackId = this.selectedSubtitleTrackId;
-        if (!trackId) return;
-        content.replaceChildren();
-        content.setAttribute("aria-busy", "true");
-        try {
-          const response = await fetch(`/subtitles/${trackId}/delete-dialog/`);
-          if (!response.ok) {
-            displayUserMessage("error", "Failed to load the delete options for this subtitle track.");
-            return;
-          }
-          const html = new DOMParser().parseFromString(await response.text(), "text/html");
-          content.innerHTML = html.getElementById("delete-subtitle-track-content").innerHTML;
-        } catch {
-          displayUserMessage("error", "Failed to load the delete options for this subtitle track.");
-        } finally {
-          content.removeAttribute("aria-busy");
-        }
-      });
-
       this.watchForDeleteOrTransfer(
         "delete-subtitle-track",
         () => `/subtitles/${this.selectedSubtitleTrackId}/delete/`,

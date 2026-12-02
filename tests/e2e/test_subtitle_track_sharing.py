@@ -62,3 +62,35 @@ def test_deleting_a_track_takes_it_off_the_video(
     expect(page.locator("#subtitle-editor-panel")).to_be_visible()
 
     assert not demo_content.subtitle_tracks.filter(pk=track.pk).exists()
+
+
+def test_a_track_can_be_renamed_and_a_taken_name_is_explained(
+    logged_in_page, open_editor, demo_content
+):
+    from core.factories import SubtitleFactory
+
+    page = logged_in_page
+    track = demo_content.subtitle_tracks.order_by("name").first()
+    taken = SubtitleFactory(
+        resource=track.resource, owner=track.owner, language=track.language
+    )
+    open_editor(demo_content)
+    page.locator("#annotation-panel-switch").click()
+    page.select_option("#subtitles-track-selector", str(track.pk))
+    page.wait_for_selector(".editor-subtitle-cue")
+
+    _open_subtitle_menu(page)
+    page.locator("#open-subtitle-track-edit-modal").click()
+    name = page.locator("#subtitle-track-edit-name")
+    name.fill(taken.name)
+    page.locator("#subtitle-track-edit-save").click()
+    expect(page.locator("#edit-subtitle-track-modal")).to_contain_text(
+        "Choose a different name."
+    )
+
+    page.locator("#subtitle-track-edit-name").fill("Renamed track")
+    with page.expect_navigation():
+        page.locator("#subtitle-track-edit-save").click()
+    expect(page.locator("#subtitle-editor-panel")).to_be_visible()
+    track.refresh_from_db()
+    assert track.name == "Renamed track"

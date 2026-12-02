@@ -36,8 +36,12 @@
         <div id="subtitle-panel-list">
             {% include 'core/partials/subtitle_cues.html' %}
         </div>
+        {% include 'core/partials/modals/edit_subtitle_track.html' with dialog_id="edit-subtitle-track-modal" %}
         {% include 'core/partials/modals/remove_subtitle_track.html' with dialog_id="remove-subtitle-track" %}
 
+        {% if can_delete %}
+            {% include 'core/partials/modals/delete_or_transfer.html' with dialog_id="delete-subtitle-track" noun="subtitle track" object=subtitle_track candidates=delete_candidates %}
+        {% endif %}
     {% else %}
         <p>No subtitle track has been selected.</p>
     {% endif %}
