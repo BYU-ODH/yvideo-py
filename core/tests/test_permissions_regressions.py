@@ -201,10 +201,10 @@ class StrangerIsRefusedTests(TestCase):
             self.client.get(reverse("display_content_info", args=[self.content.pk]))
         )
 
-    def test_render_overlay_settings_form_refuses_a_stranger(self):
+    def test_render_content_settings_form_refuses_a_stranger(self):
         self.assert_refused(
             self.client.get(
-                reverse("render_overlay_settings_form", args=[self.content.pk])
+                reverse("render_content_settings_form", args=[self.content.pk])
             )
         )
 

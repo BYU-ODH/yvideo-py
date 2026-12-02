@@ -85,7 +85,7 @@ class InlinePlaybackAttributeTests(SimpleTestCase):
     an unrelated reason.
 
     Asserting on the partial rather than a rendered page covers all three player surfaces at
-    once, since player.html, overlay_info.html and video_editor.html all include it.
+    once, since player.html, content_info.html and video_editor.html all include it.
     """
 
     def test_the_video_element_opts_out_of_native_fullscreen_and_remote_playback(self):

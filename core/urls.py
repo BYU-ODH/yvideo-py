@@ -129,8 +129,8 @@ urlpatterns = [
     ),
     path(
         "content/<int:content_id>/render-settings-form/",
-        views.render_overlay_settings_form,
-        name="render_overlay_settings_form",
+        views.render_content_settings_form,
+        name="render_content_settings_form",
     ),
     path(
         "content/<int:content_id>/update/", views.update_content, name="update_content"
@@ -165,8 +165,8 @@ urlpatterns = [
     ),
     path(
         "content/<int:content_id>/thumbnail/",
-        views.overlay_thumbnail_editor,
-        name="overlay_thumbnail_editor",
+        views.content_thumbnail_editor,
+        name="content_thumbnail_editor",
     ),
     path(
         "content/<int:content_id>/thumbnail/save/",

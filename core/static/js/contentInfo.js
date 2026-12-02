@@ -27,7 +27,7 @@ function setupDeleteFromPlaylist() {
 function initialize() {
   setupDeleteFromPlaylist();
 
-  const nameWrapper = document.getElementById("overlay-name-wrapper");
+  const nameWrapper = document.getElementById("content-name-wrapper");
   if (nameWrapper?.querySelector("button") && nameWrapper.dataset.renameUrl) {
     setupInPlaceFieldEdit(nameWrapper, nameWrapper.dataset.renameUrl, {
       onSuccess: async (response) => {

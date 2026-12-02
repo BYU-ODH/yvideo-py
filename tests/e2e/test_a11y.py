@@ -259,8 +259,8 @@ FULL_PAGE_VIEWS = {
     "playlist_info_with_no_videos": lambda d, everything: (
         f"/playlists/{d.empty_playlist.id}/"
     ),
-    "overlay_info": lambda d, everything: f"/content/{d.birds.id}/display-settings/",
-    "overlay_info_warning_about_clips_only": lambda d, everything: (
+    "content_info": lambda d, everything: f"/content/{d.birds.id}/display-settings/",
+    "content_info_warning_about_clips_only": lambda d, everything: (
         f"/content/{d.clips_only_content_without_clips.id}/display-settings/"
     ),
     "player": lambda d, everything: f"/player/{d.birds.id}/",
@@ -1176,14 +1176,14 @@ AUDITED_TEMPLATES = {
     "core/partials/spoof_user_options_for_select.html",
     # full page sweep
     "core/about.html",
-    "core/overlay_info.html",
+    "core/content_info.html",
     "core/invalid_login.html",
     "core/player.html",
     "core/playlist_info.html",
     "core/playlists.html",
     "core/video_editor.html",
     "core/whats_new.html",
-    "core/partials/overlay_settings_form.html",
+    "core/partials/content-settings-form.html",
     "core/user_guide/base.html",
     "core/user_guide/partials/add_tool_steps.html",
     "core/user_guide/partials/cards.html",

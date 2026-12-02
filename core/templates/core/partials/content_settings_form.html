@@ -18,19 +18,19 @@
     <div class="column-flex">
         <div id="content-settings-description-wrapper"
              class="content-settings-form-group column-flex">
-            <label for="overlay-description">Description:</label>
-            <textarea id="overlay-description" rows="4">{{ content.description }}</textarea>
+            <label for="content-description">Description:</label>
+            <textarea id="content-description" rows="4">{{ content.description }}</textarea>
         </div>
         <div>
-            <div class="overlay-setting-group">
-                <label for="overlay-allow-defs-setting">Allow definitions:</label>
+            <div class="content-setting-group">
+                <label for="content-allow-defs-setting">Allow definitions:</label>
                 {% with toggle_aria_label="Allow definitions" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="overlay-allow-defs-setting" update_url=toggle_update_url checked=content.allow_definitions aria_label=toggle_aria_label only %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-defs-setting" update_url=toggle_update_url checked=content.allow_definitions aria_label=toggle_aria_label only %}
                 {% endwith %}
             </div>
-            <div class="overlay-setting-group">
+            <div class="content-setting-group">
                 <div class="label-with-info">
-                    <label for="overlay-allow-captions-setting">Allow captions:</label>
+                    <label for="content-allow-captions-setting">Allow captions:</label>
                     <button type="button"
                             id="allow-captions-info-button"
                             class="info-button"
@@ -48,18 +48,18 @@
                     </div>
                 </div>
                 {% with toggle_aria_label="Allow captions" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="overlay-allow-captions-setting" update_url=toggle_update_url checked=content.allow_captions aria_label=toggle_aria_label only %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-captions-setting" update_url=toggle_update_url checked=content.allow_captions aria_label=toggle_aria_label only %}
                 {% endwith %}
             </div>
-            <div class="overlay-setting-group">
-                <label for="overlay-allow-fast-playback-setting">Allow fast playback:</label>
+            <div class="content-setting-group">
+                <label for="content-allow-fast-playback-setting">Allow fast playback:</label>
                 {% with toggle_aria_label="Allow fast playback" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="overlay-allow-fast-playback-setting" update_url=toggle_update_url checked=content.allow_fast_playback aria_label=toggle_aria_label only %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-fast-playback-setting" update_url=toggle_update_url checked=content.allow_fast_playback aria_label=toggle_aria_label only %}
                 {% endwith %}
             </div>
             <div class="column-flex">
                 <div id="clips-only-form-group"
-                     class="overlay-setting-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
+                     class="content-setting-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
                     <div class="label-with-info">
                         <label for="clips-only">Clips only:</label>
                         <button type="button"

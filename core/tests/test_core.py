@@ -937,7 +937,7 @@ class ContentAllowCaptionsViewTests(TestCase):
     }
 )
 class ContentHasClipsWarningTests(TestCase):
-    """Tests for Content.has_clips() and the overlay settings no-clips warning."""
+    """Tests for Content.has_clips() and the content settings no-clips warning."""
 
     def setUp(self):
         self.user = UserFactory(instructor=True)
@@ -977,17 +977,17 @@ class ContentHasClipsWarningTests(TestCase):
         # comes down to the "hidden" attribute on that element, not whether its
         # text appears in the response at all.
         response = self.client.get(
-            reverse("render_overlay_settings_form", args=[content.pk])
+            reverse("render_content_settings_form", args=[content.pk])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "core/partials/overlay_settings_form.html")
+        self.assertTemplateUsed(response, "core/partials/content-settings-form.html")
         warning_tag = re.search(
             rb'<div id="clips-only-warning"[^>]*>', response.content
         )
         self.assertIsNotNone(warning_tag, "clips-only-warning element not rendered")
         return b"hidden" not in warning_tag.group()
 
-    def test_overlay_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
+    def test_content_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -995,7 +995,7 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.assertTrue(self._clips_only_warning_is_visible(content))
 
-    def test_overlay_settings_form_does_not_warn_when_clips_exist(self):
+    def test_content_settings_form_does_not_warn_when_clips_exist(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1004,7 +1004,7 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.assertFalse(self._clips_only_warning_is_visible(content))
 
-    def test_overlay_settings_form_does_not_warn_when_clips_only_is_off(self):
+    def test_content_settings_form_does_not_warn_when_clips_only_is_off(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1126,7 +1126,7 @@ class CreateFromResourceFormTitleTests(TestCase):
 
 
 class UpdateContentSettingsPatchTests(TestCase):
-    """Overlay settings PATCH requests change only the supplied content fields."""
+    """Content settings PATCH requests change only the supplied content fields."""
 
     toggle_fields = (
         "published",
@@ -1185,7 +1185,7 @@ class UpdateContentSettingsPatchTests(TestCase):
                 self.assertEqual(response.content, b"")
                 self._assert_only_supplied_fields_changed(published=published)
 
-    def test_patch_updates_each_overlay_toggle_without_changing_other_fields(self):
+    def test_patch_updates_each_content_toggle_without_changing_other_fields(self):
         for field in self.toggle_fields[1:]:
             for enabled in (True, False):
                 with self.subTest(field=field, enabled=enabled):

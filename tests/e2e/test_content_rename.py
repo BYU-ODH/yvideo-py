@@ -11,7 +11,7 @@ def test_content_rename_updates_title_and_survives_reload(logged_in_page, live_s
     page = logged_in_page
     content = Content.objects.get(title="Birds Overview")
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
-    wrapper = page.locator("#overlay-name-wrapper")
+    wrapper = page.locator("#content-name-wrapper")
     title = wrapper.locator("h3")
     rename_input = wrapper.locator("input")
 
@@ -47,7 +47,7 @@ def test_content_rename_updates_title_and_survives_reload(logged_in_page, live_s
     expect(title).to_have_text("Renamed birds")
 
     page.reload()
-    expect(page.locator("#overlay-name-wrapper h3")).to_have_text("Renamed birds")
+    expect(page.locator("#content-name-wrapper h3")).to_have_text("Renamed birds")
 
 
 def test_duplicate_content_name_preserves_saved_title(logged_in_page, live_server):
@@ -59,7 +59,7 @@ def test_duplicate_content_name_preserves_saved_title(logged_in_page, live_serve
         title="Existing birds content",
     )
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
-    wrapper = page.locator("#overlay-name-wrapper")
+    wrapper = page.locator("#content-name-wrapper")
     wrapper.get_by_role("button", name="Edit content name").click()
     wrapper.locator("input").fill(duplicate.title)
     wrapper.locator("input").press("Enter")

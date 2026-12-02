@@ -12,7 +12,7 @@ def test_typing_during_a_slow_description_save_is_kept_and_saved(
     page = logged_in_page
     content = Content.objects.get(title="Birds Overview")
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
-    description = page.locator("#overlay-description")
+    description = page.locator("#content-description")
     held_saves = []
 
     def hold_first_save(route):
@@ -49,7 +49,7 @@ def test_failed_description_save_keeps_the_typed_text(logged_in_page, live_serve
     content = Content.objects.get(title="Birds Overview")
     original_description = content.description
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
-    description = page.locator("#overlay-description")
+    description = page.locator("#content-description")
     page.route(
         f"**/content/{content.pk}/update/", lambda route: route.fulfill(status=500)
     )

@@ -1,9 +1,9 @@
 import { getCSRFToken, displayUserMessage } from "./utils.js";
 
 const toggleFields = {
-  "overlay-allow-defs-setting": "allow_definitions",
-  "overlay-allow-captions-setting": "allow_captions",
-  "overlay-allow-fast-playback-setting": "allow_fast_playback",
+  "content-allow-defs-setting": "allow_definitions",
+  "content-allow-captions-setting": "allow_captions",
+  "content-allow-fast-playback-setting": "allow_fast_playback",
   "clips-only": "clips_only",
 };
 
@@ -78,7 +78,7 @@ async function saveDescription(description) {
 }
 
 function initialize() {
-  const wrapper = document.getElementById("overlay-settings-wrapper");
+  const wrapper = document.getElementById("content-settings-wrapper");
   if (!wrapper) return;
 
   let descriptionTimeout;
@@ -90,7 +90,7 @@ function initialize() {
   });
 
   wrapper.addEventListener("input", (event) => {
-    const description = event.target.closest("#overlay-description");
+    const description = event.target.closest("#content-description");
     if (!description) return;
 
     clearTimeout(descriptionTimeout);

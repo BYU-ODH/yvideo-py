@@ -7,19 +7,19 @@
 {% endblock %}
 {% block content %}
     <div class="main-content">
-        <div id="overlay-main-content" class="column-flex standard-page-layout">
+        <div id="content-main-content" class="column-flex standard-page-layout">
             <div id="content-details-header">
                 <h2>Content Details</h2>
             </div>
             <div id="content-details-video-player">
                 {% include 'core/partials/player-wrapper.html' %}
             </div>
-            <div id="overlay-name-wrapper"
+            <div id="content-name-wrapper"
                  data-rename-url="{% url 'update_content_title' content.pk %}">
                 <h3>{{ content.title }}</h3>
                 {% if can_edit %}
                     <input type="text"
-                           class="overlay-rename-input hidden"
+                           class="content-rename-input hidden"
                            value="{{ content.title }}"
                            placeholder="{{ content.title }}"
                            aria-label="Rename content"
@@ -32,19 +32,18 @@
                 {% endif %}
             </div>
             {% if can_edit %}
-                <div id="overlay-actions" class="row-flex flex-apart-aligned">
+                <div id="content-actions" class="row-flex flex-apart-aligned">
                     <div class="row-flex">
                         {% url 'video_editor' content.id as video_editor_url %}
-                        {% include 'core/partials/action_link.html' with link_href=video_editor_url link_text="Edit Overlay" %}
+                        {% include 'core/partials/action_link.html' with link_href=video_editor_url link_text="Edit Content" %}
 
                         {% url 'player' content.id as player_url %}
                         {% include 'core/partials/action_link.html' with link_href=player_url link_text="Preview" %}
                     </div>
                     <div class="row-flex">
-                        {% url 'overlay_thumbnail_editor' content.id as thumbnail_editor_url %}
-                        <button id="overlay-settings-thumbnail"
+                        <button id="content-settings-thumbnail"
                                 class="white-button-with-border"
-                                data-thumbnail-editor-url="{% url 'overlay_thumbnail_editor' content.pk %}">
+                                data-thumbnail-editor-url="{% url 'content_thumbnail_editor' content.pk %}">
                             Change thumbnail
                         </button>
                         {% include "core/partials/modals/content_delete.html" with dialog_id="content-delete-modal" %}
@@ -56,14 +55,14 @@
                                 commandfor="content-delete-modal">Remove from playlist</button>
                     </div>
                 </div>
-                <div id="overlay-extra-details-wrapper">
-                    <div id="overlay-settings-wrapper">
+                <div id="content-extra-details-wrapper">
+                    <div id="content-settings-wrapper">
                         <h4>Settings</h4>
-                        {% include 'core/partials/overlay_settings_form.html' %}
+                        {% include 'core/partials/content_settings_form.html' %}
                     </div>
-                    <div id="overlay-publishing-details" class="column-flex-no-gap">
+                    <div id="content-publishing-details" class="column-flex-no-gap">
                         <h4>Playlists</h4>
-                        <div id="overlay-playlist-name-list" class="column-flex">
+                        <div id="content-playlist-name-list" class="column-flex">
                             {% for playlist in playlist_list %}
                                 <p>{{ playlist.name }}</p>
                             {% endfor %}
