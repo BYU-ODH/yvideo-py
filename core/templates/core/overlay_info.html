@@ -32,7 +32,7 @@
                 {% endif %}
             </div>
             {% if can_edit %}
-                <div class="row-flex flex-apart-aligned">
+                <div id="overlay-actions" class="row-flex flex-apart-aligned">
                     <div class="row-flex">
                         {% url 'video_editor' content.id as video_editor_url %}
                         {% include 'core/partials/action_link.html' with link_href=video_editor_url link_text="Edit Overlay" %}

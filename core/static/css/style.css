@@ -2263,14 +2263,21 @@ dialog .assignment-search-input {
     font-weight: normal;
 }
 
+#overlay-actions, #overlay-actions > .row-flex {
+    flex-wrap: wrap;
+    row-gap: 1rem;
+}
+
 #overlay-extra-details-wrapper {
     display: flex;
-    flex-direction: row;
+    flex-flow: row wrap;
+    gap: 1rem;
     justify-content: space-between;
 }
 
 #overlay-settings-wrapper, #overlay-publishing-details {
-    flex: 0.4;
+    flex: 0 1 25rem;
+    min-width: 0;
 }
 
 #overlay-playlist-name-list p {
@@ -2310,8 +2317,8 @@ dialog .assignment-search-input {
 }
 
 #overlay-description {
-    min-width: 25rem;
-    max-width: 25rem;
+    min-width: min(25rem, 100%);
+    max-width: min(25rem, 100%);
     min-height: 5rem;
     max-height: 10rem;
 }
