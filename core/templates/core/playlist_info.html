@@ -160,17 +160,15 @@
                                     <h3>Collaborators</h3>
                                     <p>These people can edit</p>
                                 </div>
-                                <div>
-                                    {% include "core/partials/individual_assignment_list.html" with individual_accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
+                                {% include "core/partials/individual_assignment_list.html" with individual_accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
 
-                                    {% if can_administer %}
-                                        <button class="blue-button playlist-assignment-button"
-                                                type="button"
-                                                command="show-modal"
-                                                commandfor="add-assigned-collaborator-modal">+ Assign Collaborator</button>
-                                        {% include "core/partials/modals/add_assigned_collaborators.html" with dialog_id="add-assigned-collaborator-modal" %}
-                                    {% endif %}
-                                </div>
+                                {% if can_administer %}
+                                    <button class="blue-button playlist-assignment-button"
+                                            type="button"
+                                            command="show-modal"
+                                            commandfor="add-assigned-collaborator-modal">+ Assign Collaborator</button>
+                                    {% include "core/partials/modals/add_assigned_collaborators.html" with dialog_id="add-assigned-collaborator-modal" %}
+                                {% endif %}
                             </div>
                         </div>
                     {% endif %}
