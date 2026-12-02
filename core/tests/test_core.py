@@ -1220,11 +1220,10 @@ class UpdateContentSettingsPatchTests(TestCase):
                 )
                 self._assert_rejected_patch(response)
 
-    def test_patch_rejects_unknown_and_legacy_post_fields_without_saving(self):
+    def test_patch_rejects_unknown_and_title_fields_without_saving(self):
         for field, value in (
             ("unknown_setting", True),
             ("title", "Must not be saved"),
-            ("default_subtitle_track_id", None),
         ):
             with self.subTest(field=field):
                 response = self._patch_content(

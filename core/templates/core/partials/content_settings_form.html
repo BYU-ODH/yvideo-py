@@ -21,6 +21,23 @@
             <label for="content-description">Description:</label>
             <textarea id="content-description" rows="4">{{ content.description }}</textarea>
         </div>
+        <div class="content-settings-form-group row-flex">
+            <label id="content-default-sub-track-label"
+                   for="content-default-subtitle-track">Default subtitle track:</label>
+            {% if subtitle_options %}
+                <select id="content-default-subtitle-track"
+                        data-saved-value="{{ content.default_subtitle_track_id|default_if_none:'' }}">
+                    <option value=""
+                            {% if not content.default_subtitle_track_id %} selected{% endif %}>Select a subtitle track</option>
+                    {% for subtitle in subtitle_options %}
+                        <option value="{{ subtitle.id }}"
+                                {% if subtitle.id == content.default_subtitle_track_id %} selected{% endif %}>{{ subtitle.name }}</option>
+                    {% endfor %}
+                </select>
+            {% else %}
+                <p>No subtitle tracks are avaiable for this content. Please create one in the content editor.</p>
+            {% endif %}
+        </div>
         <div>
             <div class="content-setting-group">
                 <label for="content-allow-defs-setting">Allow definitions:</label>

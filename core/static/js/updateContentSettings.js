@@ -77,6 +77,32 @@ async function saveDescription(description) {
   }
 }
 
+async function saveDefaultSubtitleTrack(select) {
+  if (select.disabled) return;
+
+  const previousValue = select.dataset.savedValue;
+  const value = select.value;
+  const form = select.closest("#content-settings-form");
+  select.disabled = true;
+  select.setAttribute("aria-busy", "true");
+
+  try {
+    const response = await updateSettings(form.dataset.updateUrl, {
+      default_subtitle_track_id: value === "" ? null : Number(value),
+    });
+    if (!response.ok || response.redirected) throw new Error("Subtitle assignment failed");
+
+    select.dataset.savedValue = value;
+    displayUserMessage("success", "The default subtitle track has been reassigned.");
+  } catch {
+    select.value = previousValue;
+    displayUserMessage("error", "Failed to assign new default subtitle track");
+  } finally {
+    select.disabled = false;
+    select.removeAttribute("aria-busy");
+  }
+}
+
 function initialize() {
   const wrapper = document.getElementById("content-settings-wrapper");
   if (!wrapper) return;
@@ -97,6 +123,11 @@ function initialize() {
     descriptionTimeout = setTimeout(() => {
       if (wrapper.contains(description)) saveDescription(description);
     }, 500);
+  });
+
+  wrapper.addEventListener("change", (event) => {
+    const select = event.target.closest("#content-default-subtitle-track");
+    if (select) saveDefaultSubtitleTrack(select);
   });
 
   const form = wrapper.querySelector("#content-settings-form");

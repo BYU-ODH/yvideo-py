@@ -2175,15 +2175,8 @@ dialog .assignment-search-input {
     row-gap: 0.35rem;
 }
 
-.content-settings-form-group {
-    display: flex;
-    gap: 0.35rem 0.5rem;
-}
-
-.content-form-group label,
-.content-settings-form-group label {
-    display: block;
-    font-weight: 500;
+.content-settings-form-group p {
+    margin: 0;
 }
 
 .label-with-info {
@@ -2273,11 +2266,6 @@ dialog .assignment-search-input {
     flex-flow: row wrap;
     gap: 1rem;
     justify-content: space-between;
-}
-
-#content-settings-wrapper, #content-publishing-details {
-    flex: 0 1 25rem;
-    min-width: 0;
 }
 
 #content-playlist-name-list p {

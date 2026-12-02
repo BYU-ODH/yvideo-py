@@ -1261,6 +1261,7 @@ def update_content(request, content):
             "allow_fast_playback",
             "clips_only",
             "description",
+            "default_subtitle_track_id",
         }
         if (
             not isinstance(data, dict)
@@ -1269,9 +1270,21 @@ def update_content(request, content):
             or any(
                 not isinstance(value, str if field == "description" else bool)
                 for field, value in data.items()
+                if field != "default_subtitle_track_id"
             )
         ):
             return HttpResponseBadRequest()
+
+        if "default_subtitle_track_id" in data:
+            subtitle_id = data["default_subtitle_track_id"]
+            if subtitle_id is not None and (
+                type(subtitle_id) is not int
+                or subtitle_id <= 0
+                or not Subtitle.objects.filter(
+                    pk=subtitle_id, resource_id=content.resource_id
+                ).exists()
+            ):
+                return HttpResponseBadRequest()
 
         try:
             with transaction.atomic():
