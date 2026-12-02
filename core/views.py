@@ -991,7 +991,7 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
             "playlist": playlist,
             "assign_individual_form": form,
             "assignment_kind": assignment_kind,
-            "dialog_id": f"add-assigned-{assignment_kind}-modal",
+            "dialog_id": "add-assigned-collaborator-modal" if collaborator else None,
         },
         status=400,
     )

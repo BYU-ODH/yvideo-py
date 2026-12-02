@@ -2,7 +2,7 @@
 
 <div id="{{ membership_list_id|default:'assigned-individuals-list' }}"
      data-playlist-membership-list>
-    {% if individual_accesses %}
+    {% if individual_accesses and not hide_header %}
         <div class="playlist-assignment-category-header">
             <p>Name</p>
         </div>

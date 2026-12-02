@@ -107,7 +107,7 @@ class AssignCoursesForm(forms.Form):
     )
     sections = forms.CharField(
         label="Sections",
-        help_text="Enter section numbers separated by commas, e.g. 001, 002, 003.",
+        help_text="Separate section numbers with commas, e.g. 001, 002, ...",
     )
 
     def clean_sections(self):
