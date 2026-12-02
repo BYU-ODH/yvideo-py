@@ -60,14 +60,6 @@
                         <h4>Settings</h4>
                         {% include 'core/partials/content_settings_form.html' %}
                     </div>
-                    <div id="content-publishing-details" class="column-flex-no-gap">
-                        <h4>Playlists</h4>
-                        <div id="content-playlist-name-list" class="column-flex">
-                            {% for playlist in playlist_list %}
-                                <p>{{ playlist.name }}</p>
-                            {% endfor %}
-                        </div>
-                    </div>
                 </div>
                 <script type="module" src="{% static 'js/contentInfo.js' %}"></script>
                 <script type="module" src="{% static 'js/thumbnailEditor.js' %}"></script>
