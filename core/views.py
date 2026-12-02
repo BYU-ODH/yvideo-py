@@ -1208,21 +1208,6 @@ def display_content_info(request, content):
         return HttpResponseServerError()
 
 
-@require_GET
-@content_write_required
-def render_content_settings_form(request, content):
-    try:
-        context = {
-            "content": content,
-            "content_has_clips": content.has_clips(),
-            "subtitle_options": content.get_subtitles(),
-        }
-        return render(request, "core/partials/content_settings_form.html", context)
-    except Exception as e:
-        logger.error(f"Failed to render content settings form. Exception: {e}")
-        return HttpResponseServerError()
-
-
 @require_POST
 @content_write_required
 def update_content_title(request, content):
