@@ -1,3 +1,4 @@
+from playwright.sync_api import expect
 import pytest
 
 pytestmark = [
@@ -26,6 +27,7 @@ def test_a_track_can_be_removed_from_a_video_and_added_back(
     assert track.name in page.locator("#remove-subtitle-track").inner_text()
     with page.expect_navigation():
         page.locator("#remove-subtitle-track-confirm").click()
+    expect(page.locator("#subtitle-editor-panel")).to_be_visible()
     open_editor(demo_content)
 
     assert not demo_content.subtitle_tracks.filter(pk=track.pk).exists()
@@ -57,5 +59,6 @@ def test_deleting_a_track_takes_it_off_the_video(
     page.locator("#open-delete-subtitle-track-modal").click()
     with page.expect_navigation():
         page.locator("#delete-subtitle-track-confirm").click()
+    expect(page.locator("#subtitle-editor-panel")).to_be_visible()
 
     assert not demo_content.subtitle_tracks.filter(pk=track.pk).exists()

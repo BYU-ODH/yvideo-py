@@ -2829,7 +2829,7 @@ export class Editor {
 
     // Listens on the dialog rather than the button because the subtitle track
     // dialog's contents are replaced each time it opens.
-    watchForDeleteOrTransfer(dialogId, getUrl) {
+    watchForDeleteOrTransfer(dialogId, getUrl, { showSubtitles = false } = {}) {
       const dialog = document.getElementById(dialogId);
       if (!dialog) return;
 
@@ -2840,7 +2840,8 @@ export class Editor {
         const newOwnerId = document.getElementById(`${dialogId}-new-owner`)?.value;
         await this.requestAndReload(getUrl(), "Failed to delete. Please try again or refresh the page.", {
           method: "DELETE",
-          body: JSON.stringify(newOwnerId ? { new_owner_id: Number(newOwnerId) } : {})
+          body: JSON.stringify(newOwnerId ? { new_owner_id: Number(newOwnerId) } : {}),
+          showSubtitles
         });
         confirmButton.disabled = false;
       });
@@ -3285,13 +3286,17 @@ export class Editor {
     async checkForAndLoadSubtitleTrack() {
       const pageUrl = new URL(window.location.href);
       const trackId = pageUrl.searchParams.get("subtitle_track");
+      const showSubtitles = trackId || pageUrl.searchParams.get("panel") === "subtitles";
       const subtitlePanel = document.getElementById("subtitle-editor-panel");
-      if (!trackId || !subtitlePanel) return;
+      if (!showSubtitles || !subtitlePanel) return;
+      pageUrl.searchParams.delete("panel");
+      window.history.replaceState(window.history.state, "", pageUrl);
 
       try {
         if (subtitlePanel.classList.contains("subtitle-editor-panel-hidden")) {
           document.getElementById("annotation-panel-switch")?.click();
         }
+        if (!trackId) return;
         if (!await this.loadSubtitleTrack(trackId)) return;
         pageUrl.searchParams.delete("subtitle_track");
         window.history.replaceState(window.history.state, "", pageUrl);
@@ -3357,7 +3362,7 @@ export class Editor {
           const track = await response.json();
           const reloadUrl = new URL(window.location.href);
           reloadUrl.searchParams.set("subtitle_track", track.id);
-          window.location.assign(reloadUrl.href);
+          window.location.replace(reloadUrl.href);
         } catch {
           displayUserMessage("error", "Failed to create subtitle track");
         } finally {
@@ -3442,7 +3447,7 @@ export class Editor {
         const track = await response.json();
         const reloadUrl = new URL(window.location.href);
         reloadUrl.searchParams.set("subtitle_track", track.id);
-        window.location.assign(reloadUrl.href);
+        window.location.replace(reloadUrl.href);
       } catch {
         displayUserMessage("error", "Failed to edit subtitle track.");
       } finally {
@@ -3454,7 +3459,7 @@ export class Editor {
     }
 
     // Reopens `trackId` in the subtitle editor after the reload, if given.
-    async requestAndReload(url, failureMessage, { method = "POST", body, trackId } = {}) {
+    async requestAndReload(url, failureMessage, { method = "POST", body, trackId, showSubtitles = Boolean(trackId) } = {}) {
       try {
         // Reloading mid-save would lose the user's latest cue edits.
         await Promise.allSettled(this.subtitleCueSaves);
@@ -3467,13 +3472,14 @@ export class Editor {
           displayUserMessage("error", failureMessage);
           return;
         }
-        if (trackId) {
-          const reloadUrl = new URL(window.location.href);
-          reloadUrl.searchParams.set("subtitle_track", trackId);
-          window.location.assign(reloadUrl.href);
-        } else {
+        if (!showSubtitles) {
           window.location.reload();
+          return;
         }
+        const reloadUrl = new URL(window.location.href);
+        reloadUrl.searchParams.set("panel", "subtitles");
+        if (trackId) reloadUrl.searchParams.set("subtitle_track", trackId);
+        window.location.replace(reloadUrl.href);
       } catch {
         displayUserMessage("error", failureMessage);
       }
@@ -3507,7 +3513,8 @@ export class Editor {
         button.disabled = true;
         await this.requestAndReload(
           `/content/${this.contentId}/subtitles/${trackId}/detach/`,
-          "Failed to remove the subtitle track from this video."
+          "Failed to remove the subtitle track from this video.",
+          { showSubtitles: true }
         );
         button.disabled = false;
       });
@@ -3538,7 +3545,11 @@ export class Editor {
         }
       });
 
-      this.watchForDeleteOrTransfer("delete-subtitle-track", () => `/subtitles/${this.selectedSubtitleTrackId}/delete/`);
+      this.watchForDeleteOrTransfer(
+        "delete-subtitle-track",
+        () => `/subtitles/${this.selectedSubtitleTrackId}/delete/`,
+        { showSubtitles: true }
+      );
     }
 
     collectCues() {
