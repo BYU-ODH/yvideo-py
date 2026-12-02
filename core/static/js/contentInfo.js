@@ -37,7 +37,6 @@ function initialize() {
         input.value = data.title;
         input.defaultValue = data.title;
         input.placeholder = data.title;
-        document.getElementById("overlay-display-name").textContent = data.title;
         document.getElementById("content-delete-title").textContent = data.title;
         const breadcrumb = document.querySelector('.breadcrumbs [aria-current="page"]');
         if (breadcrumb) breadcrumb.textContent = `${data.title} Details`;

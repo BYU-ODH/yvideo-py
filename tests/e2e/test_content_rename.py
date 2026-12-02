@@ -29,7 +29,6 @@ def test_content_rename_updates_title_and_survives_reload(logged_in_page, live_s
     expect(rename_input).to_be_hidden()
     content.refresh_from_db()
     assert content.title == "Renamed birds"
-    expect(page.locator("#overlay-display-name")).to_have_text("Renamed birds")
     expect(page.locator("#content-delete-title")).to_have_text("Renamed birds")
     expect(page.locator('.breadcrumbs [aria-current="page"]')).to_have_text(
         "Renamed birds Details"
