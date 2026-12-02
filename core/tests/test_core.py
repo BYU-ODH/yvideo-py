@@ -980,7 +980,7 @@ class ContentHasClipsWarningTests(TestCase):
             reverse("render_content_settings_form", args=[content.pk])
         )
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "core/partials/content-settings-form.html")
+        self.assertTemplateUsed(response, "core/partials/content_settings_form.html")
         warning_tag = re.search(
             rb'<div id="clips-only-warning"[^>]*>', response.content
         )

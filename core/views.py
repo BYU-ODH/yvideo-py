@@ -1218,7 +1218,7 @@ def render_content_settings_form(request, content):
             "content_has_clips": content.has_clips(),
             "subtitle_options": content.get_subtitles(),
         }
-        return render(request, "core/partials/content-settings-form.html", context)
+        return render(request, "core/partials/content_settings_form.html", context)
     except Exception as e:
         logger.error(f"Failed to render content settings form. Exception: {e}")
         return HttpResponseServerError()

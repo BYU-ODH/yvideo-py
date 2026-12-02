@@ -1183,7 +1183,7 @@ AUDITED_TEMPLATES = {
     "core/playlists.html",
     "core/video_editor.html",
     "core/whats_new.html",
-    "core/partials/content-settings-form.html",
+    "core/partials/content_settings_form.html",
     "core/user_guide/base.html",
     "core/user_guide/partials/add_tool_steps.html",
     "core/user_guide/partials/cards.html",
