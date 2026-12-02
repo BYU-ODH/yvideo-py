@@ -726,7 +726,7 @@ class ResourceFile(models.Model):
         ]
 
 
-class SharedOwnedObject:
+class SharedOwnedObject(models.Model):
     """Ownership rules shared by AnnotationSet and Subtitle.
 
     One instructor owns each, but any content on the same resource may use it.
@@ -820,8 +820,11 @@ class SharedOwnedObject:
 
         return result
 
+    class Meta:
+        abstract = True
 
-class AnnotationSet(SharedOwnedObject, models.Model):
+
+class AnnotationSet(SharedOwnedObject):
     """
     A set of annotations for a Resource.
     Multiple contents can use the same AnnotationSet.
@@ -2218,7 +2221,7 @@ def subtitle_file_upload_path(instance, filename):
     return f"{instance.resource_id}/subtitles/{filename}"
 
 
-class Subtitle(SharedOwnedObject, models.Model):
+class Subtitle(SharedOwnedObject):
     resource = models.ForeignKey(
         Resource, on_delete=models.CASCADE, related_name="subtitles"
     )

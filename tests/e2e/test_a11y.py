@@ -1227,6 +1227,7 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/add_subtitle_track.html",
     "core/partials/modals/edit_subtitle_track.html",
     "core/partials/modals/delete_or_transfer.html",
+    "core/partials/modals/remove_subtitle_track.html",
     "core/partials/modals/select_resource.html",
     "core/partials/modals/tools_info.html",
     "core/partials/modals/thumbnail_editor.html",

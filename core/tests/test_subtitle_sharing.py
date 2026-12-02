@@ -245,6 +245,7 @@ class SubtitleSharingTests(TestCase):
 
         self.assertContains(response, self.borrower.username)
         self.assertContains(response, "Transfer and remove from my videos")
+        self.assertContains(response, "none of your videos")
 
     def test_a_collaborator_can_edit_but_not_delete_the_owners_track(self):
         collaborator = UserFactory(instructor=True)

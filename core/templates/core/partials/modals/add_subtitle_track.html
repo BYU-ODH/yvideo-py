@@ -1,5 +1,6 @@
 {% extends "core/partials/modals/user_view_modal.html" %}
 
+{% block modal_classes %}narrow-modal{% endblock %}
 {% block modal_title %}Add an existing subtitle track{% endblock %}
 {% block modal_body %}
     {% if unattached_subtitle_tracks %}
@@ -14,16 +15,16 @@
                 {% endfor %}
             </select>
             <p>
-                Adding a track points your video at it rather than copying it. If someone
-                else owns it, they may change it, and any changes they make will show up
-                here. To make your own editable version instead, use Create new subtitle
-                track and copy it.
+                Adding an existing track lets you borrow subtitles someone else has already
+                created. If the owner changes the subtitle track, you will get those changes
+                too. If you'd like to make your own copy of an existing subtitle track, use
+                Create new subtitle track and copy it.
             </p>
             <button id="add-subtitle-track-button"
                     type="submit"
                     class="white-button-with-border">Add subtitle track</button>
         </form>
     {% else %}
-        <p>There are no other subtitle tracks for this video's resource that you can add.</p>
+        <p>There are no subtitle tracks available. Please create one.</p>
     {% endif %}
 {% endblock %}

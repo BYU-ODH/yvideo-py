@@ -3269,7 +3269,7 @@ export class Editor {
         document.getElementById(`cap-track-${trackId}-button`)?.click();
         document.getElementById("open-subtitle-track-edit-modal").disabled = false;
         document.getElementById("export-subtitle-track-button").disabled = false;
-        document.getElementById("remove-subtitle-track-button").disabled = false;
+        document.getElementById("open-remove-subtitle-track-modal").disabled = false;
         document.getElementById("open-delete-subtitle-track-modal").disabled =
           option?.dataset.canDelete !== "true";
         return true;
@@ -3499,7 +3499,7 @@ export class Editor {
     }
 
     watchForSubtitleTrackRemoval() {
-      const button = document.getElementById("remove-subtitle-track-button");
+      const button = document.getElementById("remove-subtitle-track-confirm");
       if (!button) return;
 
       button.addEventListener("click", async () => {
