@@ -329,16 +329,16 @@ function setupUnassignCourses() {
   });
 }
 
-function setupAssignMember(dialogId) {
-  const dialog = document.getElementById(dialogId);
-  if (!dialog) return;
+function setupAssignMember(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
   let assignmentPending = false;
 
-  dialog.addEventListener("invalid", (event) => markInvalid(event.target), true);
-  dialog.addEventListener("input", clearInvalid);
-  dialog.addEventListener("change", clearInvalid);
+  container.addEventListener("invalid", (event) => markInvalid(event.target), true);
+  container.addEventListener("input", clearInvalid);
+  container.addEventListener("change", clearInvalid);
 
-  dialog.addEventListener("keydown", (event) => {
+  container.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.name === "search") event.preventDefault();
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 
@@ -355,7 +355,7 @@ function setupAssignMember(dialogId) {
     items[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
   });
 
-  dialog.addEventListener("submit", async (event) => {
+  container.addEventListener("submit", async (event) => {
     const form = event.target;
     if (!form.matches("[data-individual-assignment-form]")) return;
     event.preventDefault();
@@ -409,10 +409,10 @@ function setupAssignMember(dialogId) {
   let searchTimeout;
   let requestId = 0;
 
-  dialog.addEventListener("close", () => {
+  container.addEventListener("close", () => {
     clearTimeout(searchTimeout);
     ++requestId;
-    const form = dialog.querySelector("form[data-individual-assignment-form]");
+    const form = container.querySelector("form[data-individual-assignment-form]");
     if (!form) return;
     clearFormErrors(form);
     form.elements.namedItem("search").value = "";
@@ -421,7 +421,7 @@ function setupAssignMember(dialogId) {
     form.querySelector("[data-assignment-form-errors]").hidden = true;
   });
 
-  dialog.addEventListener("input", (event) => {
+  container.addEventListener("input", (event) => {
     if (event.target.name !== "search") return;
     const form = event.target.form;
     const results = form.querySelector("[data-individual-search-results]");
@@ -511,7 +511,7 @@ function initialize() {
   setupDeletePlaylist();
   setupPlaylistSettings();
   setupAssignCourses();
-  setupAssignMember("add-assigned-individual-modal");
+  setupAssignMember("assigned-individuals");
   setupAssignMember("add-assigned-collaborator-modal");
   setupRemoveMember();
 

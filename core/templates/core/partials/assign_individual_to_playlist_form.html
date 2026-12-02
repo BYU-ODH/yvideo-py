@@ -15,20 +15,22 @@
             {% endif %}
         </div>
         {{ assign_individual_form.yearterm }}
-        <p>{% if assignment_kind == "collaborator" %}Assigning a collaborator gives them editing access, including people currently assigned as students.{% else %}Individuals are assigned as students and can view this playlist during the selected semester.{% endif %}</p>
+        {% if assignment_kind == "collaborator" %}
+            <p>Assigning a collaborator gives them editing access, including people currently assigned as students.</p>
+        {% endif %}
         <div class="column-flex">
             <div class="playlist-field-wrapper">
                 <div class="assignment-search-wrapper">
-                    <label for="assign-{{ assignment_kind }}-search">{{ assign_individual_form.search.label }}</label>
+                    {% if dialog_id %}
+                        <label for="assign-{{ assignment_kind }}-search">{{ assign_individual_form.search.label }}</label>
+                    {% endif %}
                     <input type="search"
                            id="assign-{{ assignment_kind }}-search"
                            class="assignment-search-input"
-                           placeholder="Type to search"
-                           title="Type to search"
+                           {% if dialog_id %} placeholder="Type to search" title="Type to search" autofocus {% else %} placeholder="Search by name or netID" aria-label="Search students to add by name or netID" {% endif %}
                            name="{{ assign_individual_form.search.html_name }}"
                            value="{{ assign_individual_form.search.value|default_if_none:'' }}"
                            autocomplete="off"
-                           autofocus
                            {% if assign_individual_form.search.errors or assign_individual_form.user_id.errors %}aria-invalid="true"{% endif %}
                            aria-describedby="assign-{{ assignment_kind }}-search-errors assign-{{ assignment_kind }}-user-errors">
                     <div data-individual-search-results
@@ -43,11 +45,13 @@
                    value="{{ assign_individual_form.user_id.value|default_if_none:'' }}">
             <div id="assign-{{ assignment_kind }}-user-errors">{{ assign_individual_form.user_id.errors }}</div>
         </div>
-        <div class="row-flex flex-apart-aligned">
-            <button type="button"
-                    class="cancel-button"
-                    command="close"
-                    commandfor="{{ dialog_id }}">Cancel</button>
-        </div>
+        {% if dialog_id %}
+            <div class="row-flex flex-apart-aligned">
+                <button type="button"
+                        class="cancel-button"
+                        command="close"
+                        commandfor="{{ dialog_id }}">Cancel</button>
+            </div>
+        {% endif %}
     </form>
 {% endwith %}

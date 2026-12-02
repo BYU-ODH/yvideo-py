@@ -407,7 +407,7 @@ def test_the_playlists_page_states_have_no_a11y_violations(
 def test_the_playlist_page_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
-    """The delete confirmation and the separate student/collaborator assignments."""
+    """The delete confirmation and the student/collaborator assignment searches."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/{awkward_data.playlist.id}/")
 
@@ -416,25 +416,26 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
     assert_no_violations(page, "the delete-playlist dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    for assignment_kind in ("individual", "collaborator"):
-        dialog_id = f"add-assigned-{assignment_kind}-modal"
-        page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
-        dialog = page.locator(f"#{dialog_id}")
-        expect(dialog).to_be_visible()
-        assert_no_violations(
-            page, f"the assign-{assignment_kind} dialog", include=["dialog[open]"]
-        )
+    students = page.locator("#assigned-individuals")
+    students.locator("input[name='search']").fill("prof")
+    expect(students.locator("[data-individual-user-id]").first).to_be_visible()
+    assert_no_violations(
+        page, "the student search results", include=["#assigned-individuals"]
+    )
 
-        dialog.locator("input[name='search']").fill("prof")
-        expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
-        assert_no_violations(
-            page,
-            f"the assign-{assignment_kind} search results",
-            include=["dialog[open]"],
-        )
-        # A populated search input can consume Escape instead of closing the dialog.
-        dialog.get_by_role("button", name="Close", exact=True).click()
-        expect(dialog).to_be_hidden()
+    dialog_id = "add-assigned-collaborator-modal"
+    page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
+    dialog = page.locator(f"#{dialog_id}")
+    expect(dialog).to_be_visible()
+    assert_no_violations(
+        page, "the assign-collaborator dialog", include=["dialog[open]"]
+    )
+
+    dialog.locator("input[name='search']").fill("prof")
+    expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
+    assert_no_violations(
+        page, "the assign-collaborator search results", include=["dialog[open]"]
+    )
 
 
 def test_the_playlist_course_dialogs_have_no_a11y_violations(
@@ -1216,7 +1217,6 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
     "core/partials/modals/playlist_delete.html",
-    "core/partials/modals/add_assigned_individuals.html",
     "core/partials/modals/add_assigned_collaborators.html",
     "core/partials/assign_individual_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",

@@ -1297,33 +1297,164 @@ button:hover {
 
 #assign-courses-fields-list,
 #edit-courses-fields-list {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.75rem 0.5rem;
+    align-items: center;
+
     margin-bottom: 1rem;
 }
 
-#playlist-semester-selector-wrapper {
-    column-gap: 0.75rem;
-    align-items: center;
-
-    margin-top: 1rem;
-    padding: 0.75rem 1rem;
-    border-radius: var(--basic-border-radius);
-
-    background-color: var(--selectable-grey);
+/* Flatten each field's wrapper so every label and input share one grid. */
+:is(#assign-courses-fields-list, #edit-courses-fields-list) > .playlist-field-wrapper {
+    display: contents;
 }
 
-#playlist-semester-selector-wrapper label {
-    font-weight: bold;
+:is(#assign-courses-fields-list, #edit-courses-fields-list) :is(.errorlist, .playlist-field-helptext) {
+    grid-column: 2;
+    margin: 0;
+}
+
+#publishing-details {
+    display: flex;
+    column-gap: 0.5rem;
+    align-items: flex-start;
+    margin-top: 1rem;
+}
+
+#publishing-details > .column-flex {
+    flex: 1;
+    min-width: 0;
+}
+
+.empty-assignment-message {
+    color: var(--dark-grey);
+}
+
+#playlist-semester-picker {
+    position: relative;
+
+    display: flex;
+    column-gap: 0.4rem;
+    align-items: center;
+
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--grey);
+    border-radius: 8px;
+
+    background-color: white;
+}
+
+#playlist-semester-picker span {
+    width: min-content;
+    text-align: center;
+}
+
+#playlist-semester-picker img {
+    width: 0.75rem;
+}
+
+#playlist-semester-picker:hover {
+    background-color: #d9d9d9;
+}
+
+#playlist-semester-picker:has(select:focus-visible) {
+    outline: 2px solid black;
 }
 
 #playlist-semester-selector {
-    flex-grow: 1;
-    padding: 0.4rem;
-    font-size: 1rem;
-    font-weight: bold;
+    cursor: pointer;
+
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
 }
 
-#assigned-courses {
+/* Shared by the course rows and their column headings so the columns line up. */
+.publishing-course-columns {
+    display: grid;
+    grid-template-columns: 6rem 1fr 1.8rem;
+    column-gap: 0.5rem;
+    align-items: center;
+}
+
+.publishing-course-columns p {
+    margin: 0;
+}
+
+#publishing-details .publishing-course-columns, #publishing-details .assigned-individual {
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+
+#publishing-details .semester-course, #publishing-details .assigned-individual {
+    background-color: #d9d9d9;
+}
+
+#publishing-details .assigned-individual .playlist-assignment-item-lead-p,
+#publishing-details .assigned-individual .assigned-course-buttons {
+    margin: 0;
+}
+
+/* Clicking anywhere on a course row opens its edit dialog. */
+.semester-course {
+    position: relative;
+}
+
+.edit-course-button {
+    cursor: pointer;
+
+    justify-self: start;
+
+    padding: 0;
+    border: none;
+
+    font-size: 1rem;
+
+    background: none;
+}
+
+.edit-course-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+}
+
+.edit-course-button:hover::after, .edit-course-button:focus-visible::after {
+    outline: 2px solid black;
+}
+
+.edit-course-button:focus-visible {
+    outline: none;
+}
+
+.semester-course .assigned-course-delete {
+    position: relative;
+}
+
+#assigned-individuals {
     margin-top: 1rem;
+}
+
+#assigned-individuals p {
+    margin: 0;
+}
+
+#assigned-individuals .assignment-search-input {
+    width: 100%;
+    padding: 0.4rem;
+    border: 1px solid var(--grey);
+    border-radius: 4px;
+
+    font-size: 1rem;
+}
+
+.assignment-search-results:empty {
+    border: none;
 }
 
 #assigned-courses, #assigned-courses-list, #assigned-individuals, #assigned-individuals-list, #assigned-collaborators, #assigned-collaborators-list {
@@ -1355,30 +1486,6 @@ button:hover {
 .assigned-individual p, .assigned-collaborator p {
     margin-top: 0;
     margin-bottom: 0;
-}
-
-.pnc-section-header {
-    margin-top: 0;
-    margin-bottom: 0;
-    font-weight: bold;
-}
-
-#pnc-courses-header, .semester-course {
-    display: flex;
-    flex-direction: row;
-}
-
-.course-title, .course-sections {
-    margin-top: auto;
-    margin-bottom: auto;
-}
-
-.course-title {
-    width: 7rem;
-}
-
-.course-sections {
-    flex: 1;
 }
 
 .assigned-course-buttons {
@@ -1424,7 +1531,7 @@ button:hover {
 }
 
 .playlist-assignment-button {
-    align-self: center;
+    align-self: flex-start;
 }
 
 dialog .assignment-search-input:focus {
