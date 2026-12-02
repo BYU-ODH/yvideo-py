@@ -602,11 +602,11 @@ def _playlist_editing_context(request, playlist):
 
     yearterms = list(YearTerm.objects.all())
     if yearterm is None:
-        for term in yearterms:
-            if term.start_date_time <= now < term.end_date_time:
-                yearterm = term.yearterm
-                break
-        if yearterm is None:
+        # Between semesters, instructors are preparing for the next one.
+        unfinished = [term for term in yearterms if now < term.end_date_time]
+        if unfinished:
+            yearterm = min(unfinished, key=lambda term: term.start_date_time).yearterm
+        else:
             yearterm = estimate_current_yearterm(timezone.localdate(now))
 
     if not re.fullmatch(r"[0-9]{4}[1345]", yearterm):

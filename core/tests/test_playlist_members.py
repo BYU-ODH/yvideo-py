@@ -8,18 +8,21 @@ through the student-assignment endpoint.
 test_permissions_regressions.py.
 """
 
+from datetime import timedelta
 import re
 import time
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import UserFactory
 from core.models import PlaylistRole
 from core.models import PlaylistUserAccess
+from core.models import YearTerm
 from core.utils import estimate_current_yearterm
 
 
@@ -480,6 +483,23 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
                     ],
                     [(self.student, yearterm)],
                 )
+
+    def test_between_semesters_the_picker_defaults_to_the_next_one(self):
+        now = timezone.now()
+        YearTerm.objects.create(
+            yearterm="20295",
+            start_date_time=now - timedelta(days=60),
+            end_date_time=now - timedelta(days=5),
+        )
+        YearTerm.objects.create(
+            yearterm="20301",
+            start_date_time=now + timedelta(days=5),
+            end_date_time=now + timedelta(days=100),
+        )
+
+        page = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
+
+        self.assertEqual(page.context["selected_yearterm"], "20301")
 
     def test_removing_a_student_from_one_semester_keeps_the_others(self):
         self.add_student(self.student, self.past_yearterm)
