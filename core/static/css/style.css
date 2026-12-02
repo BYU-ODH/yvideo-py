@@ -2244,12 +2244,12 @@ dialog .assignment-search-input {
 
 /* overlay styles */
 #content-details-video-player, .player-page {
-    width: 48vw;
+    width: max(48vw, min(100%, 40rem));
     margin: 0 auto;
 }
 
 .player-page {
-    margin-top: 5rem;
+    margin-top: clamp(1rem, 5vw, 5rem);
 }
 
 .overlay-setting-group {
