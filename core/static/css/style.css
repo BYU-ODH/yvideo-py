@@ -1319,17 +1319,16 @@ button:hover {
     display: flex;
     column-gap: 0.5rem;
     align-items: flex-start;
-
     margin-top: 1rem;
-    padding: 0.5rem;
-    border-radius: var(--basic-border-radius);
-
-    background-color: var(--selectable-grey);
 }
 
 #publishing-details > .column-flex {
     flex: 1;
     min-width: 0;
+}
+
+.empty-assignment-message {
+    color: var(--dark-grey);
 }
 
 #playlist-semester-picker {
@@ -1437,24 +1436,6 @@ button:hover {
     position: relative;
 }
 
-.add-assignment-button {
-    cursor: pointer;
-
-    align-self: flex-start;
-
-    padding: 0;
-    border: none;
-
-    font-size: 1rem;
-    color: var(--darker-grey);
-
-    background: none;
-}
-
-.add-assignment-button:hover {
-    text-decoration: underline;
-}
-
 #assigned-individuals {
     margin-top: 1rem;
 }
@@ -1550,7 +1531,7 @@ button:hover {
 }
 
 .playlist-assignment-button {
-    align-self: center;
+    align-self: flex-start;
 }
 
 dialog .assignment-search-input:focus {

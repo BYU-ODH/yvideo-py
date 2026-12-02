@@ -24,6 +24,6 @@
             </div>
         </div>
     {% empty %}
-        <p>{{ empty_message|default:"No individuals assigned." }}</p>
+        <p class="empty-assignment-message">{{ empty_message|default:"No individuals assigned." }}</p>
     {% endfor %}
 </div>
