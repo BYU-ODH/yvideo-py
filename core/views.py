@@ -1192,7 +1192,6 @@ def display_content_info(request, content):
         context = {
             "content": content,
             "content_id": content.pk,
-            "playlist_list": Playlist.objects.filter(contents=content),
             "can_edit": content.can_be_edited_by(request.user),
             "resource_file_key_id": resource_file_key.pk if resource_file_key else None,
             "content_source_url": content_source_url,
