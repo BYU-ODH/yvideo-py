@@ -971,6 +971,17 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.assertFalse(content.has_clips())
 
+    def _clips_only_warning_is_visible(self, content):
+        response = self.client.get(reverse("display_content_info", args=[content.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "core/partials/content_settings_form.html")
+        warning_tag = re.search(
+            rb'<div id="clips-only-warning"[^>]*>', response.content
+        )
+        self.assertIsNotNone(warning_tag, "clips-only-warning element not rendered")
+        # The warning stays in the DOM so JavaScript can toggle it after a save.
+        return b"hidden" not in warning_tag.group()
+
     def test_content_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
         content = ContentFactory(
             playlist=self.playlist,
