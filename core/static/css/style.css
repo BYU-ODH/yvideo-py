@@ -2283,8 +2283,7 @@ dialog .assignment-search-input {
     margin: 0;
 }
 
-.content-form-group.clips-only-invalid label,
-.content-settings-form-group.clips-only-invalid label {
+.overlay-setting-group.clips-only-invalid label {
     color: var(--red);
 }
 

@@ -24,6 +24,8 @@ def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
     button = page.locator("#clips-only")
     warning = page.locator("#clips-only-warning")
     form_group = page.locator("#clips-only-form-group")
+    label = form_group.locator("label").first
+    normal_label_color = label.evaluate("el => getComputedStyle(el).color")
 
     expect(button).to_have_attribute("aria-checked", "false")
     expect(warning).to_be_hidden()
@@ -45,6 +47,7 @@ def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
     expect(warning).to_be_visible()
     expect(warning).to_contain_text("This video has no clips defined")
     expect(form_group).to_have_class(re.compile(r"clips-only-invalid"))
+    expect(label).not_to_have_css("color", normal_label_color)
 
     with page.expect_response(update_url) as saved:
         button.click()
@@ -57,6 +60,7 @@ def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
 
     expect(warning).to_be_hidden()
     expect(form_group).not_to_have_class(re.compile(r"clips-only-invalid"))
+    expect(label).to_have_css("color", normal_label_color)
 
 
 def test_clips_only_info_popover_opens_beside_its_button_and_dismisses(
