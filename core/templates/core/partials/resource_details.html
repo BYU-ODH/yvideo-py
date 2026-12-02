@@ -6,6 +6,7 @@
     </span>
     <span class="resource-detail-body">
         <span>Number of versions: {{ resource.resource_files.count }}</span>
+        {# Do we need to show notes here? I wonder if we originally had this to serve as a disambiguator? #}
         {% if resource.notes %}
             <span>Notes: {{ resource.notes }}</span>
         {% endif %}
