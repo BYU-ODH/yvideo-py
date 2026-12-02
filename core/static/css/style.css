@@ -1286,11 +1286,6 @@ button:hover {
     align-items: flex-start;
 }
 
-/* playlist course assignment and collaborator panels */
-.playlist-editing-modal {
-    max-width: 40rem;
-}
-
 .playlist-field-wrapper ul {
     margin: 0;
 }
@@ -2065,7 +2060,7 @@ dialog .assignment-search-input {
 }
 
 .narrow-modal {
-    width: min(35rem, 90vw);
+    max-width: min(40rem, 90vw);
 }
 
 .user-view-modal::backdrop {

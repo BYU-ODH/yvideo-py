@@ -23,6 +23,7 @@ def test_a_track_can_be_removed_from_a_video_and_added_back(
     page.wait_for_selector(".editor-subtitle-cue")
     _open_subtitle_menu(page)
     page.locator("#open-remove-subtitle-track-modal").click()
+    assert track.name in page.locator("#remove-subtitle-track").inner_text()
     with page.expect_navigation():
         page.locator("#remove-subtitle-track-confirm").click()
     open_editor(demo_content)

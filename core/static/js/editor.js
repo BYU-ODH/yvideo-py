@@ -3499,12 +3499,11 @@ export class Editor {
     }
 
     watchForSubtitleTrackRemoval() {
-      const button = document.getElementById("remove-subtitle-track-confirm");
-      if (!button) return;
-
-      button.addEventListener("click", async () => {
+      // The dialog is re-rendered with each loaded track, so listen on the panel.
+      document.getElementById("subtitle-editor-panel")?.addEventListener("click", async (event) => {
+        const button = event.target.closest("#remove-subtitle-track-confirm");
         const trackId = this.selectedSubtitleTrackId;
-        if (!trackId || button.disabled) return;
+        if (!button || !trackId || button.disabled) return;
         button.disabled = true;
         await this.requestAndReload(
           `/content/${this.contentId}/subtitles/${trackId}/detach/`,

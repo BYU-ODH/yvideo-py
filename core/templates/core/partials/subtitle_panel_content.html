@@ -36,6 +36,8 @@
         <div id="subtitle-panel-list">
             {% include 'core/partials/subtitle_cues.html' %}
         </div>
+        {% include 'core/partials/modals/remove_subtitle_track.html' with dialog_id="remove-subtitle-track" %}
+
     {% else %}
         <p>No subtitle track has been selected.</p>
     {% endif %}

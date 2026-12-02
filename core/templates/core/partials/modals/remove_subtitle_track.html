@@ -5,9 +5,9 @@
 {% block modal_body %}
     <div class="column-flex">
         <p>
-            Removing this subtitle track takes it off this video only. The track is not
-            deleted, and other videos that use it are not affected. You can put it back
-            later with Add existing subtitle track.
+            Removing "{{ subtitle_track.name }}" takes it off this video only. The track
+            is not deleted, and other videos that use it are not affected. You can put it
+            back later with Add existing subtitle track.
         </p>
         <div class="row-flex flex-apart-aligned">
             <button id="{{ dialog_id }}-confirm" type="button" class="red-button">Remove from this video</button>

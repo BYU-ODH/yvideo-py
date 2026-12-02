@@ -730,9 +730,13 @@ class SharedOwnedObject(models.Model):
     """Ownership rules shared by AnnotationSet and Subtitle.
 
     One instructor owns each, but any content on the same resource may use it.
-    Subclasses need `owner`, `resource`, `name`, a `contents` relation, and
+    Subclasses need `owner`, `resource`, a `contents` relation, and
     remove_from_videos_of().
     """
+
+    name = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def owner_label(self):
         """Chooser and admin label for the owner, which may be NULL."""
@@ -830,7 +834,6 @@ class AnnotationSet(SharedOwnedObject):
     Multiple contents can use the same AnnotationSet.
     """
 
-    name = models.CharField(max_length=255)
     resource = models.ForeignKey(
         "Resource", on_delete=models.CASCADE, related_name="annotation_sets"
     )
@@ -841,8 +844,6 @@ class AnnotationSet(SharedOwnedObject):
         null=True,
         blank=True,
     )
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
@@ -2235,13 +2236,10 @@ class Subtitle(SharedOwnedObject):
     language = models.ForeignKey(
         Language, on_delete=models.CASCADE, related_name="subtitles"
     )
-    name = models.CharField(max_length=255)
     subtitles_file = models.FileField(
         upload_to=subtitle_file_upload_path,
         validators=[validate_subtitle_file],
     )
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return f"{self.name} | {self.language.language} | {self.resource.name} | {self.owner_label()} | {self.id}"

@@ -982,6 +982,13 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
         page, "the subtitle cue editor", include=["#subtitle-editor-panel"]
     )
 
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-remove-subtitle-track-modal").click()
+    page.wait_for_selector("#remove-subtitle-track", state="visible")
+    assert_no_violations(
+        page, "the remove subtitle track dialog", include=["#remove-subtitle-track"]
+    )
+
 
 def test_find_replace_interface_has_no_a11y_violations(
     page: Page, open_editor, demo_content
