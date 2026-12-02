@@ -100,6 +100,7 @@ load_deploy_env() {
     IC_BOOTH="${IC_BOOTH:-0}"
     IC_PROJECTION_ROOT="${IC_PROJECTION_ROOT:-$(repo_root)/ic_projection}"
     IC_PLAYBACK_HOURS="${IC_PLAYBACK_HOURS:-12-24}"
+    XSENDFILE="${XSENDFILE:-0}"
 
     validate_user_or_app_name "$DEPLOY_USER"
     validate_user_or_app_name "$APP_NAME"
@@ -120,6 +121,7 @@ load_deploy_env() {
     export IC_BOOTH
     export IC_PROJECTION_ROOT
     export IC_PLAYBACK_HOURS
+    export XSENDFILE
 }
 
 # True on a booth (IC_BOOTH=1) during IC_PLAYBACK_HOURS ("start-end", local time, start
@@ -182,5 +184,6 @@ render_template() {
         -e "s|@WORKERS@|$(escape_sed_replacement "$WORKERS")|g" \
         -e "s|@THREADS@|$(escape_sed_replacement "$THREADS")|g" \
         -e "s|@IC_PROJECTION_ROOT@|$(escape_sed_replacement "$IC_PROJECTION_ROOT")|g" \
+        -e "s|@XSENDFILE@|$(escape_sed_replacement "$XSENDFILE")|g" \
         "$template" >"$output"
 }

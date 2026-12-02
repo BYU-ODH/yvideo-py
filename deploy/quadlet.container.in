@@ -10,13 +10,16 @@ Volume=@REPO_ROOT@/media:/app/media
 Volume=@REPO_ROOT@/staticfiles:/app/staticfiles
 Volume=@REPO_ROOT@/var:/app/var
 Volume=@REPO_ROOT@/demo_media:/app/demo_media:ro
-# International Cinema projection masters: deliberately not under media/, which the
-# web server publishes (#531).
+# International Cinema projection masters: deliberately not under media/.
 Volume=@IC_PROJECTION_ROOT@:/app/ic_projection
 Volume=@REPO_ROOT@/yvideo/secret_settings.py:/app/yvideo/secret_settings.py:ro
 Environment=YVIDEO_DB_DIR=/app/data
 Environment=IC_PROJECTION_ROOT=/app/ic_projection
 Environment=WORKERS=@WORKERS@
+# Apache's view of media/ and ic_projection/, for the X-Sendfile paths Django sends.
+Environment=XSENDFILE=@XSENDFILE@
+Environment=XSENDFILE_MEDIA_ROOT=@REPO_ROOT@/media
+Environment=XSENDFILE_IC_PROJECTION_ROOT=@IC_PROJECTION_ROOT@
 Environment=THREADS=@THREADS@
 LogDriver=journald
 Pull=never
