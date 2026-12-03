@@ -3414,7 +3414,7 @@ export class Editor {
     }
 
     // Reopens `trackId` in the subtitle editor after the reload, if given.
-    async requestAndReload(url, failureMessage, { method = "POST", body, trackId, showSubtitles = Boolean(trackId) } = {}) {
+    async requestAndReload(url, failureMessage, { method = "POST", body, trackId, showSubtitles = trackId != null } = {}) {
       try {
         // Reloading mid-save would lose the user's latest cue edits.
         await Promise.allSettled(this.subtitleCueSaves);
@@ -3433,7 +3433,7 @@ export class Editor {
         }
         const reloadUrl = new URL(window.location.href);
         reloadUrl.searchParams.set("panel", "subtitles");
-        if (trackId) reloadUrl.searchParams.set("subtitle_track", trackId);
+        if (trackId != null) reloadUrl.searchParams.set("subtitle_track", trackId);
         window.location.replace(reloadUrl.href);
       } catch {
         displayUserMessage("error", failureMessage);
