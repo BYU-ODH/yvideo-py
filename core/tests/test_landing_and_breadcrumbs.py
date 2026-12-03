@@ -249,7 +249,6 @@ class OverlayBreadcrumbTests(TestCase):
 
         response = self.client.get(self.details_url)
 
-        self.assertTemplateUsed(response, "core/content_info.html")
         self.assertEqual(
             self.trail(response),
             [

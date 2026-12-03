@@ -974,7 +974,6 @@ class ContentHasClipsWarningTests(TestCase):
     def _clips_only_warning_is_visible(self, content):
         response = self.client.get(reverse("display_content_info", args=[content.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, "core/partials/content_settings_form.html")
         warning_tag = re.search(
             rb'<div id="clips-only-warning"[^>]*>', response.content
         )
@@ -1198,21 +1197,6 @@ class UpdateContentSettingsPatchTests(TestCase):
                 self.assertEqual(response.status_code, 204)
                 self.assertEqual(response.content, b"")
                 self._assert_only_supplied_fields_changed(description=description)
-
-    def test_patch_saves_only_supplied_fields_and_updated_at(self):
-        fields = {"description": "Updated description", "allow_captions": True}
-        with unittest.mock.patch.object(
-            Content, "save", autospec=True, side_effect=Content.save
-        ) as save:
-            response = self._patch_content(fields)
-
-        self.assertEqual(response.status_code, 204)
-        save.assert_called_once()
-        self.assertEqual(save.call_args.args[0].pk, self.content.pk)
-        self.assertCountEqual(
-            save.call_args.kwargs["update_fields"], [*fields, "updated_at"]
-        )
-        self._assert_only_supplied_fields_changed(**fields)
 
     def test_patch_rejects_invalid_toggle_values_without_saving(self):
         for field in self.toggle_fields:

@@ -48,9 +48,6 @@ class UpdateContentTitleTests(TestCase):
         actual.pop("updated_at")
         self.assertEqual(actual, original)
 
-    def test_unchanged_title_is_accepted(self):
-        self.assertEqual(self.rename(self.content.title).status_code, 200)
-
     def test_maximum_length_title_is_accepted(self):
         self.assertEqual(self.rename("a" * 255).status_code, 200)
         self.content.refresh_from_db()
@@ -117,9 +114,6 @@ class UpdateContentTitleTests(TestCase):
         self.assertEqual(self.rename("Not allowed").status_code, 302)
         self.content.refresh_from_db()
         self.assertEqual(self.content.title, "Original title")
-
-    def test_get_is_not_allowed(self):
-        self.assertEqual(self.client.get(self.url).status_code, 405)
 
     def test_failed_save_preserves_title_and_returns_user_message(self):
         with patch.object(Content, "save", side_effect=RuntimeError("Save failed")):

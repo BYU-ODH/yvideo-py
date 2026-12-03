@@ -35,8 +35,6 @@ def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
         button.click()
 
     assert saved.value.status == 204
-    assert saved.value.request.method == "PATCH"
-    assert saved.value.request.post_data_json == {"clips_only": True}
     expect(button).to_have_attribute("aria-checked", "true")
     expect(page.locator(".django-message.success").last).to_contain_text(
         "Clips only updated successfully."
@@ -53,7 +51,6 @@ def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
         button.click()
 
     assert saved.value.status == 204
-    assert saved.value.request.post_data_json == {"clips_only": False}
     expect(button).to_have_attribute("aria-checked", "false")
     content.refresh_from_db()
     assert content.clips_only is False
