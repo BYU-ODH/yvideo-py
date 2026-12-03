@@ -561,16 +561,8 @@
     align-self: flex-start;
 }
 
-.annotation-set-import-cancel {
-    align-self: flex-start;
-}
-
 #export-annotation-set-link {
     display: none;
-}
-
-#create-annotation-set-submit-button {
-    align-self: flex-start;
 }
 
 .chooser[open] {

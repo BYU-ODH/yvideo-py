@@ -3,10 +3,7 @@
 {% block chooser_title %}Choose how to get subtitles for this video{% endblock %}
 {% block options %}
     {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-existing" pane_id="subtitle-track-use-existing-pane" label="Use existing subtitles" description="Choose from existing subtitle tracks. You can only edit them if you are the owner and any edits the owner makes to a track will be reflected on your video." disabled_reason=use_existing_disabled_reason %}
-
-    {% if any_subtitle_tracks %}
-        {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-copy" pane_id="subtitle-track-copy-pane" label="Copy from existing subtitles" description="Make your own copy of an existing subtitle track. You will have full editing control, and will not get the changes made to the original track by the original owner." %}
-    {% endif %}
+    {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-copy" pane_id="subtitle-track-copy-pane" label="Copy from existing subtitles" description="Make your own copy of an existing subtitle track. You will have full editing control, and will not get the changes made to the original track by the original owner." disabled_reason=copy_disabled_reason %}
     {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-import" pane_id="subtitle-track-import-pane" label="Import subtitles" description="Create a new subtitle track from a .vtt or .srt file." %}
     {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-create" pane_id="subtitle-track-create-pane" label="Create new subtitles" description="Start from scratch." %}
 {% endblock %}

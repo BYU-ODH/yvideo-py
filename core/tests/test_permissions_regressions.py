@@ -234,13 +234,6 @@ class StrangerIsRefusedTests(TestCase):
 
     # --- annotation sets --------------------------------------------------------
 
-    def test_build_annotation_panel_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse("get_annotation_panel", args=[self.annotation_set.pk])
-            )
-        )
-
     def test_export_annotation_set_refuses_a_stranger(self):
         self.assert_refused(
             self.client.get(

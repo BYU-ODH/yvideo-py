@@ -2,9 +2,9 @@
 
 {% block pane_title %}Use an existing subtitle track{% endblock %}
 {% block pane_body %}
-    <form id="add-subtitle-track-form" class="column-flex">
-        <label for="add-subtitle-track-selector">Subtitle track</label>
-        <select id="add-subtitle-track-selector" required>
+    <form id="subtitle-track-use-existing-form" class="column-flex">
+        <label for="subtitle-track-use-existing-selector">Subtitle track</label>
+        <select id="subtitle-track-use-existing-selector" required>
             <option value="" disabled selected>Select a subtitle track</option>
             {% for choice in unattached_subtitle_tracks %}
                 <option value="{{ choice.subtitle.pk }}">
@@ -12,7 +12,7 @@
                 </option>
             {% endfor %}
         </select>
-        <button id="add-subtitle-track-button"
+        <button id="subtitle-track-use-existing-button"
                 type="submit"
                 class="blue-button chooser-submit-button">Confirm</button>
     </form>

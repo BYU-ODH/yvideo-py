@@ -2685,9 +2685,21 @@ export class Editor {
         const control = event.target.closest(".chooser [data-chooser-pane], .chooser .chooser-back");
         if (control) showPane(control.closest("dialog"), control.dataset.chooserPane);
       });
+      const clearFields = (dialog) => {
+        for (const field of dialog.querySelectorAll("input:not([type=hidden]), select, textarea")) {
+          if (field.tagName === "SELECT") {
+            for (const option of field.options) option.selected = option.defaultSelected;
+          } else {
+            field.value = field.defaultValue;
+          }
+          field.classList.remove("invalid-input");
+        }
+      };
       // "close" doesn't bubble, so catch it on the way down.
       document.addEventListener("close", (event) => {
-        if (event.target.matches?.(".chooser")) showPane(event.target, null);
+        if (!event.target.matches?.(".chooser")) return;
+        showPane(event.target, null);
+        clearFields(event.target);
       }, true);
     }
 
@@ -3418,13 +3430,13 @@ export class Editor {
     }
 
     watchForSubtitleTrackAdding() {
-      const form = document.getElementById("add-subtitle-track-form");
+      const form = document.getElementById("subtitle-track-use-existing-form");
       if (!form) return;
 
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
-        const button = document.getElementById("add-subtitle-track-button");
-        const option = document.getElementById("add-subtitle-track-selector").selectedOptions[0];
+        const button = document.getElementById("subtitle-track-use-existing-button");
+        const option = document.getElementById("subtitle-track-use-existing-selector").selectedOptions[0];
         if (!option?.value || button.disabled) return;
         button.disabled = true;
         await this.requestAndReload(

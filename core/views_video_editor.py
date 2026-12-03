@@ -99,24 +99,6 @@ def get_annotation_groups(annotations):
     return groups.values()
 
 
-@require_GET
-@annotation_set_read_required
-def build_annotation_panel(request, annotation_set):
-    try:
-        annotations = annotation_set.get_active_annotations_from_tracks()
-        annotation_groups = get_annotation_groups(annotations)
-        annotation_panel_html = render_to_string(
-            "core/partials/annotation_panel.html",
-            {"annotation_groups": annotation_groups},
-            request,
-        )
-    except Exception as e:
-        logger.error(f"Failed to build annotation panel. Exception: {e}")
-        return HttpResponseServerError()
-
-    return HttpResponse(annotation_panel_html)
-
-
 def return_annotation_if_authorized_and_exists(
     annotation_set, user, annotation_id, annotation_type
 ):
@@ -1289,6 +1271,9 @@ def _subtitle_track_options_context(request, content, choices=None, **bound_form
         choices = subtitle_track_choices(content, request.user)
     form_kwargs = {"resource": content.resource, "owner": request.user}
     unattached = [c for c in choices if not c["attached"]]
+    copy_disabled_reason = (
+        "" if choices else "No subtitle tracks exist for this video yet."
+    )
     if unattached:
         use_existing_disabled_reason = ""
     elif choices:
@@ -1296,13 +1281,12 @@ def _subtitle_track_options_context(request, content, choices=None, **bound_form
             "Every subtitle track you can use is already on this video."
         )
     else:
-        use_existing_disabled_reason = (
-            "No other subtitle tracks exist for this video yet."
-        )
+        use_existing_disabled_reason = copy_disabled_reason
     return {
         "any_subtitle_tracks": bool(choices),
         "unattached_subtitle_tracks": unattached,
         "use_existing_disabled_reason": use_existing_disabled_reason,
+        "copy_disabled_reason": copy_disabled_reason,
         "create_form": bound_forms.get("create_form")
         or SubtitleCreateForm(**form_kwargs),
         "import_form": bound_forms.get("import_form")

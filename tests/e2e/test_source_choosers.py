@@ -1,3 +1,5 @@
+import re
+
 from playwright.sync_api import expect
 import pytest
 
@@ -23,6 +25,32 @@ def test_a_new_annotation_set_can_be_created_from_the_chooser(
 
     demo_content.refresh_from_db()
     assert demo_content.annotation_set.name == "Fresh set"
+
+
+def test_the_annotation_set_chooser_resets_when_reopened(
+    logged_in_page, open_editor, demo_content
+):
+    page = logged_in_page
+    open_editor(demo_content)
+    open_chooser = (
+        "() => document.getElementById('open-annotation-set-options-modal').click()"
+    )
+    selector = page.locator("#copy-from-annotation-set-selector")
+    current_set = str(demo_content.annotation_set_id)
+    page.evaluate(open_chooser)
+    page.locator("#annotation-set-view-copy").click()
+    expect(selector).to_have_value(current_set)
+    selector.select_option("")
+    page.locator("#copy-from-annotation-set-name").fill("Half typed")
+    page.locator("#annotation-set-copy-from-button").click()
+    expect(selector).to_have_class(re.compile("invalid-input"))
+    page.keyboard.press("Escape")
+
+    page.evaluate(open_chooser)
+    page.locator("#annotation-set-view-copy").click()
+    expect(page.locator("#copy-from-annotation-set-name")).to_have_value("")
+    expect(selector).to_have_value(current_set)
+    expect(selector).not_to_have_class(re.compile("invalid-input"))
 
 
 def test_subtitle_tracks_can_be_created_and_imported_from_the_chooser(

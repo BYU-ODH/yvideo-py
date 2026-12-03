@@ -37,9 +37,9 @@ def test_a_track_can_be_removed_from_a_video_and_added_back(
     _open_subtitle_menu(page)
     page.locator("#open-subtitle-track-options-modal").click()
     page.locator("#subtitle-track-view-existing").click()
-    page.select_option("#add-subtitle-track-selector", str(track.pk))
+    page.select_option("#subtitle-track-use-existing-selector", str(track.pk))
     with page.expect_navigation():
-        page.locator("#add-subtitle-track-button").click()
+        page.locator("#subtitle-track-use-existing-button").click()
     page.wait_for_selector(".editor-subtitle-cue")
 
     assert demo_content.subtitle_tracks.filter(pk=track.pk).exists()

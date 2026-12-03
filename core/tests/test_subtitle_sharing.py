@@ -348,6 +348,17 @@ class SubtitleSharingTests(TestCase):
         )
         self.assertNotContains(response, 'id="subtitle-track-use-existing-pane"')
 
+    def test_copy_is_disabled_with_a_reason_when_no_tracks_exist(self):
+        self.track.delete()
+        login(self.client, self.owner)
+        response = self.client.get(
+            reverse("video_editor", args=[self.owner_content.pk])
+        )
+
+        self.assertContains(response, "disabled>Copy from existing subtitles</button>")
+        self.assertContains(response, "No subtitle tracks exist for this video yet.")
+        self.assertNotContains(response, 'id="subtitle-track-copy-pane"')
+
     def test_choosing_a_default_track_in_admin_adds_it_to_the_video(self):
         login(self.client, UserFactory(is_superuser=True, is_staff=True))
 
