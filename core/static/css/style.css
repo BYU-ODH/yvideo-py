@@ -291,6 +291,12 @@ button:hover {
     row-gap: 1rem;
 }
 
+.column-flex-half-gap {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+}
+
 .column-flex-no-gap {
     display: flex;
     flex-direction: column;

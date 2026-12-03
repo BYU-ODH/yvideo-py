@@ -15,17 +15,17 @@
                 {% csrf_token %}
                 {{ form.non_field_errors }}
                 <div class="column-flex">
-                    <div class="subtitle-track-edit-field">
+                    <div class="subtitle-track-edit-field column-flex-half-gap">
                         {{ form.name.label_tag }}
                         {{ form.name }}
                         {{ form.name.errors }}
                     </div>
-                    <div class="subtitle-track-edit-field">
+                    <div class="subtitle-track-edit-field column-flex-half-gap">
                         {{ form.language.label_tag }}
                         {{ form.language }}
                         {{ form.language.errors }}
                     </div>
-                    <div class="subtitle-track-edit-field">
+                    <div class="subtitle-track-edit-field column-flex-half-gap">
                         {{ form.subtitles_file.label_tag }}
                         {{ form.subtitles_file }}
                         {{ form.subtitles_file.errors }}
@@ -34,33 +34,31 @@
                         </div>
                     </div>
                 </div>
-                <div class="subtitle-track-edit-actions">
+                <div class="subtitle-track-edit-actions row-flex flex-apart-aligned">
+                    <button id="subtitle-track-edit-save" type="submit" class="blue-button">Save changes</button>
                     <button type="button"
-                            class="white-button-with-border"
+                            class="cancel-button"
                             command="close"
                             commandfor="edit-subtitle-track-modal">Cancel</button>
-                    <button id="subtitle-track-edit-save"
-                            type="submit"
-                            class="white-button-with-border">Save changes</button>
                 </div>
             </form>
         {% else %}
             <p>You cannot edit this track. Contact its owner or make your own editable copy.</p>
             <p>Subtitle track name: {{ subtitle_track.name }}</p>
             <p>Language: {{ subtitle_track.language }}</p>
-            <div class="subtitle-track-edit-actions">
-                <button type="button"
-                        class="white-button-with-border"
-                        command="close"
-                        commandfor="edit-subtitle-track-modal">Cancel</button>
+            <div class="subtitle-track-edit-actions row-flex flex-apart-aligned">
                 {% if content_id %}
                     <button id="subtitle-track-copy"
                             type="button"
-                            class="white-button-with-border"
+                            class="blue-button"
                             data-copy-url="{% url 'copy_subtitle_track' content_id subtitle_track.pk %}">
                         Copy this track
                     </button>
                 {% endif %}
+                <button type="button"
+                        class="cancel-button"
+                        command="close"
+                        commandfor="edit-subtitle-track-modal">Cancel</button>
             </div>
         {% endif %}
     </div>
