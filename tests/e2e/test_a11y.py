@@ -1124,9 +1124,6 @@ UNAUDITED_TEMPLATES = {
     "core/partials/modals/delete_assigned_individual.html": (
         "the audited Demo Review Shelf has no direct assignments to open this dialog"
     ),
-    "core/partials/add_playlist_modal.html": (
-        "unreferenced: playlists.html uses partials/modals/add_new_playlist.html instead"
-    ),
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
     "core/partials/no_playlists_text.html": "unreferenced by any view or template",
     "core/partials/vtt_cues.html": (
