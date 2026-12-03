@@ -23,9 +23,10 @@ Second <i>line</i>
 """
 
 
-def _youtube_content_with_track(youtube_content, title):
+def _youtube_content_with_track(youtube_content, title, **track_fields):
     content = youtube_content(title)
     track = SubtitleFactory(
+        **track_fields,
         resource=content.resource,
         owner=content.playlist.owner,
         subtitles_file=SimpleUploadedFile(
@@ -130,3 +131,15 @@ def test_replacing_tracks_keeps_captions_off(
         VTT + "\n00:00:20.000 --> 00:00:21.000\nEdited\n",
     )
     assert modes == ["disabled"]
+
+
+def test_track_names_are_shown_as_text(
+    fake_youtube, live_server, youtube_content, page
+):
+    name = '<img src=x onerror="window.injected = true">'
+    content = _youtube_content_with_track(youtube_content, "YouTube Label", name=name)
+    _open_player(page, live_server, content)
+
+    option = page.locator(".caption-option.available-track")
+    expect(option).to_contain_text(name)
+    assert page.evaluate("() => window.injected") is None

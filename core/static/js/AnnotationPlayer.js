@@ -1516,17 +1516,28 @@ export class AnnotationPlayer {
 
     const subtitleTrackElems = Array.from(this.videoElem.textTracks);
 
-    let menuHTML = '<div class="caption-option" data-subtitle-track="off" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">Off</div>';
+    const makeOption = (text) => {
+      const option = document.createElement('div');
+      option.className = 'caption-option';
+      option.style.cssText = 'padding:8px 16px;cursor:pointer;white-space:nowrap;';
+      option.textContent = text;
+      return option;
+    };
 
-    subtitleTrackElems.forEach((trackElem) => {
+    const offOption = makeOption('Off');
+    offOption.dataset.subtitleTrack = 'off';
+    const trackOptions = subtitleTrackElems.map((trackElem) => {
       let label = trackElem.label || `Subtitle track ${trackElem.id}`;
       if (trackElem.language) {
         label += ` (${trackElem.language})`;
       }
-      menuHTML += `<div id="${this._renderCaptionTrackOptionIdFromTextTrack(trackElem)}" class="caption-option available-track" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">${label}</div>`;
+      const option = makeOption(label);
+      option.id = this._renderCaptionTrackOptionIdFromTextTrack(trackElem);
+      option.classList.add('available-track');
+      return option;
     });
 
-    this.controls.captionsMenu.innerHTML = menuHTML;
+    this.controls.captionsMenu.replaceChildren(offOption, ...trackOptions);
     this.controls.captionsMenu.style.minWidth = '180px';
 
     this._updateCaptionsMenuHighlight();
