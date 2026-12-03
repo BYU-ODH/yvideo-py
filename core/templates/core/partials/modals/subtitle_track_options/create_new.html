@@ -9,12 +9,12 @@
         {% csrf_token %}
         <input type="hidden" name="create_mode" value="empty">
         {{ create_form.non_field_errors }}
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ create_form.name.label_tag }}
             {{ create_form.name }}
             {{ create_form.name.errors }}
         </div>
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ create_form.language.label_tag }}
             {{ create_form.language }}
             {{ create_form.language.errors }}
