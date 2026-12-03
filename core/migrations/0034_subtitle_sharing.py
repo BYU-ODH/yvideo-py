@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0032_fix_disambiguator_help_text_typo"),
+        ("core", "0033_playlistuseraccess_yearterm"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

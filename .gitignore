@@ -195,3 +195,5 @@ cython_debug/
 .DS_Store
 # npm dependencies (no trailing slash so symlinked node_modules are ignored too)
 node_modules
+# Playwright traces from failed e2e tests
+test-results/

@@ -78,7 +78,7 @@ urlpatterns = [
         name="add_playlist_collaborator",
     ),
     path(
-        "playlists/<int:playlist_id>/members/<int:user_id>/remove/",
+        "playlists/<int:playlist_id>/members/<int:access_id>/remove/",
         views.remove_playlist_member,
         name="remove_playlist_member",
     ),

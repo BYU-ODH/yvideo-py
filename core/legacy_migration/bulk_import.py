@@ -24,6 +24,7 @@ from ..models import Content
 from ..models import Course
 from ..models import Language
 from ..models import Playlist
+from ..models import PlaylistRole
 from ..models import PlaylistUserAccess
 from ..models import PrivilegeLevel
 from ..models import Resource
@@ -31,6 +32,7 @@ from ..models import ResourceAccess
 from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
+from ..utils import normalize_whitespace
 from . import LEGACY_USERNAME_PREFIX
 from .annotations import annotation_model_for_type
 from .annotations import import_annotations
@@ -176,7 +178,6 @@ class LegacyBulkImporter:
             name: {"created": 0, "reused": 0, "deleted": 0, "skipped": 0}
             for name in REQUIRED_COLUMNS
         }
-        self.created_access = set()
         self.skipped_users = {}
         self._annotation_set_has_retired_column = None
         self.context = "configuration"
@@ -589,6 +590,8 @@ class LegacyBulkImporter:
         return next(iter(users.values()))
 
     def _save(self, target):
+        if isinstance(target, Resource):
+            target.normalize_text_fields()
         for field in target._meta.fields:
             value = getattr(target, field.attname)
             if (
@@ -852,7 +855,10 @@ class LegacyBulkImporter:
             "online-media",
         }:
             raise BulkImportError(f"Unknown resource_type: {media_type!r}")
-        name = (row["resource_name"] or "Untitled").strip()[:255] or "Untitled"
+        name = (
+            normalize_whitespace(row["resource_name"] or "")[:255].rstrip()
+            or "Untitled"
+        )
         disambiguator = ""
         if Resource.objects.filter(name=name, name_disambiguator="").exists():
             disambiguator = f"legacy {row['id']}"
@@ -1117,22 +1123,12 @@ class LegacyBulkImporter:
             raise BulkImportError(
                 f"Unknown collection account_role: {row['account_role']!r}"
             )
-        target, created = PlaylistUserAccess.objects.get_or_create(
-            playlist=playlist,
-            user=user,
-            defaults={"playlist_role": role},
+        # Legacy student assignments have no term to scope them to.
+        if role == PlaylistRole.STUDENT:
+            return None, False
+        return PlaylistUserAccess.objects.get_or_create(
+            playlist=playlist, user=user, playlist_role=role
         )
-        if created:
-            self.created_access.add(target.pk)
-        elif target.pk in self.created_access:
-            if role < target.playlist_role:
-                target.playlist_role = role
-                target.save(update_fields=["playlist_role"])
-        elif target.playlist_role != role:
-            raise BulkImportError(
-                "Existing target playlist access has a different role; refusing to overwrite it."
-            )
-        return target, created
 
     def _resource_access(self, row):
         user = self._user_by_netid(row["username"])

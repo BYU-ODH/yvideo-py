@@ -70,11 +70,11 @@
                                 <div class="playlist-item-tile">
                                     <div class="row-flex">
                                         <a class="playlist-thumbnail-link"
-                                           {% if can_edit %} href="{% url 'display_content_info' content.id %}" aria-label="View {{ content.display_name }} settings"{% else %} href="{% url 'player' content.id %}" aria-label="Play {{ content.display_name }}"{% endif %}>
+                                           {% if can_edit %} href="{% url 'display_content_info' content.id %}" aria-label="View {{ content.title }} settings"{% else %} href="{% url 'player' content.id %}" aria-label="Play {{ content.title }}"{% endif %}>
                                             {% include "core/partials/thumbnail.html" with thumbnail=content_thumbnail %}
                                         </a>
                                         <div class="column-flex">
-                                            <h3 class="video-item-title">{{ content.display_name }}</h3>
+                                            <h3 class="video-item-title">{{ content.title }}</h3>
                                             <p class="video-item-description">{{ content.description }}</p>
                                         </div>
                                     </div>
@@ -82,7 +82,7 @@
                                         <button type="button"
                                                 class="copy-video-link-button"
                                                 data-video-url="{% url 'player' content.id %}"
-                                                aria-label="Copy video link for {{ content.display_name }}"
+                                                aria-label="Copy video link for {{ content.title }}"
                                                 title="Copy video link">
                                             <img src="{% static 'img/link.svg' %}" alt="">
                                         </button>
@@ -90,7 +90,7 @@
                                             <button type="button"
                                                     class="setting-toggle"
                                                     role="switch"
-                                                    aria-label="Publish {{ content.display_name }}"
+                                                    aria-label="Publish {{ content.title }}"
                                                     aria-checked="{{ content.published|yesno:'true,false' }}"
                                                     data-publish-url="{% url 'update_content' content.id %}">
                                                 <span class="setting-toggle-track" aria-hidden="true">
@@ -114,44 +114,46 @@
                                     <h3>Publishing Details</h3>
                                     <p>These people can view</p>
                                 </div>
-                                <div class="column-flex">
-                                    <div id="assigned-courses">
-                                        <p class="pnc-section-header">Courses</p>
-                                        <div id="playlist-semester-selector-wrapper" class="row-flex">
-                                            <label for="playlist-semester-selector">Semester</label>
-                                            <select id="playlist-semester-selector">
-                                                {% for option in available_yearterms %}
-                                                    <option value="{{ option.value }}"
-                                                            {% if option.value == selected_yearterm %} selected{% endif %}>{{ option.label }}</option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                        {% if assigned_courses %}
-                                            <div id="pnc-courses-header">
-                                                <p class="course-title playlist-assignment-item-lead-p">Course</p>
-                                                <p class="course-sections">Sections</p>
-                                            </div>
-                                        {% endif %}
-                                        {% include "core/partials/course_assignment_list.html" %}
-
-                                        <button class="blue-button playlist-assignment-button"
-                                                type="button"
-                                                command="show-modal"
-                                                commandfor="add-assigned-course-modal">+ Assign Course</button>
-                                        {% include "core/partials/modals/edit_assigned_course.html" with dialog_id="edit-assigned-course" %}
-                                        {% include "core/partials/modals/delete_assigned_course.html" with dialog_id="delete-assigned-course-modal" %}
-                                        {% include "core/partials/modals/add_assigned_courses.html" with dialog_id="add-assigned-course-modal" %}
+                                <div id="publishing-details">
+                                    {# A select can't wrap its text, so it sits invisibly on top of a label that can. #}
+                                    <div id="playlist-semester-picker">
+                                        <span aria-hidden="true">
+                                            {% for option in available_yearterms %}
+                                                {% if option.value == selected_yearterm %}{{ option.label }}{% endif %}
+                                            {% endfor %}
+                                        </span>
+                                        <img src="{% static 'img/arrow.svg' %}" alt="">
+                                        <select id="playlist-semester-selector" aria-label="Semester">
+                                            {% for option in available_yearterms %}
+                                                <option value="{{ option.value }}"
+                                                        {% if option.value == selected_yearterm %} selected{% endif %}>{{ option.label }}</option>
+                                            {% endfor %}
+                                        </select>
                                     </div>
-                                    <div id="assigned-individuals">
-                                        <p class="pnc-section-header">Individuals</p>
-                                        {% include "core/partials/individual_assignment_list.html" with can_remove=True %}
+                                    <div class="column-flex">
+                                        <div id="assigned-courses">
+                                            {% if assigned_courses %}
+                                                <div class="publishing-course-columns" aria-hidden="true">
+                                                    <p>Course</p>
+                                                    <p>Sections</p>
+                                                </div>
+                                            {% endif %}
+                                            {% include "core/partials/course_assignment_list.html" %}
 
-                                        <button class="blue-button playlist-assignment-button"
-                                                type="button"
-                                                command="show-modal"
-                                                commandfor="add-assigned-individual-modal">+ Assign Individual</button>
+                                            <button class="blue-button playlist-assignment-button"
+                                                    type="button"
+                                                    command="show-modal"
+                                                    commandfor="add-assigned-course-modal">+ Add Course</button>
+                                            {% include "core/partials/modals/edit_assigned_course.html" with dialog_id="edit-assigned-course" %}
+                                            {% include "core/partials/modals/delete_assigned_course.html" with dialog_id="delete-assigned-course-modal" %}
+                                            {% include "core/partials/modals/add_assigned_courses.html" with dialog_id="add-assigned-course-modal" %}
+                                        </div>
+                                        <div id="assigned-individuals">
+                                            <p>Students</p>
+                                            {% include "core/partials/individual_assignment_list.html" with can_remove=True hide_header=True empty_message="No students assigned individually." %}
+                                            {% include "core/partials/assign_individual_to_playlist_form.html" %}
+                                        </div>
                                         {% include "core/partials/modals/delete_assigned_individual.html" with dialog_id="delete-assigned-individual-modal" %}
-                                        {% include "core/partials/modals/add_assigned_individuals.html" with dialog_id="add-assigned-individual-modal" %}
                                     </div>
                                 </div>
                             </div>
@@ -160,17 +162,15 @@
                                     <h3>Collaborators</h3>
                                     <p>These people can edit</p>
                                 </div>
-                                <div>
-                                    {% include "core/partials/individual_assignment_list.html" with individual_accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
+                                {% include "core/partials/individual_assignment_list.html" with individual_accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
 
-                                    {% if can_administer %}
-                                        <button class="blue-button playlist-assignment-button"
-                                                type="button"
-                                                command="show-modal"
-                                                commandfor="add-assigned-collaborator-modal">+ Assign Collaborator</button>
-                                        {% include "core/partials/modals/add_assigned_collaborators.html" with dialog_id="add-assigned-collaborator-modal" %}
-                                    {% endif %}
-                                </div>
+                                {% if can_administer %}
+                                    <button class="blue-button playlist-assignment-button"
+                                            type="button"
+                                            command="show-modal"
+                                            commandfor="add-assigned-collaborator-modal">+ Assign Collaborator</button>
+                                    {% include "core/partials/modals/add_assigned_collaborators.html" with dialog_id="add-assigned-collaborator-modal" %}
+                                {% endif %}
                             </div>
                         </div>
                     {% endif %}

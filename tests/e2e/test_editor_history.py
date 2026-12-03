@@ -552,7 +552,8 @@ def test_arrow_keys_nudge_a_comment_and_save_once(page, open_editor):
 
     saved = CommentAnnotation.objects.get(pk=_active_form_id(page))
     assert saved.x == pytest.approx(x + 1.5)
-    assert saved.y == pytest.approx(y_before_save)
+    # The save rounds to hundredths of a percent.
+    assert saved.y == pytest.approx(y_before_save, abs=0.005)
     # One version for the whole burst of keys.
     assert saved.prev_id == int(previous_id)
 

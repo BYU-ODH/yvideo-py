@@ -27,6 +27,7 @@ from .subtitle_uploads import subtitle_file_references
 from .subtitle_uploads import validate_subtitle_file
 from .utils import display_yearterm
 from .utils import estimate_current_yearterm
+from .utils import normalize_whitespace
 from .utils import seconds2hms
 
 YEARTERM_VALIDATOR = RegexValidator(
@@ -174,8 +175,21 @@ class Resource(models.Model):
         """Every instructor may reach a resource BYU itself holds a copy of."""
         return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
 
+    def normalize_text_fields(self):
+        for field in self._meta.fields:
+            value = getattr(self, field.attname)
+            if isinstance(field, models.CharField) and isinstance(value, str):
+                setattr(self, field.attname, normalize_whitespace(value))
+
+    def clean(self):
+        # Runs before constraint validation, so a name that differs from an
+        # existing one only by spacing is reported as a duplicate.
+        super().clean()
+        self.normalize_text_fields()
+
     @transaction.atomic
     def save(self, *args, **kwargs):
+        self.normalize_text_fields()
         if not self.imdb_id:
             # Normalize to NULL (rather than saving "" verbatim) so that two
             # Resources created concurrently without an explicit imdb_id don't
@@ -451,16 +465,18 @@ class Playlist(models.Model):
         )
 
     def can_be_viewed_by(self, user):
-        return self.can_be_edited_by(user) or (
-            self.published
-            and not self.archived
-            and (
-                PlaylistUserAccess.objects.filter(user=user, playlist=self).exists()
-                or self.courses.filter(
-                    usercourses__user=user,
-                    yearterm__in=active_yearterms(),
-                ).exists()
-            )
+        if self.can_be_edited_by(user):
+            return True
+        if not self.published or self.archived:
+            return False
+        yearterms = active_yearterms()
+        return (
+            PlaylistUserAccess.objects.filter(
+                user=user, playlist=self, yearterm__in=yearterms
+            ).exists()
+            or self.courses.filter(
+                usercourses__user=user, yearterm__in=yearterms
+            ).exists()
         )
 
     def can_grant_role(self, user, role):
@@ -475,18 +491,43 @@ class PlaylistUserAccess(models.Model):  # "through" model
     playlist_role = models.IntegerField(
         choices=PlaylistRole.choices, default=PlaylistRole.STUDENT
     )
+    # Students are assigned for a single term, like a course; collaborators are not.
+    yearterm = models.CharField(
+        max_length=5, blank=True, null=True, validators=[YEARTERM_VALIDATOR]
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["user", "playlist"], name="unique_playlist_user_access"
-            )
+                fields=["user", "playlist", "yearterm"],
+                name="unique_playlist_user_access_per_yearterm",
+            ),
+            # The constraint above treats NULL terms as distinct.
+            models.UniqueConstraint(
+                fields=["user", "playlist"],
+                condition=models.Q(yearterm__isnull=True),
+                name="unique_playlist_user_access_without_yearterm",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(playlist_role=PlaylistRole.STUDENT, yearterm__isnull=False)
+                    | (
+                        ~models.Q(playlist_role=PlaylistRole.STUDENT)
+                        & models.Q(yearterm__isnull=True)
+                    )
+                ),
+                name="playlist_user_access_only_students_have_yearterm",
+                violation_error_message=(
+                    "Students need a semester; collaborators must not have one."
+                ),
+            ),
         ]
 
     def __str__(self):
-        return f"{self.user.netid} {self.user.username} | {self.playlist.name}"
+        term = f" ({display_yearterm(self.yearterm)})" if self.yearterm else ""
+        return f"{self.user.netid} {self.user.username} | {self.playlist.name}{term}"
 
 
 def validate_media_file(file):
@@ -1128,12 +1169,10 @@ class Content(models.Model):
         return f"{self.title} | {self.playlist.name} | {self.id}"
 
     @property
-    def display_name(self):
-        return f"{self.title}: {self.resource or 'unknown resource'}"
-
-    @property
     def extended_display_name(self):
-        return f"{self.display_name} | {self.resource.imdb_id if self.resource else 'unknown imdb_id'}"
+        resource = self.resource or "unknown resource"
+        imdb_id = self.resource.imdb_id if self.resource else "unknown imdb_id"
+        return f"{self.title}: {resource} | {imdb_id}"
 
     def clean(self):
         super().clean()
@@ -2402,6 +2441,21 @@ class ResourceIntakeRequest(models.Model):
 
     def __str__(self):
         return f"Content request for {self.resource_title} by {self.owner} due by {self.date_needed}"
+
+    def _normalize_title(self):
+        # Approval copies these into a Resource name, which is normalized too.
+        self.resource_title = normalize_whitespace(self.resource_title)
+        self.resource_name_disambiguator = normalize_whitespace(
+            self.resource_name_disambiguator
+        )
+
+    def clean(self):
+        super().clean()
+        self._normalize_title()
+
+    def save(self, *args, **kwargs):
+        self._normalize_title()
+        super().save(*args, **kwargs)
 
 
 # Django only discovers models that core.models imports.

@@ -8,11 +8,13 @@ import requests
 
 from .api import Api
 from .model_utils import update_user_enrollment
+from .models import YEARTERM_VALIDATOR
 from .models import Clip
 from .models import Content
 from .models import Course
 from .models import Language
 from .models import Playlist
+from .models import PlaylistRole
 from .models import PlaylistUserAccess
 from .models import ResourceIntakeRequest
 from .models import Subtitle
@@ -105,7 +107,7 @@ class AssignCoursesForm(forms.Form):
     )
     sections = forms.CharField(
         label="Sections",
-        help_text="Enter section numbers separated by commas, e.g. 001, 002, 003.",
+        help_text="Separate section numbers with commas, e.g. 001, 002, ...",
     )
 
     def clean_sections(self):
@@ -145,6 +147,11 @@ class AssignCoursesForm(forms.Form):
 
 
 class AssignIndividualForm(forms.Form):
+    yearterm = forms.CharField(
+        widget=forms.HiddenInput,
+        validators=[YEARTERM_VALIDATOR],
+        error_messages={"invalid_yearterm": "Select a valid semester."},
+    )
     search = forms.CharField(
         label="Name or netid",
         required=False,
@@ -164,19 +171,29 @@ class AssignIndividualForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.playlist = playlist
         self.allow_reassignment = allow_reassignment
+        if allow_reassignment:
+            del self.fields["yearterm"]
 
     def clean_user_id(self):
         user = self.cleaned_data["user_id"]
         if user.pk == self.playlist.owner_id:
             raise ValidationError("This person already owns the playlist.")
-        if (
-            not self.allow_reassignment
-            and PlaylistUserAccess.objects.filter(
-                user=user, playlist=self.playlist
-            ).exists()
-        ):
-            raise ValidationError("This person already has a role on this playlist.")
         return user
+
+    def clean(self):
+        cleaned_data = super().clean()
+        user = cleaned_data.get("user_id")
+        if self.allow_reassignment or user is None:
+            return cleaned_data
+        accesses = PlaylistUserAccess.objects.filter(user=user, playlist=self.playlist)
+        if accesses.filter(playlist_role=PlaylistRole.COLLABORATOR).exists():
+            self.add_error("user_id", "This person is a collaborator on this playlist.")
+        elif accesses.filter(yearterm=cleaned_data.get("yearterm")).exists():
+            self.add_error(
+                "user_id",
+                "This person is already assigned to this playlist for this semester.",
+            )
+        return cleaned_data
 
 
 class EditAssignedCoursesForm(AssignCoursesForm):

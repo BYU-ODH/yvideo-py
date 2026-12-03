@@ -6,6 +6,7 @@ import pytest
 
 from core.models import Content
 from core.models import Playlist
+from core.models import Resource
 
 pytestmark = [
     pytest.mark.e2e,
@@ -157,6 +158,9 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
         thumbnail_editor.get_by_role("button", name="Save").click()
 
     expect(logged_in_page).to_have_url(playlist_url)
+    assert Content.objects.filter(
+        playlist=playlist, title="Added in modal chain"
+    ).exists(), "The new video was never saved, so the page could not show it."
     expect(
         logged_in_page.locator(".playlist-item-tile .video-item-title").filter(
             has_text="Added in modal chain"
@@ -241,3 +245,55 @@ def test_canceling_pending_resource_requests_does_not_advance_the_modal_chain(
     expect(resource_form_modal).to_be_hidden()
     expect(add_video_modal).to_be_visible()
     expect(logged_in_page.locator("#stale-resource-form-response")).to_have_count(0)
+
+
+def test_resource_picker_sorts_alphabetically_and_filters_by_search(
+    logged_in_page: Page, live_server
+):
+    Resource.objects.create(name="zebra Stripes", requester_username="tester")
+    Resource.objects.create(name="The Aardvark", requester_username="tester")
+    Resource.objects.create(
+        name="mango Grove", name_disambiguator="1999", requester_username="tester"
+    )
+    playlist = Playlist.objects.get(name="Demo Review Shelf")
+    logged_in_page.goto(f"{live_server.url}/playlists/{playlist.pk}/")
+
+    logged_in_page.locator(
+        "[commandfor='add-video-dialog'][command='show-modal']"
+    ).click()
+    logged_in_page.locator("#add-from-resource-button").click()
+    picker = logged_in_page.locator("#select-resource-dialog")
+    expect(picker).to_be_visible()
+
+    titles = picker.locator(".resource-detail-title").all_inner_texts()
+    ours = [
+        t
+        for t in titles
+        if t in {"zebra Stripes", "The Aardvark", "mango Grove (1999)"}
+    ]
+    assert ours == ["The Aardvark", "mango Grove (1999)", "zebra Stripes"]
+
+    cards = picker.locator(".resource-details")
+    first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
+    assert first and second
+    assert second["x"] == first["x"]
+    assert second["y"] > first["y"]
+
+    search = picker.get_by_role("textbox", name="Search resources")
+    expect(search).to_be_focused()
+    logged_in_page.keyboard.type("1999")
+    expect(picker.locator(".resource-details:visible")).to_have_count(1)
+    expect(
+        picker.get_by_role("button", name=re.compile(r"^mango Grove \(1999\)"))
+    ).to_be_visible()
+
+    search.fill("no such resource")
+    expect(picker.locator(".resource-details:visible")).to_have_count(0)
+    expect(picker.get_by_role("status")).to_have_text("No matching resources.")
+
+    picker.get_by_role("button", name="Back").click()
+    logged_in_page.locator("#add-from-resource-button").click()
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    expect(picker.get_by_role("status")).to_have_text("")
+    expect(picker.locator(".resource-details:visible")).to_have_count(len(titles))
