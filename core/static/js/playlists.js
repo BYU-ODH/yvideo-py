@@ -39,7 +39,7 @@ function setupNewPlaylistSubmit() {
       displayUserMessage("error", "Failed to save new playlist");
       return;
     }
-    location.assign(response.url);
+    location.assign((await response.json()).url);
   });
 }
 

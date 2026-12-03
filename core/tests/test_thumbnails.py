@@ -43,17 +43,14 @@ class ThumbnailTests(TestCase):
             thumbnail_form(**overrides),
         )
 
-    def test_creating_a_playlist_points_to_its_thumbnail_editor(self):
-        response = self.client.post(
+    def test_new_playlist_thumbnail_editor_prefills_its_name(self):
+        self.client.post(
             reverse("create_playlist"),
             json.dumps({"name": "New playlist"}),
             content_type="application/json",
         )
 
         playlist = Playlist.objects.get(name="New playlist", owner=self.owner)
-        playlist_url = reverse("playlist_info", args=[playlist.pk])
-        self.assertRedirects(response, f"{playlist_url}?new_playlist=true")
-
         editor_url = reverse("playlist_thumbnail_editor", args=[playlist.pk])
         editor = self.client.get(editor_url)
         self.assertContains(editor, ">New playlist</textarea>")
