@@ -1243,82 +1243,54 @@ def update_content_title(request, content):
     return JsonResponse({"title": content.title})
 
 
-@require_http_methods(["POST", "PATCH"])
+@require_http_methods(["PATCH"])
 @content_write_required
 def update_content(request, content):
-    if request.method == "PATCH":
-        try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return HttpResponseBadRequest()
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return HttpResponseBadRequest()
 
-        allowed_fields = {
-            "published",
-            "allow_definitions",
-            "allow_captions",
-            "allow_fast_playback",
-            "clips_only",
-            "description",
-            "default_subtitle_track_id",
-        }
-        if (
-            not isinstance(data, dict)
-            or not data
-            or not set(data).issubset(allowed_fields)
-            or any(
-                not isinstance(value, str if field == "description" else bool)
-                for field, value in data.items()
-                if field != "default_subtitle_track_id"
-            )
+    allowed_fields = {
+        "published",
+        "allow_definitions",
+        "allow_captions",
+        "allow_fast_playback",
+        "clips_only",
+        "description",
+        "default_subtitle_track_id",
+    }
+    if (
+        not isinstance(data, dict)
+        or not data
+        or not set(data).issubset(allowed_fields)
+        or any(
+            not isinstance(value, str if field == "description" else bool)
+            for field, value in data.items()
+            if field != "default_subtitle_track_id"
+        )
+    ):
+        return HttpResponseBadRequest()
+
+    if "default_subtitle_track_id" in data:
+        subtitle_id = data["default_subtitle_track_id"]
+        if subtitle_id is not None and (
+            type(subtitle_id) is not int
+            or subtitle_id <= 0
+            or not Subtitle.objects.filter(
+                pk=subtitle_id, resource_id=content.resource_id
+            ).exists()
         ):
             return HttpResponseBadRequest()
 
-        if "default_subtitle_track_id" in data:
-            subtitle_id = data["default_subtitle_track_id"]
-            if subtitle_id is not None and (
-                type(subtitle_id) is not int
-                or subtitle_id <= 0
-                or not Subtitle.objects.filter(
-                    pk=subtitle_id, resource_id=content.resource_id
-                ).exists()
-            ):
-                return HttpResponseBadRequest()
-
-        try:
-            for field, value in data.items():
-                setattr(content, field, value)
-            content.save(update_fields=[*data, "updated_at"])
-        except Exception:
-            logger.exception("Failed to update settings for content %s", content.pk)
-            return HttpResponseServerError()
-        return HttpResponse(status=204)
-
     try:
-        data = json.loads(request.body)
-        content.title = data["title"]
-        content.description = data["description"]
-        content.allow_definitions = data["allow_definitions"]
-        content.allow_captions = data["allow_captions"]
-        content.allow_fast_playback = data["allow_fast_playback"]
-        content.clips_only = data["clips_only"]
-        content.published = data["published"]
-
-        default_subtitle_id = data.get("default_subtitle_track_id")
-        if default_subtitle_id:
-            resource = content.resource
-            content.default_subtitle_track = Subtitle.objects.filter(
-                pk=default_subtitle_id, resource=resource
-            ).first()
-        else:
-            content.default_subtitle_track = None
-
-        content.save()
-        messages.success(request, "Video settings saved.")
-        return HttpResponse()
-    except Exception as e:
-        logger.error(f"An error occured while updating content. Exception: {e}")
-        messages.error(request, "Failed to save video settings.")
+        for field, value in data.items():
+            setattr(content, field, value)
+        content.save(update_fields=[*data, "updated_at"])
+    except Exception:
+        logger.exception("Failed to update settings for content %s", content.pk)
         return HttpResponseServerError()
+    return HttpResponse(status=204)
 
 
 @require_GET

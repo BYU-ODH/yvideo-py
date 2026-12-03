@@ -1198,6 +1198,24 @@ class UpdateContentSettingsPatchTests(TestCase):
                 self.assertEqual(response.content, b"")
                 self._assert_only_supplied_fields_changed(description=description)
 
+    def test_patch_sets_and_clears_default_subtitle_track(self):
+        other_track = SubtitleFactory(resource=self.content.resource, owner=self.owner)
+        for subtitle_id in (other_track.pk, None):
+            with self.subTest(subtitle_id=subtitle_id):
+                response = self._patch_content(
+                    {"default_subtitle_track_id": subtitle_id}
+                )
+
+                self.assertEqual(response.status_code, 204)
+                self._assert_only_supplied_fields_changed(
+                    default_subtitle_track_id=subtitle_id
+                )
+
+    def test_patch_rejects_subtitle_track_from_another_resource(self):
+        foreign_track = SubtitleFactory(resource=ResourceFactory(), owner=self.owner)
+        response = self._patch_content({"default_subtitle_track_id": foreign_track.pk})
+        self._assert_rejected_patch(response)
+
     def test_patch_rejects_invalid_toggle_values_without_saving(self):
         for field in self.toggle_fields:
             for value in (None, 0, 1, "false", [], {}):
@@ -1233,91 +1251,6 @@ class UpdateContentSettingsPatchTests(TestCase):
                     self.url, data=body, content_type="application/json"
                 )
                 self._assert_rejected_patch(response)
-
-
-class UpdateContentDefaultSubtitleTrackTests(TestCase):
-    """The legacy full-settings POST still supports the default subtitle track."""
-
-    def setUp(self):
-        self.owner = UserFactory(instructor=True)
-        self.resource = ResourceFactory()
-        self.resource_file = ResourceFileFactory(resource=self.resource)
-        self.playlist = PlaylistFactory(owner=self.owner)
-        self.content = ContentFactory(
-            playlist=self.playlist,
-            resource_file=self.resource_file,
-        )
-        self.subtitle = SubtitleFactory(resource=self.resource, owner=self.owner)
-        self.client.force_login(self.owner)
-
-    def _post_update_content(self, **field_overrides):
-        content = self.content
-        payload = {
-            "title": self.content.title,
-            "description": self.content.description,
-            "allow_definitions": self.content.allow_definitions,
-            "allow_captions": self.content.allow_captions,
-            "allow_fast_playback": self.content.allow_fast_playback,
-            "clips_only": self.content.clips_only,
-            "published": self.content.published,
-        }
-        payload.update(field_overrides)
-        return self.client.post(
-            reverse("update_content", args=[content.pk]),
-            data=json.dumps(payload),
-            content_type="application/json",
-        )
-
-    def test_post_saves_default_subtitle_track_and_legacy_settings(self):
-        fields = {
-            "title": "Legacy title",
-            "description": "Legacy description",
-            "allow_definitions": not self.content.allow_definitions,
-            "allow_captions": not self.content.allow_captions,
-            "allow_fast_playback": not self.content.allow_fast_playback,
-            "clips_only": not self.content.clips_only,
-            "published": not self.content.published,
-        }
-        response = self._post_update_content(
-            default_subtitle_track_id=self.subtitle.pk, **fields
-        )
-
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertEqual(content.default_subtitle_track_id, self.subtitle.pk)
-        for field, value in fields.items():
-            with self.subTest(field=field):
-                self.assertEqual(getattr(content, field), value)
-
-    def test_omitting_default_subtitle_track_id_leaves_default_unset(self):
-        response = self._post_update_content()
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track_id)
-
-    def test_sending_empty_default_subtitle_track_id_clears_existing_default(self):
-        self.content.default_subtitle_track = self.subtitle
-        self.content.save()
-
-        response = self._post_update_content(default_subtitle_track_id="")
-
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track_id)
-
-    def test_subtitle_from_a_different_resource_is_not_saved_as_default(self):
-        other_resource = ResourceFactory()
-        subtitle_from_other_resource = SubtitleFactory(
-            resource=other_resource, owner=self.owner
-        )
-
-        response = self._post_update_content(
-            default_subtitle_track_id=subtitle_from_other_resource.pk
-        )
-
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track_id)
 
 
 class UpdateSubtitleCuesSentIndexTests(TestCase):

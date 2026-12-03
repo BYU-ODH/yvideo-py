@@ -1129,6 +1129,7 @@ UNAUDITED_TEMPLATES = {
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
     "core/partials/setting_toggle.html": "Used as a component of other templates so it is already audited when used by them",
     "core/partials/no_playlists_text.html": "unreferenced by any view or template",
+    "core/partials/editable_thumbnail.html": "unreferenced by any view or template",
     "core/partials/vtt_cues.html": (
         "unreferenced: the subtitle editor renders partials/subtitle_cues.html"
     ),
@@ -1193,7 +1194,6 @@ AUDITED_TEMPLATES = {
     *(page.template for page in USER_GUIDE_PAGES),
     "core/partials/landing_page_playlist.html",
     "core/partials/player-wrapper.html",
-    "core/partials/editable_thumbnail.html",
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
     "core/partials/individual_assignment_list.html",

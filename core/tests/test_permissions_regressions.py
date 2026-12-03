@@ -202,22 +202,15 @@ class StrangerIsRefusedTests(TestCase):
         )
 
     def test_update_content_refuses_a_stranger(self):
-        response = self.post_json(
+        response = self.client.patch(
             reverse("update_content", args=[self.content.pk]),
-            {
-                "title": "Retitled",
-                "description": "",
-                "allow_definitions": True,
-                "allow_captions": True,
-                "allow_fast_playback": True,
-                "clips_only": False,
-                "published": False,
-            },
+            data=json.dumps({"description": "Rewritten"}),
+            content_type="application/json",
         )
 
         self.assert_refused(response)
         self.content.refresh_from_db()
-        self.assertNotEqual(self.content.title, "Retitled")
+        self.assertNotEqual(self.content.description, "Rewritten")
 
     def test_delete_content_refuses_a_stranger(self):
         response = self.client.delete(reverse("delete_content", args=[self.content.pk]))
