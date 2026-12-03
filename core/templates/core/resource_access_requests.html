@@ -31,26 +31,28 @@
                         </td>
                         <td>{{ access_request.created_at|date }}</td>
                         <td>
-                            <form method="post"
-                                  action="{% url 'approve_resource_access_request' access_request.pk %}">
-                                {% csrf_token %}
-                                <button class="white-button-with-border"
-                                        type="submit"
-                                        aria-label="Approve {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
-                                    Approve
+                            <div class="row-flex">
+                                <form method="post"
+                                      action="{% url 'approve_resource_access_request' access_request.pk %}">
+                                    {% csrf_token %}
+                                    <button class="blue-button"
+                                            type="submit"
+                                            aria-label="Approve {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
+                                        Approve
+                                    </button>
+                                </form>
+                                <button class="red-button"
+                                        type="button"
+                                        command="show-modal"
+                                        commandfor="deny-request-modal"
+                                        data-action="{% url 'deny_resource_access_request' access_request.pk %}"
+                                        data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
+                                        data-request="Access to {{ access_request.resource }}"
+                                        data-requested="{{ access_request.created_at|date }}"
+                                        aria-label="Deny {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
+                                    Deny
                                 </button>
-                            </form>
-                            <button class="white-button-with-border"
-                                    type="button"
-                                    command="show-modal"
-                                    commandfor="deny-request-modal"
-                                    data-action="{% url 'deny_resource_access_request' access_request.pk %}"
-                                    data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
-                                    data-request="Access to {{ access_request.resource }}"
-                                    data-requested="{{ access_request.created_at|date }}"
-                                    aria-label="Deny {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
-                                Deny
-                            </button>
+                            </div>
                         </td>
                     </tr>
                 {% empty %}
@@ -85,17 +87,20 @@
                         <td>{{ intake_request.date_needed|date }}</td>
                         <td>{{ intake_request.created_at|date }}</td>
                         <td>
-                            <a href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
-                               aria-label="Process request for {{ intake_request.resource_title }}">Process</a>
-                            <button class="white-button-with-border"
-                                    type="button"
-                                    command="show-modal"
-                                    commandfor="deny-request-modal"
-                                    data-action="{% url 'deny_resource_intake_request' intake_request.pk %}"
-                                    data-instructor="{% if intake_request.owner %}{{ intake_request.owner.get_full_name }} ({{ intake_request.owner.netid }}){% endif %}"
-                                    data-request="New resource: {{ intake_request.resource_title }}{% if intake_request.resource_name_disambiguator %} ({{ intake_request.resource_name_disambiguator }}){% endif %}"
-                                    data-requested="{{ intake_request.created_at|date }}"
-                                    aria-label="Deny the request for {{ intake_request.resource_title }}">Deny</button>
+                            <div class="row-flex">
+                                <a class="blue-button"
+                                   href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
+                                   aria-label="Process request for {{ intake_request.resource_title }}">Process</a>
+                                <button class="red-button"
+                                        type="button"
+                                        command="show-modal"
+                                        commandfor="deny-request-modal"
+                                        data-action="{% url 'deny_resource_intake_request' intake_request.pk %}"
+                                        data-instructor="{% if intake_request.owner %}{{ intake_request.owner.get_full_name }} ({{ intake_request.owner.netid }}){% endif %}"
+                                        data-request="New resource: {{ intake_request.resource_title }}{% if intake_request.resource_name_disambiguator %} ({{ intake_request.resource_name_disambiguator }}){% endif %}"
+                                        data-requested="{{ intake_request.created_at|date }}"
+                                        aria-label="Deny the request for {{ intake_request.resource_title }}">Deny</button>
+                            </div>
                         </td>
                     </tr>
                 {% empty %}
