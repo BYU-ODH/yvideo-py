@@ -1,0 +1,55 @@
+from playwright.sync_api import expect
+import pytest
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.django_db(transaction=True),
+]
+
+
+def test_a_new_annotation_set_can_be_created_from_the_chooser(
+    logged_in_page, open_editor, demo_content
+):
+    page = logged_in_page
+    open_editor(demo_content)
+    # The menu that holds this button overlaps the button that opens it.
+    page.evaluate(
+        "() => document.getElementById('open-annotation-set-options-modal').click()"
+    )
+    page.locator("#annotation-set-view-create").click()
+    page.locator("#create-annotation-set-name").fill("Fresh set")
+    with page.expect_navigation():
+        page.locator("#annotation-set-create-button").click()
+
+    demo_content.refresh_from_db()
+    assert demo_content.annotation_set.name == "Fresh set"
+
+
+def test_subtitle_tracks_can_be_created_and_imported_from_the_chooser(
+    logged_in_page, open_editor, demo_content, tmp_path
+):
+    page = logged_in_page
+    open_editor(demo_content)
+    page.locator("#annotation-panel-switch").click()
+
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-subtitle-track-options-modal").click()
+    page.locator("#subtitle-track-view-create").click()
+    page.locator("#subtitle-track-create-name").fill("Blank track")
+    page.locator("#subtitle-track-create-language").select_option(index=1)
+    with page.expect_navigation():
+        page.locator("#subtitle-track-create-button").click()
+    expect(page.locator("#subtitle-editor-panel")).to_be_visible()
+    assert demo_content.subtitle_tracks.filter(name="Blank track").exists()
+
+    vtt = tmp_path / "imported.vtt"
+    vtt.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nImported cue\n")
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-subtitle-track-options-modal").click()
+    page.locator("#subtitle-track-view-import").click()
+    page.locator("#subtitle-track-import-name").fill("Imported track")
+    page.locator("#subtitle-track-import-language").select_option(index=1)
+    page.locator("#subtitle-track-import-subtitles_file").set_input_files(vtt)
+    with page.expect_navigation():
+        page.locator("#subtitle-track-import-button").click()
+    expect(page.locator(".editor-subtitle-cue-content")).to_have_value("Imported cue")

@@ -52,7 +52,7 @@
             </div>
         </div>
         {% include 'core/partials/annotation_set_export_modal.html' %}
-        {% include 'core/partials/modals/annotation_set_options/base_modal.html' %}
+        {% include 'core/partials/modals/annotation_set_options/base_modal.html' with dialog_id="annotation-set-options-modal" %}
 
         {% if can_administer_annotation_set %}
             {% include 'core/partials/modals/delete_or_transfer.html' with dialog_id="delete-annotation-set" noun="annotation set" object=annotation_set candidates=annotation_set_owner_candidates %}

@@ -1,0 +1,19 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Use an existing subtitle track{% endblock %}
+{% block pane_body %}
+    <form id="add-subtitle-track-form" class="column-flex">
+        <label for="add-subtitle-track-selector">Subtitle track</label>
+        <select id="add-subtitle-track-selector" required>
+            <option value="" disabled selected>Select a subtitle track</option>
+            {% for choice in unattached_subtitle_tracks %}
+                <option value="{{ choice.subtitle.pk }}">
+                    {% include "core/partials/subtitle_track_option_label.html" %}
+                </option>
+            {% endfor %}
+        </select>
+        <button id="add-subtitle-track-button"
+                type="submit"
+                class="blue-button chooser-submit-button">Confirm</button>
+    </form>
+{% endblock %}

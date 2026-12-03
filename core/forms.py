@@ -326,6 +326,14 @@ class SubtitleCreateForm(SubtitleUpdateForm):
         return super().clean()
 
 
+class SubtitleImportForm(SubtitleCreateForm):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "subtitle-track-import-%s")
+        super().__init__(*args, **kwargs)
+        self.fields["subtitles_file"].required = True
+        self.fields["subtitles_file"].label = "Subtitle file"
+
+
 class _SubtitleCopySourceChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
         return f"{obj.name} ({obj.language.bcp47}) — {obj.owner_label()}"

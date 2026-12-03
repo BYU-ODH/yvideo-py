@@ -1,0 +1,26 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Copy from an existing subtitle track{% endblock %}
+{% block pane_body %}
+    <form id="subtitle-track-copy-form"
+          class="subtitle-track-creation-form column-flex"
+          action="{% url 'create_subtitle_track' content_id %}"
+          method="post">
+        {% csrf_token %}
+        <input type="hidden" name="create_mode" value="copy">
+        {{ copy_form.non_field_errors }}
+        <div class="column-flex-no-gap">
+            {{ copy_form.source_id.label_tag }}
+            {{ copy_form.source_id }}
+            {{ copy_form.source_id.errors }}
+        </div>
+        <div class="column-flex-no-gap">
+            {{ copy_form.name.label_tag }}
+            {{ copy_form.name }}
+            {{ copy_form.name.errors }}
+        </div>
+        <button id="subtitle-track-copy-create-button"
+                type="submit"
+                class="blue-button chooser-submit-button">Create</button>
+    </form>
+{% endblock %}

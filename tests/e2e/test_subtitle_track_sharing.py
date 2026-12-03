@@ -35,7 +35,8 @@ def test_a_track_can_be_removed_from_a_video_and_added_back(
 
     page.locator("#annotation-panel-switch").click()
     _open_subtitle_menu(page)
-    page.locator("#open-add-subtitle-track-modal").click()
+    page.locator("#open-subtitle-track-options-modal").click()
+    page.locator("#subtitle-track-view-existing").click()
     page.select_option("#add-subtitle-track-selector", str(track.pk))
     with page.expect_navigation():
         page.locator("#add-subtitle-track-button").click()

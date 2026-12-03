@@ -815,8 +815,7 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
 ):
     """The annotation-set menu and every dialog it opens, including all four option views.
 
-    The options modal swaps one of four fragments into the same dialog, so each has to be
-    opened in turn; none of them are in the page as delivered.
+    The options modal shows one pane at a time, so each has to be opened in turn.
     """
     page = logged_in_page
     page.goto(
@@ -841,7 +840,9 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
     page.evaluate(
         "() => document.getElementById('open-annotation-set-options-modal').click()"
     )
-    page.wait_for_selector("#annotation-set-selection-options", state="visible")
+    page.wait_for_selector(
+        "#annotation-set-options-modal .chooser-options", state="visible"
+    )
     assert_no_violations(
         page, "the annotation set options dialog", include=["dialog[open]"]
     )
@@ -854,11 +855,12 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
     ):
         page.locator(button_id).click()
         page.wait_for_selector(
-            "#annotation-set-modal-option-display .annotation-set-modal-option-content",
-            state="visible",
+            "#annotation-set-options-modal .chooser-pane:not(.hidden)", state="visible"
         )
         assert_no_violations(page, f"the {description} view", include=["dialog[open]"])
-        page.locator("#annotation-set-modal-back").click()
+        page.locator(
+            "#annotation-set-options-modal .chooser-pane:not(.hidden) .chooser-back"
+        ).click()
 
 
 def test_the_editor_tools_info_dialog_has_no_a11y_violations(
@@ -972,6 +974,20 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
         "visible subtitle multi option menu",
         include=["#subtitle-track-settings-menu"],
     )
+
+    page.locator("#open-subtitle-track-options-modal").click()
+    chooser = page.locator("#subtitle-track-options-modal")
+    expect(chooser.locator(".chooser-options")).to_be_visible()
+    assert_no_violations(page, "the subtitle options dialog", include=["dialog[open]"])
+    for button_id in chooser.locator("[data-chooser-pane]").evaluate_all(
+        "buttons => buttons.map(button => button.id)"
+    ):
+        chooser.locator(f"#{button_id}").click()
+        open_pane = chooser.locator(".chooser-pane:not(.hidden)")
+        expect(open_pane).to_be_visible()
+        assert_no_violations(page, f"the {button_id} pane", include=["dialog[open]"])
+        open_pane.locator(".chooser-back").click()
+    page.keyboard.press("Escape")
 
     track_value = page.locator(
         "#subtitles-track-selector option.subtitles-track-option"
@@ -1230,8 +1246,14 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/add_assigned_collaborators.html",
     "core/partials/assign_individual_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",
-    "core/partials/modals/create_subtitle_track.html",
-    "core/partials/modals/add_subtitle_track.html",
+    "core/partials/modals/chooser/base.html",
+    "core/partials/modals/chooser/option.html",
+    "core/partials/modals/chooser/pane.html",
+    "core/partials/modals/subtitle_track_options/base_modal.html",
+    "core/partials/modals/subtitle_track_options/copy_from_track.html",
+    "core/partials/modals/subtitle_track_options/create_new.html",
+    "core/partials/modals/subtitle_track_options/import_from_file.html",
+    "core/partials/modals/subtitle_track_options/use_existing_track.html",
     "core/partials/modals/edit_subtitle_track.html",
     "core/partials/modals/delete_or_transfer.html",
     "core/partials/modals/remove_subtitle_track.html",

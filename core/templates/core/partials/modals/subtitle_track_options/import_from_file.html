@@ -1,0 +1,35 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Import subtitles{% endblock %}
+{% block pane_body %}
+    <form id="subtitle-track-import-form"
+          class="subtitle-track-creation-form column-flex"
+          action="{% url 'create_subtitle_track' content_id %}"
+          method="post"
+          enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="create_mode" value="import">
+        {{ import_form.non_field_errors }}
+        <div class="column-flex-no-gap">
+            {{ import_form.name.label_tag }}
+            {{ import_form.name }}
+            {{ import_form.name.errors }}
+        </div>
+        <div class="column-flex-no-gap">
+            {{ import_form.language.label_tag }}
+            {{ import_form.language }}
+            {{ import_form.language.errors }}
+        </div>
+        <div class="column-flex-no-gap">
+            {{ import_form.subtitles_file.label_tag }}
+            {{ import_form.subtitles_file }}
+            {{ import_form.subtitles_file.errors }}
+            <div id="{{ import_form.subtitles_file.auto_id }}_helptext">
+                <p>{{ import_form.subtitles_file.help_text }}</p>
+            </div>
+        </div>
+        <button id="subtitle-track-import-button"
+                type="submit"
+                class="blue-button chooser-submit-button">Create from import</button>
+    </form>
+{% endblock %}

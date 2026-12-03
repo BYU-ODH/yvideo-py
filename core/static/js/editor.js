@@ -164,6 +164,7 @@ export class Editor {
           "delete-annotation-set",
           () => `/annotation-set/${this.timelineWrapper.dataset.annotationSetId}/delete/`
         );
+        this.watchChooserPanes();
         this.setupAnnotationSetOptionsModal();
         this.listenForHistoryControls();
         this.watchAndHandleAnnotationSetExport();
@@ -2663,48 +2664,36 @@ export class Editor {
       window.location.reload();
     }
 
-    toggleAnnotationSetOptionSelectorAndContent() {
-      // hide the options selector and show the selected option content
-      // or do the opposite if the options selector should be shown
-      const selectOptionContent = document.getElementById("annotation-set-modal-base-content");
-      const optionContentContainer = document.getElementById("annotation-set-modal-option-display");
-      if (selectOptionContent.className.includes("hidden")) {
-        optionContentContainer.classList.add("hidden");
-        selectOptionContent.classList.remove("hidden");
-      } else {
-        selectOptionContent.classList.add("hidden");
-        optionContentContainer.classList.remove("hidden");
-      }
-    }
-
-    async setupAndDisplayAnnotationSetOption(url) {
-      const annotationSetOptionsModalContent = document.getElementById("annotation-set-modal-option-display");
-      const contentResponse = await fetch(url);
-      if (!contentResponse.ok) {
-        displayUserMessage("error", "Failed to load annotation set options");
-        return false;
-      }
-      const newHTML = await contentResponse.text();
-      annotationSetOptionsModalContent.innerHTML = newHTML;
-
-      // set up back button
-      const backButton = document.getElementById("annotation-set-modal-back");
-      backButton.addEventListener("click", () => {
-        this.toggleAnnotationSetOptionSelectorAndContent();
+    // Choosers (chooser/base.html) show one pane at a time in place of their option list.
+    watchChooserPanes() {
+      const showPane = (dialog, paneId) => {
+        const openPane = dialog.querySelector(".chooser-pane:not(.hidden)");
+        dialog.querySelector(".chooser-options").classList.toggle("hidden", Boolean(paneId));
+        for (const pane of dialog.querySelectorAll(".chooser-pane")) {
+          pane.classList.toggle("hidden", pane.id !== paneId);
+        }
+        // Going back returns focus to the option the user came from.
+        const focusTarget = paneId
+          ? document.getElementById(paneId).querySelector(
+            "input:not([type=hidden]), select, textarea, button:not(.chooser-back)"
+          )
+          : dialog.querySelector(`[data-chooser-pane="${openPane?.id}"]`)
+            || dialog.querySelector("[data-chooser-pane]");
+        if (dialog.open) focusTarget?.focus();
+      };
+      document.addEventListener("click", (event) => {
+        const control = event.target.closest(".chooser [data-chooser-pane], .chooser .chooser-back");
+        if (control) showPane(control.closest("dialog"), control.dataset.chooserPane);
       });
-
-      this.toggleAnnotationSetOptionSelectorAndContent();
-      return true;
+      // "close" doesn't bubble, so catch it on the way down.
+      document.addEventListener("close", (event) => {
+        if (event.target.matches?.(".chooser")) showPane(event.target, null);
+      }, true);
     }
 
-    async setupAnnotationSetUseExistingModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption(`/annotation-options-modal/use-existing/${this.contentId}/`);
-      if (!result) {
-        return;
-      }
-      const confirmButton = document.getElementById("annotation-set-use-existing-button");
-      confirmButton.addEventListener("click", async (event) => {
-        const parent = event.target.closest("#annotation-set-use-existing-option");
+    setupAnnotationSetOptionsModal() {
+      document.getElementById("annotation-set-use-existing-button")?.addEventListener("click", async (event) => {
+        const parent = event.target.closest("#annotation-set-use-existing-pane");
         const setSelector = parent.querySelector(".annotation-set-selector");
         if (setSelector.value == undefined || setSelector.value == "") {
           setSelector.classList.add("invalid-input");
@@ -2722,16 +2711,9 @@ export class Editor {
         }
         window.location.reload();
       });
-    }
 
-    async setupAnnotationSetCopyModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption(`/annotation-options-modal/copy-from-set/${this.contentId}/`);
-      if (!result) {
-        return;
-      }
-      const createButton = document.getElementById("annotation-set-copy-from-button");
-      createButton.addEventListener("click", (event) => {
-        const parent = event.target.closest("#annotation-set-modal-copy-from-set");
+      document.getElementById("annotation-set-copy-from-button")?.addEventListener("click", (event) => {
+        const parent = event.target.closest("#annotation-set-copy-pane");
         const nameInput = parent.querySelector("#copy-from-annotation-set-name");
         let isInvalid = false;
         if (!nameInput.value) {
@@ -2750,16 +2732,9 @@ export class Editor {
         if (isInvalid) return;
         this.handleAnnotationSetCreation(nameInput.value, setSelection.value);
       });
-    }
 
-    async setupAnnotationSetImportModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption("/annotation-options-modal/import");
-      if (!result) {
-        return;
-      }
-      const createButton = document.getElementById("create-annotation-set-from-import-button");
-      createButton.addEventListener("click", async (event) => {
-        const parent = event.target.closest("#import-create-annotation-set");
+      document.getElementById("create-annotation-set-from-import-button")?.addEventListener("click", async (event) => {
+        const parent = event.target.closest("#annotation-set-import-pane");
         let isInvalid = false;
         const nameInput = parent.querySelector("#new-annotation-set-name");
         if (!nameInput.value) {
@@ -2786,16 +2761,9 @@ export class Editor {
 
         this.handleAnnotationSetCreation(nameInput.value, undefined, jsonFile);
       });
-    }
 
-    async setupAnnotationSetCreationModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption("/annotation-options-modal/create");
-      if (!result) {
-        return;
-      }
-      const createAnnotationSetButton = document.getElementById("annotation-set-create-button");
-      createAnnotationSetButton.addEventListener("click", (event) => {
-        const parent = event.target.closest("#annotation-set-create-new-content");
+      document.getElementById("annotation-set-create-button")?.addEventListener("click", (event) => {
+        const parent = event.target.closest("#annotation-set-create-pane");
         const setName = parent.querySelector("#create-annotation-set-name");
         if (!setName.value) {
           setName.classList.add("invalid-input");
@@ -2805,24 +2773,6 @@ export class Editor {
         }
         this.handleAnnotationSetCreation(setName.value);
       });
-    }
-
-    setupAnnotationSetOptionsModal() {
-      const viewExistingButton = document.getElementById("annotation-set-view-existing");
-      if (viewExistingButton) {
-        viewExistingButton.addEventListener("click", this.setupAnnotationSetUseExistingModal.bind(this));
-      }
-
-      const viewCopyButton = document.getElementById("annotation-set-view-copy");
-      if (viewCopyButton) {
-        viewCopyButton.addEventListener("click", this.setupAnnotationSetCopyModal.bind(this));
-      }
-
-      const viewImportButton = document.getElementById("annotation-set-view-import");
-      viewImportButton.addEventListener("click", this.setupAnnotationSetImportModal.bind(this));
-
-      const viewCreateButton = document.getElementById("annotation-set-view-create");
-      viewCreateButton.addEventListener("click", this.setupAnnotationSetCreationModal.bind(this));
     }
 
 
@@ -2913,7 +2863,7 @@ export class Editor {
         // Keep the menu and its dialogs usable, along with the copy prompt and playback controls.
         if (e.target.closest(`#annotation-set-copy-prompt, .annotation-set-selector-wrapper,
           #annotation-set-settings-menu-wrapper, #annotation-set-options-modal,
-          #export-annotation-set, #video-section`)) {
+          #export-annotation-set, #video-section, .editor-panel-switch, #subtitle-editor-panel`)) {
           return;
         }
         // Selecting an annotation is a read: its form renders read-only for borrowers
@@ -3323,12 +3273,13 @@ export class Editor {
 
 
     watchForSubtitleTrackCreation() {
-      const dialog = document.getElementById("subtitle-track-create-form")?.closest("dialog");
+      const dialog = document.getElementById("subtitle-track-options-modal");
       if (!dialog) return;
 
       dialog.addEventListener("submit", async (event) => {
-        event.preventDefault();
         const form = event.target;
+        if (!form.classList.contains("subtitle-track-creation-form")) return;
+        event.preventDefault();
         if (form.dataset.submitting === "true") return;
 
         const body = new FormData(form);

@@ -24,16 +24,11 @@
                         <img src="{% static 'img/dots_menu_white.svg' %}" alt="">
                     </button>
                     <div id="subtitle-track-settings-menu" class="multi-option-menu">
-                        <button id="open-subtitle-track-creation-modal"
+                        <button id="open-subtitle-track-options-modal"
                                 type="button"
                                 class="multi-option-menu-button"
                                 command="show-modal"
-                                commandfor="subtitle-track-creation-modal">Create new subtitle track</button>
-                        <button id="open-add-subtitle-track-modal"
-                                type="button"
-                                class="multi-option-menu-button"
-                                command="show-modal"
-                                commandfor="add-subtitle-track-modal">Add existing subtitle track</button>
+                                commandfor="subtitle-track-options-modal">Add subtitle track</button>
                         <button id="open-subtitle-track-edit-modal"
                                 type="button"
                                 class="multi-option-menu-button"
@@ -58,8 +53,7 @@
                                 disabled>Export VTT</button>
                     </div>
                 </div>
-                {% include 'core/partials/modals/create_subtitle_track.html' with dialog_id="subtitle-track-creation-modal" %}
-                {% include 'core/partials/modals/add_subtitle_track.html' with dialog_id="add-subtitle-track-modal" %}
+                {% include 'core/partials/modals/subtitle_track_options/base_modal.html' with dialog_id="subtitle-track-options-modal" %}
             </div>
             {% if attached_subtitle_tracks %}
                 <select id="subtitles-track-selector">
@@ -72,7 +66,7 @@
                 </select>
             {% else %}
                 <p id="select-sub-track-none-found-message">
-                    This video has no subtitle tracks yet. Create a new one or add an existing one.
+                    This video has no subtitle tracks yet. Use Add subtitle track to add one.
                 </p>
             {% endif %}
         </div>

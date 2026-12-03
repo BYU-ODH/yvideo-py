@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import time
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
 from django.test import TestCase
 from django.test import override_settings
@@ -166,6 +167,44 @@ class SubtitleSharingTests(TestCase):
         self.assertEqual(response.status_code, 201)
         created = Subtitle.objects.get(pk=response.json()["id"])
         self.assertEqual(list(self.borrower_content.subtitle_tracks.all()), [created])
+
+    def test_importing_a_file_creates_a_track_with_its_cues(self):
+        vtt = b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n"
+        response = self.post(
+            self.borrower,
+            "create_subtitle_track",
+            self.borrower_content.pk,
+            data={
+                "create_mode": "import",
+                "name": "Imported",
+                "language": LanguageFactory().pk,
+                "subtitles_file": SimpleUploadedFile("hello.vtt", vtt),
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        created = Subtitle.objects.get(pk=response.json()["id"])
+        self.assertIn(b"Hello", created.subtitles_file.read())
+        self.assertIn(created, self.borrower_content.subtitle_tracks.all())
+
+    def test_importing_without_a_file_explains_that_one_is_required(self):
+        response = self.post(
+            self.borrower,
+            "create_subtitle_track",
+            self.borrower_content.pk,
+            data={
+                "create_mode": "import",
+                "name": "Imported",
+                "language": LanguageFactory().pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(
+            response, 'id="subtitle-track-import-form"', status_code=400
+        )
+        self.assertContains(response, "This field is required.", status_code=400)
+        self.assertFalse(self.borrower_content.subtitle_tracks.exists())
 
     def test_copying_a_borrowed_track_replaces_it_and_keeps_it_the_default(self):
         self.borrower_content.subtitle_tracks.add(self.track)

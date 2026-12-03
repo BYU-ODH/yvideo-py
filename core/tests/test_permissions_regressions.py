@@ -292,25 +292,6 @@ class StrangerIsRefusedTests(TestCase):
         self.content.refresh_from_db()
         self.assertEqual(self.content.annotation_set_id, self.annotation_set.pk)
 
-    def test_display_copy_from_annotation_set_option_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse(
-                    "display_copy_from_annotation_set_option", args=[self.content.pk]
-                )
-            )
-        )
-
-    def test_display_use_existing_annotation_set_option_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse(
-                    "display_use_existing_annotation_set_option",
-                    args=[self.content.pk],
-                )
-            )
-        )
-
     # --- tracks -----------------------------------------------------------------
 
     def test_update_track_name_refuses_a_stranger(self):

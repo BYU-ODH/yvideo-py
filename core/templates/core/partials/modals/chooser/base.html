@@ -1,0 +1,22 @@
+{% comment %}
+A dialog that lists ways to get something for this video, each opening its own pane.
+Extenders fill `chooser_title`, `options` (chooser/option.html includes), and `panes`
+(templates extending chooser/pane.html).
+{% endcomment %}
+<dialog id="{{ dialog_id }}"
+        class="dark-mode chooser"
+        aria-labelledby="{{ dialog_id }}-title">
+    <button class="close-dialog-button"
+            commandfor="{{ dialog_id }}"
+            command="close"
+            aria-label="Close">X</button>
+    <div class="chooser-options">
+        <h2 id="{{ dialog_id }}-title">
+            {% block chooser_title %}{% endblock %}
+        </h2>
+        <div class="chooser-option-grid">
+            {% block options %}{% endblock %}
+        </div>
+    </div>
+    {% block panes %}{% endblock %}
+</dialog>

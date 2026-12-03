@@ -28,6 +28,7 @@ from django.views.decorators.http import require_POST
 
 from .forms import SubtitleCopyForm
 from .forms import SubtitleCreateForm
+from .forms import SubtitleImportForm
 from .forms import SubtitleUpdateForm
 from .models import ANNOTATION_CLASSES
 from .models import BLUR_SNAP_SECONDS
@@ -183,7 +184,6 @@ def video_editor(request, content):
         # Get file key for video streaming
         file_key = request.user.get_resource_filekey(content)
 
-        resource = content.resource
         subtitle_tracks = subtitle_track_choices(content, request.user)
 
         available_sets = annotation_set_choices(content, request.user)
@@ -244,11 +244,7 @@ def video_editor(request, content):
             "attached_subtitle_tracks": [
                 choice for choice in subtitle_tracks if choice["attached"]
             ],
-            "unattached_subtitle_tracks": [
-                choice for choice in subtitle_tracks if not choice["attached"]
-            ],
-            "create_form": SubtitleCreateForm(resource=resource, owner=request.user),
-            "copy_form": SubtitleCopyForm(resource=resource, owner=request.user),
+            **_subtitle_track_options_context(request, content, subtitle_tracks),
             "breadcrumbs": content_details_trail(content, ("Editor", None)),
         }
 
@@ -1154,86 +1150,6 @@ def delete_annotation_set(request, annotation_set):
     return _delete_or_transfer(request, annotation_set, "annotation set")
 
 
-@require_GET
-def display_annotation_set_create_option(request):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/create_new.html",
-                {},
-                request,
-            )
-        )
-    except Exception as e:
-        logger.error(
-            f"Failed to generate create annotation set option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-def display_annotation_set_import_option(request):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/import_from_file.html",
-                {},
-                request,
-            )
-        )
-    except Exception as e:
-        logger.error(
-            f"Failed to return Annotation Set import option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-@content_write_required
-def display_copy_from_annotation_set_option(request, content):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/copy_from_set.html",
-                {
-                    "available_annotation_sets": annotation_set_choices(
-                        content, request.user
-                    )
-                },
-                request,
-            )
-        )
-
-    except Exception as e:
-        logger.error(
-            f"Failed to return Copy from Annotation Set option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-@content_write_required
-def display_use_existing_annotation_set_option(request, content):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/use_existing_set.html",
-                {
-                    "available_annotation_sets": annotation_set_choices(
-                        content, request.user
-                    )
-                },
-                request,
-            )
-        )
-
-    except Exception as e:
-        logger.error(
-            f"Failed to return Use existing Annotation Set option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
 @require_POST
 @track_write_required
 def update_track_name(request, track):
@@ -1366,16 +1282,26 @@ def delete_track(request, track):
         return HttpResponseServerError()
 
 
-def _render_subtitle_track_creation_modal(
-    request, content, *, create_form=None, copy_form=None
-):
-    resource = content.resource
-    if create_form is None:
-        create_form = SubtitleCreateForm(resource=resource, owner=request.user)
-    if copy_form is None:
-        copy_form = SubtitleCopyForm(resource=resource, owner=request.user)
+def _subtitle_track_options_context(request, content, choices=None, **bound_forms):
+    """Context for the subtitle chooser. Pass a bound form (create_form, import_form,
+    or copy_form) to show its errors."""
+    if choices is None:
+        choices = subtitle_track_choices(content, request.user)
+    form_kwargs = {"resource": content.resource, "owner": request.user}
+    return {
+        "any_subtitle_tracks": bool(choices),
+        "unattached_subtitle_tracks": [c for c in choices if not c["attached"]],
+        "create_form": bound_forms.get("create_form")
+        or SubtitleCreateForm(**form_kwargs),
+        "import_form": bound_forms.get("import_form")
+        or SubtitleImportForm(**form_kwargs),
+        "copy_form": bound_forms.get("copy_form") or SubtitleCopyForm(**form_kwargs),
+    }
+
+
+def _render_subtitle_track_creation_modal(request, content, **bound_forms):
     if request.content_type == "application/json":
-        form = create_form if create_form.is_bound else copy_form
+        [form] = bound_forms.values()
         return JsonResponse(
             {
                 "error": "Please correct the subtitle track details.",
@@ -1387,12 +1313,11 @@ def _render_subtitle_track_creation_modal(
         )
     return render(
         request,
-        "core/partials/modals/create_subtitle_track.html",
+        "core/partials/modals/subtitle_track_options/base_modal.html",
         {
-            "dialog_id": "subtitle-track-creation-modal",
+            "dialog_id": "subtitle-track-options-modal",
             "content_id": content.pk,
-            "create_form": create_form,
-            "copy_form": copy_form,
+            **_subtitle_track_options_context(request, content, **bound_forms),
         },
         status=400,
     )
@@ -1429,10 +1354,15 @@ def create_subtitle_track(request, content):
         return _process_subtitle_track_copy(
             request, content, copy_form.cleaned_data["source_id"], copy_form=copy_form
         )
-    if create_mode != "empty":
+    if create_mode not in ("empty", "import"):
         return JsonResponse({"error": "Invalid subtitle creation mode."}, status=400)
 
-    create_form = SubtitleCreateForm(
+    form_class, form_name = (
+        (SubtitleImportForm, "import_form")
+        if create_mode == "import"
+        else (SubtitleCreateForm, "create_form")
+    )
+    create_form = form_class(
         data,
         request.FILES,
         resource=resource,
@@ -1440,7 +1370,7 @@ def create_subtitle_track(request, content):
     )
     if not create_form.is_valid():
         return _render_subtitle_track_creation_modal(
-            request, content, create_form=create_form
+            request, content, **{form_name: create_form}
         )
 
     subtitle = Subtitle(
@@ -1476,7 +1406,7 @@ def create_subtitle_track(request, content):
             if conflicts.exists():
                 create_form.add_error("name", create_form.duplicate_name_error)
                 return _render_subtitle_track_creation_modal(
-                    request, content, create_form=create_form
+                    request, content, **{form_name: create_form}
                 )
         logger.exception("Failed to create a new subtitle track.")
         return JsonResponse(
