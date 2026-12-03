@@ -92,12 +92,13 @@
                     </div>
                 </div>
                 {% include "core/partials/setting_toggle.html" with toggle_id="clips-only" field="clips_only" update_url=toggle_update_url checked=content.clips_only aria_label="Clips only" only %}
+
+                <div id="clips-only-warning"
+                     class="clips-only-warning"
+                     {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
+                    Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
+                </div>
             </div>
-        </div>
-        <div id="clips-only-warning"
-             class="clips-only-warning"
-             {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
-            Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
         </div>
     </div>
 </div>

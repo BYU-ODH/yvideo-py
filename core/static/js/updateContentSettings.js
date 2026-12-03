@@ -17,14 +17,10 @@ function updateClipsOnlyWarning(form) {
   const warning = form.querySelector("#clips-only-warning");
   if (!toggle || !group || !warning) return;
 
-  const wasHidden = warning.hidden;
   const shouldWarn = toggle.getAttribute("aria-checked") === "true"
     && form.dataset.contentHasClips !== "true";
   group.classList.toggle("clips-only-invalid", shouldWarn);
   warning.hidden = !shouldWarn;
-  if (shouldWarn && wasHidden) {
-    warning.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
 }
 
 async function saveToggle(toggle, field) {
