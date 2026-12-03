@@ -55,16 +55,8 @@
                 <h2>Playlist Videos</h2>
                 <div id="playlist-lower-content" class="row-flex">
                     <div id="playlist-videos-content" class="column-flex">
-                        <div class="search-wrapper">
-                            <input type="text"
-                                   id="video-search"
-                                   class="list-search-input"
-                                   placeholder="Search"
-                                   aria-label="Search videos">
-                            <img src="{% static 'img/search-icon.svg' %}"
-                                 class="search-icon"
-                                 alt="search">
-                        </div>
+                        {% include "core/partials/search_wrapper.html" with input_id="video-search" aria_label="Search videos" only %}
+
                         <div id="playlist-video-list" class="column-flex">
                             {% for content, content_thumbnail in contents %}
                                 <div class="playlist-item-tile">
