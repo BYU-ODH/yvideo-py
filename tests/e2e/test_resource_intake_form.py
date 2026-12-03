@@ -25,11 +25,18 @@ def test_missing_agreements_are_flagged_without_leaving_the_users_place(
 
     submit.click()
 
-    expect(
-        form.locator(".resource-intake-choice-group.resource-intake-field-error")
-    ).to_have_count(2)
+    flagged = form.locator(".resource-intake-choice-group.resource-intake-field-error")
+    expect(flagged).to_have_count(2)
+    checkboxes = form.locator("input[type=checkbox][name^=acknowledged]")
+    for checkbox in checkboxes.all():
+        expect(checkbox).to_have_attribute("aria-invalid", "true")
     expect(form.get_by_label("Resource Title")).to_have_value("No such film")
     assert page.evaluate("window.scrollY") == scroll_before
+
+    checkboxes.first.check()
+
+    expect(flagged).to_have_count(1)
+    expect(checkboxes.first).not_to_have_attribute("aria-invalid", "true")
 
 
 def test_pending_requests_explain_how_to_get_them_approved(logged_in_page, live_server):

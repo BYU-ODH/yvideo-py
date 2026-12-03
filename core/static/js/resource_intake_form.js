@@ -3,18 +3,32 @@
 const form = document.getElementById("resource-intake-form");
 if (form) {
   const groupSelector = ".resource-intake-form-group, .resource-intake-choice-group";
+  const flag = (field, invalid) => {
+    field.closest(groupSelector)?.classList.toggle("resource-intake-field-error", invalid);
+    if (invalid) {
+      field.setAttribute("aria-invalid", "true");
+    } else {
+      field.removeAttribute("aria-invalid");
+    }
+  };
   form.addEventListener("submit", (event) => {
     for (const group of form.querySelectorAll(groupSelector)) {
       group.classList.remove("resource-intake-field-error");
     }
-    const invalid = [...form.elements].filter((field) => !field.checkValidity());
-    if (invalid.length === 0) {
-      return;
+    const fields = [...form.elements].filter((field) => field.willValidate);
+    for (const field of fields) {
+      flag(field, !field.checkValidity());
     }
-    event.preventDefault();
-    for (const field of invalid) {
-      field.closest(groupSelector)?.classList.add("resource-intake-field-error");
+    const firstInvalid = fields.find((field) => !field.checkValidity());
+    if (firstInvalid) {
+      event.preventDefault();
+      // Shows the browser's own message, which screen readers announce too.
+      firstInvalid.reportValidity();
     }
-    invalid[0].focus();
+  });
+  form.addEventListener("input", (event) => {
+    if (event.target.getAttribute("aria-invalid") && event.target.checkValidity()) {
+      flag(event.target, false);
+    }
   });
 }
