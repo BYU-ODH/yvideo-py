@@ -1193,6 +1193,7 @@ AUDITED_TEMPLATES = {
     "core/partials/editable_thumbnail.html",
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
+    "core/partials/search_wrapper.html",
     "core/partials/individual_assignment_list.html",
     "core/partials/course_assignment_list.html",
     "core/partials/resource_intake_request.html",
