@@ -51,7 +51,7 @@ pytestmark = [
 _YOUTUBE_ELEMENT_SOURCE = (
     Path(__file__).resolve().parents[2] / "core/static/js/YouTubeVideoElement.js"
 )
-_PLAYER_CALL_PATTERN = re.compile(r"this\._player\??\.(\w+)\(")
+_PLAYER_CALL_PATTERN = re.compile(r"this\._player\??\.(\w+)(?:\?\.)?\(")
 
 
 def player_methods_we_call():
@@ -139,8 +139,9 @@ async ({videoId, methods}) => {
 
   // The API is handed a <div> and is expected to replace it with an iframe. AnnotationPlayer's CSS
   // sizes `youtube-video > *`, so an extra wrapper or a surviving mount would change the geometry
-  // the annotation overlay is computed from.
-  report.mountWasReplaced = element.querySelector(":scope > div") === null;
+  // the annotation overlay is computed from. The other child is our own caption layer.
+  report.mountWasReplaced =
+    element.querySelector(":scope > div:not(.youtube-video-captions)") === null;
   report.childCount = element.children.length;
   report.childTag = element.children[0]?.tagName.toLowerCase() ?? null;
 
@@ -243,7 +244,7 @@ EXPECTED_CONTRACT = {
     "videoHeight": 720,
     "textTracksLength": 0,
     "mountWasReplaced": True,
-    "childCount": 1,
+    "childCount": 2,
     "childTag": "iframe",
     "playerStateConstants": {
         "UNSTARTED": -1,

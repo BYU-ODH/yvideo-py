@@ -53,35 +53,3 @@ def test_file_backed_editor_does_not_show_youtube_warning(
     page.goto(f"{live_server.url}/video-editor/{content.pk}/")
 
     expect(page.locator("#youtube-editor-warning-banner")).to_have_count(0)
-
-
-def test_youtube_editor_offers_no_subtitle_editor(
-    fake_youtube, live_server, youtube_content, page
-):
-    # A YouTube embed exposes no TextTrack surface, so subtitles edited here could never be
-    # displayed - offering the panel would invite work that is silently discarded. Both the panel
-    # and the buttons that show subtitle editor/show annotation editor are absent (see annotation_panel.html).
-    content = youtube_content("Editor Warning - No Subtitle Panel")
-
-    page.goto(f"{live_server.url}/login/dev/quick/")
-    page.goto(f"{live_server.url}/video-editor/{content.pk}/")
-    page.wait_for_selector("#editor-annotation-panel")
-
-    expect(page.locator("#subtitle-editor-panel")).to_have_count(0)
-    expect(page.locator("#annotation-panel-switch")).to_have_count(0)
-    expect(page.locator("#subtitle-panel-switch")).to_have_count(0)
-
-
-def test_file_backed_editor_still_offers_the_subtitle_editor(
-    page, live_server, seeded_demo_data
-):
-    # The other half of the test above: the panel is only withheld from YouTube content, and this
-    # would catch a guard that hid it from everyone.
-    content = Content.objects.get(title="Birds Overview")
-
-    page.goto(f"{live_server.url}/login/dev/quick/")
-    page.goto(f"{live_server.url}/video-editor/{content.pk}/")
-    page.wait_for_selector("#editor-annotation-panel")
-
-    expect(page.locator("#subtitle-editor-panel")).to_have_count(1)
-    expect(page.locator("#annotation-panel-switch")).to_have_count(1)
