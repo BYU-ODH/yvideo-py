@@ -1863,10 +1863,6 @@ dialog .assignment-search-input {
     display: inline;
 }
 
-#resource-access-form:has(.resource-intake-choice-set input:not(:checked)) #resource-search-results {
-    opacity: 0.6;
-}
-
 #resource-intake-form-wrapper {
     display: flex;
     flex-direction: column;

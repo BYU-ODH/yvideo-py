@@ -1014,33 +1014,51 @@ def test_find_replace_interface_has_no_a11y_violations(
     )
 
 
-def test_the_request_access_checkboxes_have_no_a11y_violations(
+def test_the_request_access_modal_has_no_a11y_violations(
     logged_in_page: Page, live_server
 ):
-    """Admins can already access every resource, so the "Request access" checkboxes only
-    show for an instructor without access - here, Ada searching for Ben's resource."""
+    """Admins can already access every resource, so "Request access" only shows for an
+    instructor without access - here, Ada searching for Ben's resource."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/")
     _spoof_as_ada(page)
 
     page.goto(f"{live_server.url}/resource-intake-request/?q=Grid")
-    request_button = page.get_by_role("button", name="Request access").first
+    page.get_by_role("button", name="Request access").first.click()
+    modal = page.locator("#request-access-modal")
+    confirm = modal.get_by_role("button", name="Request access")
 
-    expect(request_button).to_be_disabled()
+    expect(confirm).to_be_disabled()
     assert_no_violations(
-        page,
-        "search results greyed out until terms are agreed",
-        include=["#resource-access-form"],
+        page, "request access modal before agreeing", include=["#request-access-modal"]
     )
 
-    for checkbox in page.locator("#resource-access-form input[type=checkbox]").all():
+    for checkbox in modal.locator("input[type=checkbox]").all():
         checkbox.check()
-    expect(request_button).to_be_enabled()
+    expect(confirm).to_be_enabled()
     assert_no_violations(
-        page,
-        "search results after agreeing to terms",
-        include=["#resource-access-form"],
+        page, "request access modal after agreeing", include=["#request-access-modal"]
     )
+
+    confirm.click()
+    expect(page.get_by_text("Your request for access")).to_be_visible()
+
+
+def test_the_deny_request_modal_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("button", name="Deny", exact=False).first.click()
+    modal = page.locator("#deny-request-modal")
+
+    expect(modal.get_by_text("The instructor will see this reason.")).to_be_visible()
+    expect(modal.get_by_role("button", name="Deny")).to_be_enabled()
+    modal.get_by_label("Reason").fill("No proof of ownership")
+    assert_no_violations(page, "deny request modal", include=["#deny-request-modal"])
+
+    modal.get_by_role("button", name="Deny").click()
+    expect(page.get_by_text("Denied ")).to_be_visible()
 
 
 # -------------------------------------------------------------------------- spoofing
@@ -1198,7 +1216,8 @@ AUDITED_TEMPLATES = {
     "core/partials/resource_intake_request.html",
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",
-    "core/partials/deny_request_form.html",
+    "core/partials/modals/deny_request.html",
+    "core/partials/modals/request_access.html",
     "core/partials/whats_new_banner.html",
     # message-level color-contrast sweep
     "core/partials/user_message.html",

@@ -1,14 +1,13 @@
 {% extends "core/base.html" %}
 
+{% load static %}
+
 {% block title %}Resource Requests{% endblock %}
 {% block content %}
     <div class="main-content">
         <h2>Resource Requests</h2>
         <h3>Access to Existing Resources</h3>
-        <p>
-            Approve a request once the instructor has shown their physical copy of the resource.
-            The instructor sees any reason you give for a denial.
-        </p>
+        <p>Approve a request once the instructor has shown their physical copy of the resource.</p>
         <table class="request-table">
             <thead>
                 <tr>
@@ -41,8 +40,17 @@
                                     Approve
                                 </button>
                             </form>
-                            {% url 'deny_resource_access_request' access_request.pk as deny_url %}
-                            {% include "core/partials/deny_request_form.html" with prefix=access_request.user.get_full_name|add:"'s access to " subject=access_request.resource %}
+                            <button class="white-button-with-border"
+                                    type="button"
+                                    command="show-modal"
+                                    commandfor="deny-request-modal"
+                                    data-action="{% url 'deny_resource_access_request' access_request.pk %}"
+                                    data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
+                                    data-request="Access to {{ access_request.resource }}"
+                                    data-requested="{{ access_request.created_at|date }}"
+                                    aria-label="Deny {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
+                                Deny
+                            </button>
                         </td>
                     </tr>
                 {% empty %}
@@ -79,8 +87,15 @@
                         <td>
                             <a href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
                                aria-label="Process request for {{ intake_request.resource_title }}">Process</a>
-                            {% url 'deny_resource_intake_request' intake_request.pk as deny_url %}
-                            {% include "core/partials/deny_request_form.html" with prefix="the request for " subject=intake_request.resource_title %}
+                            <button class="white-button-with-border"
+                                    type="button"
+                                    command="show-modal"
+                                    commandfor="deny-request-modal"
+                                    data-action="{% url 'deny_resource_intake_request' intake_request.pk %}"
+                                    data-instructor="{% if intake_request.owner %}{{ intake_request.owner.get_full_name }} ({{ intake_request.owner.netid }}){% endif %}"
+                                    data-request="New resource: {{ intake_request.resource_title }}{% if intake_request.resource_name_disambiguator %} ({{ intake_request.resource_name_disambiguator }}){% endif %}"
+                                    data-requested="{{ intake_request.created_at|date }}"
+                                    aria-label="Deny the request for {{ intake_request.resource_title }}">Deny</button>
                         </td>
                     </tr>
                 {% empty %}
@@ -90,5 +105,7 @@
                 {% endfor %}
             </tbody>
         </table>
+        {% include "core/partials/modals/deny_request.html" with dialog_id="deny-request-modal" %}
     </div>
+    <script type="module" src="{% static 'js/request_modal.js' %}"></script>
 {% endblock %}

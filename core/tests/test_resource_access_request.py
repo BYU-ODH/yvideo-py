@@ -112,7 +112,7 @@ class ResourceAccessRequestTests(TestCase):
     def test_search_results_ask_for_legal_compliance_before_requesting(self):
         response = self.client.get(self.url, {"q": "Amelie"})
 
-        self.assertContains(response, "first agree to the following")
+        self.assertContains(response, 'id="request-access-modal"')
 
     def test_requesting_access_is_pending_until_staff_grant_it(self):
         response = self.request_access(self.resource)
@@ -122,7 +122,7 @@ class ResourceAccessRequestTests(TestCase):
         response = self.client.get(self.url, {"q": "Amelie"})
         self.assertContains(response, "Access requested")
         self.assertNotContains(response, "Request access")
-        self.assertNotContains(response, "first agree to the following")
+        self.assertNotContains(response, 'id="request-access-modal"')
 
         lab_assistant = UserFactory(lab_assistant=True, netid="rar_la")
         self.client.force_login(lab_assistant)

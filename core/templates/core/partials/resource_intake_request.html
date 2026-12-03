@@ -20,60 +20,58 @@
                     <button class="white-button-with-border" type="submit">Search</button>
                 </form>
                 {% if query %}
-                    <form id="resource-access-form" method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="q" value="{{ query }}">
-                        {% if any_requestable %}
-                            <p>To request access to a resource below, first agree to the following:</p>
-                            {% include "core/partials/legal_compliance_checkboxes.html" with form=access_form %}
-                        {% endif %}
-                        <table id="resource-search-results" class="request-table">
-                            <thead>
+                    <table id="resource-search-results" class="request-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Resource</th>
+                                <th scope="col">IMDb</th>
+                                <th scope="col">Barcodes</th>
+                                <th scope="col">Access</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for resource in results %}
                                 <tr>
-                                    <th scope="col">Resource</th>
-                                    <th scope="col">IMDb</th>
-                                    <th scope="col">Barcodes</th>
-                                    <th scope="col">Access</th>
+                                    <td>{{ resource }}</td>
+                                    <td>
+                                        {% if resource.imdb_url %}
+                                            <a href="{{ resource.imdb_url }}"
+                                               target="_blank"
+                                               aria-label="{{ resource }} on IMDb">IMDb</a>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% for resource_file in resource.barcoded_files %}
+                                            {{ resource_file.barcode }}
+                                            {% if not forloop.last %}<br>{% endif %}
+                                        {% endfor %}
+                                    </td>
+                                    <td>
+                                        {% if resource.user_has_access %}
+                                            You already have access.
+                                        {% elif resource.access_requested %}
+                                            Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
+                                        {% else %}
+                                            <button class="white-button-with-border"
+                                                    type="button"
+                                                    command="show-modal"
+                                                    commandfor="request-access-modal"
+                                                    data-action="{% url 'request_resource_access' resource.pk %}"
+                                                    data-resource="{{ resource }}"
+                                                    aria-label="Request access to {{ resource }}">Request access</button>
+                                        {% endif %}
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody>
-                                {% for resource in results %}
-                                    <tr>
-                                        <td>{{ resource }}</td>
-                                        <td>
-                                            {% if resource.imdb_url %}
-                                                <a href="{{ resource.imdb_url }}"
-                                                   target="_blank"
-                                                   aria-label="{{ resource }} on IMDb">IMDb</a>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            {% for resource_file in resource.barcoded_files %}
-                                                {{ resource_file.barcode }}
-                                                {% if not forloop.last %}<br>{% endif %}
-                                            {% endfor %}
-                                        </td>
-                                        <td>
-                                            {% if resource.user_has_access %}
-                                                You already have access.
-                                            {% elif resource.access_requested %}
-                                                Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
-                                            {% else %}
-                                                <button class="white-button-with-border"
-                                                        type="submit"
-                                                        formaction="{% url 'request_resource_access' resource.pk %}"
-                                                        aria-label="Request access to {{ resource }}">Request access</button>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                {% empty %}
-                                    <tr>
-                                        <td colspan="4">No resources in Y-Video match "{{ query }}".</td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </form>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="4">No resources in Y-Video match "{{ query }}".</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if any_requestable %}
+                        {% include "core/partials/modals/request_access.html" with dialog_id="request-access-modal" %}
+                    {% endif %}
                 {% endif %}
             </section>
             {% if query %}
@@ -239,5 +237,5 @@
             {% endif %}
         </div>
     </div>
-    <script type="module" src="{% static 'js/resource_access_form.js' %}"></script>
+    <script type="module" src="{% static 'js/request_modal.js' %}"></script>
 {% endblock %}
