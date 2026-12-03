@@ -2,6 +2,8 @@
     <button id="{{ button_id }}"
             type="button"
             class="blue-button"
-            data-chooser-pane="{{ pane_id }}">{{ label }}</button>
+            data-chooser-pane="{{ pane_id }}"
+            {% if disabled_reason %}disabled{% endif %}>{{ label }}</button>
+    {% if disabled_reason %}<p class="chooser-option-disabled-reason">{{ disabled_reason }}</p>{% endif %}
     <p>{{ description }}</p>
 </div>

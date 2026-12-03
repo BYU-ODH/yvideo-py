@@ -336,6 +336,18 @@ class SubtitleSharingTests(TestCase):
         [choice] = context["unattached_subtitle_tracks"]
         self.assertEqual(choice["subtitle"], self.track)
 
+    def test_use_existing_is_disabled_with_a_reason_when_every_track_is_added(self):
+        login(self.client, self.owner)
+        response = self.client.get(
+            reverse("video_editor", args=[self.owner_content.pk])
+        )
+
+        self.assertContains(response, "disabled>Use existing subtitles</button>")
+        self.assertContains(
+            response, "Every subtitle track you can use is already on this video."
+        )
+        self.assertNotContains(response, 'id="subtitle-track-use-existing-pane"')
+
     def test_choosing_a_default_track_in_admin_adds_it_to_the_video(self):
         login(self.client, UserFactory(is_superuser=True, is_staff=True))
 

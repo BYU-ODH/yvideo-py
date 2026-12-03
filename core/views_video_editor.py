@@ -1288,9 +1288,21 @@ def _subtitle_track_options_context(request, content, choices=None, **bound_form
     if choices is None:
         choices = subtitle_track_choices(content, request.user)
     form_kwargs = {"resource": content.resource, "owner": request.user}
+    unattached = [c for c in choices if not c["attached"]]
+    if unattached:
+        use_existing_disabled_reason = ""
+    elif choices:
+        use_existing_disabled_reason = (
+            "Every subtitle track you can use is already on this video."
+        )
+    else:
+        use_existing_disabled_reason = (
+            "No other subtitle tracks exist for this video yet."
+        )
     return {
         "any_subtitle_tracks": bool(choices),
-        "unattached_subtitle_tracks": [c for c in choices if not c["attached"]],
+        "unattached_subtitle_tracks": unattached,
+        "use_existing_disabled_reason": use_existing_disabled_reason,
         "create_form": bound_forms.get("create_form")
         or SubtitleCreateForm(**form_kwargs),
         "import_form": bound_forms.get("import_form")

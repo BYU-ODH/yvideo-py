@@ -2,9 +2,8 @@
 
 {% block chooser_title %}Choose how to get subtitles for this video{% endblock %}
 {% block options %}
-    {% if unattached_subtitle_tracks %}
-        {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-existing" pane_id="subtitle-track-use-existing-pane" label="Use existing subtitles" description="Choose from existing subtitle tracks. You can only edit them if you are the owner and any edits the owner makes to a track will be reflected on your video." %}
-    {% endif %}
+    {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-existing" pane_id="subtitle-track-use-existing-pane" label="Use existing subtitles" description="Choose from existing subtitle tracks. You can only edit them if you are the owner and any edits the owner makes to a track will be reflected on your video." disabled_reason=use_existing_disabled_reason %}
+
     {% if any_subtitle_tracks %}
         {% include "core/partials/modals/chooser/option.html" with button_id="subtitle-track-view-copy" pane_id="subtitle-track-copy-pane" label="Copy from existing subtitles" description="Make your own copy of an existing subtitle track. You will have full editing control, and will not get the changes made to the original track by the original owner." %}
     {% endif %}

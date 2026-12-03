@@ -576,10 +576,8 @@
 .chooser[open] {
     display: flex;
     flex-direction: column;
-
     width: 42rem;
     min-height: 25rem;
-    max-height: 30.3rem;
 }
 
 .chooser-option-grid {
@@ -597,6 +595,19 @@
     border-radius: 8px;
 
     background-color: var(--dark-mode-background-light);
+}
+
+.chooser-option button:disabled {
+    cursor: not-allowed;
+    color: lightgrey;
+    background-color: grey;
+    box-shadow: none;
+}
+
+.chooser-option-disabled-reason {
+    margin-bottom: 0;
+    font-style: italic;
+    color: var(--dark-mode-text-color-dimmed);
 }
 
 .chooser-pane, .chooser-pane-body, .chooser-pane-body > form {

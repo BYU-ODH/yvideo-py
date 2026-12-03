@@ -979,7 +979,7 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
     chooser = page.locator("#subtitle-track-options-modal")
     expect(chooser.locator(".chooser-options")).to_be_visible()
     assert_no_violations(page, "the subtitle options dialog", include=["dialog[open]"])
-    for button_id in chooser.locator("[data-chooser-pane]").evaluate_all(
+    for button_id in chooser.locator("[data-chooser-pane]:enabled").evaluate_all(
         "buttons => buttons.map(button => button.id)"
     ):
         chooser.locator(f"#{button_id}").click()
