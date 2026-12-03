@@ -2378,7 +2378,7 @@ dialog .assignment-search-input {
 
 /* content styles */
 #content-details-video-player, .player-page {
-    width: max(48vw, min(100%, 40rem));
+    width: min(100%, max(48vw, 40rem));
     margin: 0 auto;
 }
 
