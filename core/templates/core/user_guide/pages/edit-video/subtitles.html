@@ -30,14 +30,20 @@
             {% include "core/user_guide/partials/screenshot.html" with caption="“Select a subtitles track” dropdown" %}
         </li>
         <li class="guide-step">
-            <h3>Or click “+ Add new subtitle track”</h3>
-            <p>Creates a new, empty track.</p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="“+ Add new subtitle track” button" %}
+            <h3>Or click “Add subtitle track”</h3>
+            <p>
+                Choose to use an existing track, copy an existing track, import a .vtt or .srt
+                file, or create a new, empty track.
+            </p>
+            {% include "core/user_guide/partials/screenshot.html" with caption="“Add subtitle track” options" %}
         </li>
         <li class="guide-step">
-            <h3>To remove a track, click “Delete subtitle track”</h3>
-            <p>This removes the selected track from the available options when published.</p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="“Delete subtitle track” button" %}
+            <h3>To take a track off this video, click “Remove from this video”</h3>
+            <p>
+                The track isn't deleted, and you can add it back later. To delete a track you
+                own, click “Delete subtitle track” instead.
+            </p>
+            {% include "core/user_guide/partials/screenshot.html" with caption="“Remove from this video” button" %}
         </li>
     </ol>
     <h2 id="edit-subtitles">Edit subtitles</h2>

@@ -6,7 +6,6 @@ from os.path import splitext
 from urllib.parse import quote
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import IntegrityError
@@ -29,6 +28,7 @@ from django.views.decorators.http import require_POST
 
 from .forms import SubtitleCopyForm
 from .forms import SubtitleCreateForm
+from .forms import SubtitleImportForm
 from .forms import SubtitleUpdateForm
 from .models import ANNOTATION_CLASSES
 from .models import BLUR_SNAP_SECONDS
@@ -38,17 +38,18 @@ from .models import AnnotationSet
 from .models import BlurAnchorPoint
 from .models import BlurAnnotation
 from .models import Content
-from .models import Language
 from .models import Subtitle
 from .models import Track
 from .models import User
 from .models import validate_font_color
+from .permissions import annotation_set_admin_required
 from .permissions import annotation_set_read_required
 from .permissions import annotation_set_write_required
 from .permissions import checks_permission_inline
 from .permissions import content_read_required
 from .permissions import content_write_required
 from .permissions import forbidden
+from .permissions import subtitle_admin_required
 from .permissions import subtitle_read_required
 from .permissions import subtitle_write_required
 from .permissions import track_write_required
@@ -96,24 +97,6 @@ def get_annotation_groups(annotations):
             groups[annotation.annotation_type]["instances"].append(annotation)
 
     return groups.values()
-
-
-@require_GET
-@annotation_set_read_required
-def build_annotation_panel(request, annotation_set):
-    try:
-        annotations = annotation_set.get_active_annotations_from_tracks()
-        annotation_groups = get_annotation_groups(annotations)
-        annotation_panel_html = render_to_string(
-            "core/partials/annotation_panel.html",
-            {"annotation_groups": annotation_groups},
-            request,
-        )
-    except Exception as e:
-        logger.error(f"Failed to build annotation panel. Exception: {e}")
-        return HttpResponseServerError()
-
-    return HttpResponse(annotation_panel_html)
 
 
 def return_annotation_if_authorized_and_exists(
@@ -183,20 +166,7 @@ def video_editor(request, content):
         # Get file key for video streaming
         file_key = request.user.get_resource_filekey(content)
 
-        resource = content.resource
-        subtitle_options = content.get_subtitles()
-        editable_subtitle_options = []
-        for sub in subtitle_options:
-            try:
-                sub_obj = Subtitle.objects.get(pk=sub["id"])
-            except Exception:
-                continue
-            if sub_obj.can_be_edited_by(request.user):
-                editable_subtitle_options.append(sub)
-        subtitle_panel = {
-            "subtitle_track_selection_modal_id": "subtitle-track-selection-modal",
-            "subtitle_track_creation_modal_id": "subtitle-track-creation-modal",
-        }
+        subtitle_tracks = subtitle_track_choices(content, request.user)
 
         available_sets = annotation_set_choices(content, request.user)
 
@@ -253,11 +223,10 @@ def video_editor(request, content):
             else [],
             "annotation_groups": annotation_groups,
             "tracks": tracks,
-            "subtitle_options": subtitle_options,
-            "editable_subtitle_options": editable_subtitle_options,
-            "subtitle_panel": subtitle_panel,
-            "create_form": SubtitleCreateForm(resource=resource, owner=request.user),
-            "copy_form": SubtitleCopyForm(resource=resource, owner=request.user),
+            "attached_subtitle_tracks": [
+                choice for choice in subtitle_tracks if choice["attached"]
+            ],
+            **_subtitle_track_options_context(request, content, subtitle_tracks),
             "breadcrumbs": content_details_trail(content, ("Editor", None)),
         }
 
@@ -283,6 +252,37 @@ def annotation_set_choices(content, user):
         }
         for annotation_set in content.get_available_annotation_sets(user)
     ]
+
+
+def subtitle_track_choices(content, user):
+    """Every subtitle track on the resource `user` may read, marked like annotation_set_choices().
+
+    Tracks the user cannot edit are included because using someone else's track is
+    how sharing works.
+    """
+    resource = content.resource
+    if not resource:
+        return []
+    attached_ids = set(content.subtitle_tracks.values_list("pk", flat=True))
+    # Every track here shares one resource, so check resource access once rather
+    # than per track through can_be_read_by().
+    can_access_resource = user.can_access_resource(resource)
+    choices = []
+    for subtitle in (
+        Subtitle.objects.filter(resource=resource)
+        .select_related("language", "owner")
+        .order_by("name")
+    ):
+        can_edit = subtitle.can_be_edited_by(user)
+        if can_edit or can_access_resource:
+            choices.append(
+                {
+                    "subtitle": subtitle,
+                    "attached": subtitle.pk in attached_ids,
+                    "can_edit": can_edit,
+                }
+            )
+    return choices
 
 
 @require_POST
@@ -1127,138 +1127,9 @@ def export_annotation_set(request, annotation_set):
 
 
 @require_http_methods(["DELETE"])
-@annotation_set_write_required
+@annotation_set_admin_required
 def delete_annotation_set(request, annotation_set):
-    """Deletes the set, or transfers ownership if another user is using it."""
-    if not annotation_set.can_be_administered_by(request.user):
-        return forbidden("Only the owner or an admin can remove an annotation set.")
-    try:
-        body = json.loads(request.body) if request.body else {}
-        if not isinstance(body, dict):
-            return HttpResponseBadRequest("Expected a JSON object.")
-
-        new_owner = None
-        new_owner_id = body.get("new_owner_id")
-        if new_owner_id is not None:
-            new_owner = User.objects.get(pk=new_owner_id)
-
-        deletion_result = annotation_set.delete_or_reassign_ownership(
-            request.user, new_owner=new_owner
-        )
-        if deletion_result["deleted"]:
-            messages.success(
-                request, f'The annotation set "{annotation_set.name}" was deleted.'
-            )
-        elif deletion_result["reassigned"]:
-            messages.success(request, "The annotation set was reassigned.")
-        return HttpResponse()
-
-    except PermissionDenied:
-        messages.error(
-            request,
-            "You do not have permission to delete or reassign the annotation set",
-        )
-        return HttpResponse(status=403)
-    except User.DoesNotExist:
-        messages.error(
-            request,
-            "The user you have attempted to reassigned the annotation set to doesn't exist.",
-        )
-        return HttpResponseBadRequest()
-    except (json.JSONDecodeError, UnicodeDecodeError):
-        logger.exception("Failed to delete annotation set: request body was malformed.")
-        messages.error(
-            request,
-            "Failed to delete annotation set because the request was malformed.",
-        )
-        return HttpResponseBadRequest()
-    except Exception:
-        logger.exception("Failed to delete annotation set")
-        messages.error(
-            request,
-            "An error occurred while attempting to delete or reassign the annotation set",
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-def display_annotation_set_create_option(request):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/create_new.html",
-                {},
-                request,
-            )
-        )
-    except Exception as e:
-        logger.error(
-            f"Failed to generate create annotation set option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-def display_annotation_set_import_option(request):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/import_from_file.html",
-                {},
-                request,
-            )
-        )
-    except Exception as e:
-        logger.error(
-            f"Failed to return Annotation Set import option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-@content_write_required
-def display_copy_from_annotation_set_option(request, content):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/copy_from_set.html",
-                {
-                    "available_annotation_sets": annotation_set_choices(
-                        content, request.user
-                    )
-                },
-                request,
-            )
-        )
-
-    except Exception as e:
-        logger.error(
-            f"Failed to return Copy from Annotation Set option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
-
-
-@require_GET
-@content_write_required
-def display_use_existing_annotation_set_option(request, content):
-    try:
-        return HttpResponse(
-            render_to_string(
-                "core/partials/modals/annotation_set_options/use_existing_set.html",
-                {
-                    "available_annotation_sets": annotation_set_choices(
-                        content, request.user
-                    )
-                },
-                request,
-            )
-        )
-
-    except Exception as e:
-        logger.error(
-            f"Failed to return Use existing Annotation Set option template. Exception: {e}"
-        )
-        return HttpResponseServerError()
+    return _delete_or_transfer(request, annotation_set, "annotation set")
 
 
 @require_POST
@@ -1393,16 +1264,40 @@ def delete_track(request, track):
         return HttpResponseServerError()
 
 
-def _render_subtitle_track_creation_modal(
-    request, content, *, create_form=None, copy_form=None
-):
-    resource = content.resource
-    if create_form is None:
-        create_form = SubtitleCreateForm(resource=resource, owner=request.user)
-    if copy_form is None:
-        copy_form = SubtitleCopyForm(resource=resource, owner=request.user)
+def _subtitle_track_options_context(request, content, choices=None, **bound_forms):
+    """Context for the subtitle chooser. Pass a bound form (create_form, import_form,
+    or copy_form) to show its errors."""
+    if choices is None:
+        choices = subtitle_track_choices(content, request.user)
+    form_kwargs = {"resource": content.resource, "owner": request.user}
+    unattached = [c for c in choices if not c["attached"]]
+    copy_disabled_reason = (
+        "" if choices else "No subtitle tracks exist for this video yet."
+    )
+    if unattached:
+        use_existing_disabled_reason = ""
+    elif choices:
+        use_existing_disabled_reason = (
+            "Every subtitle track you can use is already on this video."
+        )
+    else:
+        use_existing_disabled_reason = copy_disabled_reason
+    return {
+        "any_subtitle_tracks": bool(choices),
+        "unattached_subtitle_tracks": unattached,
+        "use_existing_disabled_reason": use_existing_disabled_reason,
+        "copy_disabled_reason": copy_disabled_reason,
+        "create_form": bound_forms.get("create_form")
+        or SubtitleCreateForm(**form_kwargs),
+        "import_form": bound_forms.get("import_form")
+        or SubtitleImportForm(**form_kwargs),
+        "copy_form": bound_forms.get("copy_form") or SubtitleCopyForm(**form_kwargs),
+    }
+
+
+def _render_subtitle_track_creation_modal(request, content, **bound_forms):
     if request.content_type == "application/json":
-        form = create_form if create_form.is_bound else copy_form
+        [form] = bound_forms.values()
         return JsonResponse(
             {
                 "error": "Please correct the subtitle track details.",
@@ -1414,12 +1309,11 @@ def _render_subtitle_track_creation_modal(
         )
     return render(
         request,
-        "core/partials/modals/create_subtitle_track.html",
+        "core/partials/modals/subtitle_track_options/base_modal.html",
         {
-            "dialog_id": "subtitle-track-creation-modal",
+            "dialog_id": "subtitle-track-options-modal",
             "content_id": content.pk,
-            "create_form": create_form,
-            "copy_form": copy_form,
+            **_subtitle_track_options_context(request, content, **bound_forms),
         },
         status=400,
     )
@@ -1456,10 +1350,15 @@ def create_subtitle_track(request, content):
         return _process_subtitle_track_copy(
             request, content, copy_form.cleaned_data["source_id"], copy_form=copy_form
         )
-    if create_mode != "empty":
+    if create_mode not in ("empty", "import"):
         return JsonResponse({"error": "Invalid subtitle creation mode."}, status=400)
 
-    create_form = SubtitleCreateForm(
+    form_class, form_name = (
+        (SubtitleImportForm, "import_form")
+        if create_mode == "import"
+        else (SubtitleCreateForm, "create_form")
+    )
+    create_form = form_class(
         data,
         request.FILES,
         resource=resource,
@@ -1467,7 +1366,7 @@ def create_subtitle_track(request, content):
     )
     if not create_form.is_valid():
         return _render_subtitle_track_creation_modal(
-            request, content, create_form=create_form
+            request, content, **{form_name: create_form}
         )
 
     subtitle = Subtitle(
@@ -1490,6 +1389,7 @@ def create_subtitle_track(request, content):
                 created_files,
             )
             subtitle.save(using=database, force_insert=True)
+            content.subtitle_tracks.add(subtitle)
     except Exception as exception:
         cleanup_subtitle_files(created_files, using=database)
         if isinstance(exception, IntegrityError):
@@ -1502,7 +1402,7 @@ def create_subtitle_track(request, content):
             if conflicts.exists():
                 create_form.add_error("name", create_form.duplicate_name_error)
                 return _render_subtitle_track_creation_modal(
-                    request, content, create_form=create_form
+                    request, content, **{form_name: create_form}
                 )
         logger.exception("Failed to create a new subtitle track.")
         return JsonResponse(
@@ -1512,20 +1412,16 @@ def create_subtitle_track(request, content):
     return JsonResponse({"id": subtitle.pk}, status=201)
 
 
-def _render_subtitle_track_edit_modal(request, subtitle, *, form=None, status=200):
+def _subtitle_track_edit_context(request, subtitle, form=None):
     if form is None:
         form = SubtitleUpdateForm(
             subtitle=subtitle,
             initial={"name": subtitle.name, "language": subtitle.language_id},
         )
-    owner = subtitle.owner
     context = {
-        "dialog_id": "edit-subtitle-track-modal",
         "subtitle_track": subtitle,
         "form": form,
         "can_edit": subtitle.can_be_edited_by(request.user),
-        "owner_display_name": owner.get_full_name().strip() or owner.username,
-        "owner_email": owner.email,
     }
     requested_content_id = request.GET.get("content_id")
     if requested_content_id:
@@ -1537,18 +1433,19 @@ def _render_subtitle_track_edit_modal(request, subtitle, *, form=None, status=20
             resource = content.resource
             if resource is not None and resource.pk == subtitle.resource_id:
                 context["content_id"] = content.pk
+    return context
+
+
+def _render_subtitle_track_edit_modal(request, subtitle, *, form, status):
     return render(
         request,
         "core/partials/modals/edit_subtitle_track.html",
-        context,
+        {
+            "dialog_id": "edit-subtitle-track-modal",
+            **_subtitle_track_edit_context(request, subtitle, form),
+        },
         status=status,
     )
-
-
-@require_GET
-@subtitle_read_required
-def edit_subtitle_track(request, subtitle):
-    return _render_subtitle_track_edit_modal(request, subtitle)
 
 
 @require_POST
@@ -1608,10 +1505,14 @@ def update_subtitle(request, subtitle):
 @content_write_required
 def copy_subtitle_track(request, content, subtitle_id):
     source = get_object_or_404(Subtitle, pk=subtitle_id)
-    return _process_subtitle_track_copy(request, content, source)
+    # Copying from the edit modal is how a borrower makes the track their own, so the
+    # copy takes the original's place on this video.
+    return _process_subtitle_track_copy(request, content, source, replace=True)
 
 
-def _process_subtitle_track_copy(request, content, source, *, copy_form=None):
+def _process_subtitle_track_copy(
+    request, content, source, *, copy_form=None, replace=False
+):
     resource = content.resource
     if resource is None or source.resource_id != resource.pk:
         return forbidden("The subtitle track must belong to this content's resource.")
@@ -1700,6 +1601,10 @@ def _process_subtitle_track_copy(request, content, source, *, copy_form=None):
                         copy_number += 1
                     else:
                         break
+            if replace:
+                content.remove_subtitle_track(source, replacement=copied)
+            else:
+                content.subtitle_tracks.add(copied)
     except ValidationError as exception:
         cleanup_subtitle_files(created_files, using=database)
         return JsonResponse({"error": " ".join(exception.messages)}, status=400)
@@ -1734,19 +1639,22 @@ def export_subtitle_track(request, subtitle):
 @require_GET
 @subtitle_read_required
 def get_editable_subtitles(request, subtitle):
+    """The subtitle panel for one track, including its edit, remove, and delete
+    dialogs. Pass ?content_id= so a read-only track's edit dialog can offer a copy."""
     try:
         cues = generate_vtt_cues_from_file_path(subtitle.subtitles_file.path)
-        languages = list(Language.objects.all())
-        return HttpResponse(
-            render_to_string(
-                "core/partials/subtitle_panel_content.html",
-                {
-                    "subtitle_track": subtitle,
-                    "cues": cues,
-                    "languages": languages,
-                    "can_edit": subtitle.can_be_edited_by(request.user),
-                },
-            )
+        can_delete = subtitle.can_be_administered_by(request.user)
+        return render(
+            request,
+            "core/partials/subtitle_panel_content.html",
+            {
+                **_subtitle_track_edit_context(request, subtitle),
+                "cues": cues,
+                "can_delete": can_delete,
+                "delete_candidates": (
+                    subtitle.ownership_candidates(subtitle.owner) if can_delete else []
+                ),
+            },
         )
 
     except ValidationError as exception:
@@ -1959,14 +1867,56 @@ def update_subtitle_content(request, subtitle):
 
 
 @require_http_methods(["DELETE"])
-@subtitle_write_required
+@subtitle_admin_required
 def delete_subtitle(request, subtitle):
-    subtitle_id = subtitle.pk
+    return _delete_or_transfer(request, subtitle, "subtitle track")
+
+
+def _delete_or_transfer(request, obj, noun):
+    """Deletes `obj`, or transfers it if another user's video uses it.
+
+    The JSON body may name the new owner as {"new_owner_id": <id>}.
+    """
     try:
-        subtitle.delete()
-        return HttpResponse("", status=200)
-    except Exception as e:
-        logger.error(
-            f"Error while deleting subtitle object with id: {subtitle_id}. Exception: {e}"
+        body = json.loads(request.body) if request.body else {}
+        new_owner_id = body.get("new_owner_id")
+        new_owner = (
+            User.objects.get(pk=new_owner_id) if new_owner_id is not None else None
         )
-        return HttpResponseServerError()
+    except (ValueError, TypeError, AttributeError):
+        return HttpResponseBadRequest("The request was malformed.")
+    except User.DoesNotExist:
+        return HttpResponseBadRequest("The chosen new owner doesn't exist.")
+
+    result = obj.delete_or_reassign_ownership(request.user, new_owner=new_owner)
+    if result["deleted"]:
+        messages.success(request, f'The {noun} "{obj.name}" was deleted.')
+    else:
+        messages.success(
+            request,
+            f'The {noun} "{obj.name}" was transferred to {obj.owner_label()} '
+            "and removed from the previous owner's videos.",
+        )
+    return HttpResponse()
+
+
+@require_POST
+@content_write_required
+def attach_subtitle_track(request, content, subtitle_id):
+    subtitle = get_object_or_404(Subtitle, pk=subtitle_id)
+    resource = content.resource
+    if resource is None or subtitle.resource_id != resource.pk:
+        return forbidden("The subtitle track must belong to this content's resource.")
+    # Read access is enough to use a track, which is what makes sharing work.
+    if not subtitle.can_be_read_by(request.user):
+        return forbidden()
+    content.subtitle_tracks.add(subtitle)
+    return HttpResponse()
+
+
+@require_POST
+@content_write_required
+def detach_subtitle_track(request, content, subtitle_id):
+    subtitle = get_object_or_404(Subtitle, pk=subtitle_id)
+    content.remove_subtitle_track(subtitle)
+    return HttpResponse()

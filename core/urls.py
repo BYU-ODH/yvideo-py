@@ -185,11 +185,6 @@ urlpatterns = [
         name="create_subtitle_track",
     ),
     path(
-        "subtitles/<int:subtitle_id>/edit/",
-        views_video_editor.edit_subtitle_track,
-        name="edit_subtitle_track",
-    ),
-    path(
         "subtitles/<int:subtitle_id>/update/",
         views_video_editor.update_subtitle,
         name="update_subtitle",
@@ -198,6 +193,16 @@ urlpatterns = [
         "content/<int:content_id>/subtitles/<int:subtitle_id>/copy/",
         views_video_editor.copy_subtitle_track,
         name="copy_subtitle_track",
+    ),
+    path(
+        "content/<int:content_id>/subtitles/<int:subtitle_id>/attach/",
+        views_video_editor.attach_subtitle_track,
+        name="attach_subtitle_track",
+    ),
+    path(
+        "content/<int:content_id>/subtitles/<int:subtitle_id>/detach/",
+        views_video_editor.detach_subtitle_track,
+        name="detach_subtitle_track",
     ),
     path(
         "subtitles/<int:subtitle_id>/update-title",
@@ -265,31 +270,6 @@ urlpatterns = [
         "annotation-set/<int:annotation_set_id>/export/",
         views_video_editor.export_annotation_set,
         name="export_annotation_set",
-    ),
-    path(
-        "annotation-set/<int:annotation_set_id>/panel/",
-        views_video_editor.build_annotation_panel,
-        name="get_annotation_panel",
-    ),
-    path(
-        "annotation-options-modal/create",
-        views_video_editor.display_annotation_set_create_option,
-        name="display_annotation_set_create_option",
-    ),
-    path(
-        "annotation-options-modal/import",
-        views_video_editor.display_annotation_set_import_option,
-        name="display_annotation_set_import_option",
-    ),
-    path(
-        "annotation-options-modal/copy-from-set/<int:content_id>/",
-        views_video_editor.display_copy_from_annotation_set_option,
-        name="display_copy_from_annotation_set_option",
-    ),
-    path(
-        "annotation-options-modal/use-existing/<int:content_id>/",
-        views_video_editor.display_use_existing_annotation_set_option,
-        name="display_use_existing_annotation_set_option",
     ),
     # Undo/Redo (per-annotation)
     path(
