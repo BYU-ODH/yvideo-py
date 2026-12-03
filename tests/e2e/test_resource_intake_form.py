@@ -4,7 +4,6 @@ import pytest
 from core.dev_features import DEMO_ADMIN_USERNAME
 from core.models import ResourceIntakeRequest
 from core.models import User
-from tests.e2e.test_a11y import assert_no_violations
 
 pytestmark = [
     pytest.mark.e2e,
@@ -82,6 +81,3 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
         "director."
     )
     expect(page.locator("#title-collision-error")).to_be_in_viewport()
-    assert_no_violations(
-        page, "the duplicate title message", include=["#resource-intake-form"]
-    )

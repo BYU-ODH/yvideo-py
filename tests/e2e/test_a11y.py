@@ -26,6 +26,7 @@ import pytest
 
 from core.models import Content
 from core.models import Playlist
+from core.models import ResourceIntakeRequest
 from core.user_guide import PAGES as USER_GUIDE_PAGES
 from ic.testing import FFMPEG_AVAILABLE
 
@@ -552,6 +553,29 @@ def test_the_resource_request_form_has_no_a11y_violations_when_it_rejects_a_subm
     page.wait_for_selector("#resource-intake-form .resource-intake-field-error")
 
     assert_no_violations(page, "the rejected resource request form")
+
+
+def test_the_duplicate_title_message_has_no_a11y_violations(
+    logged_in_page: Page, live_server
+):
+    ResourceIntakeRequest.objects.create(
+        resource_title="A11y Duplicate",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=A11y Duplicate")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("Resource Title").fill("A11y Duplicate")
+    form.get_by_label("Audio Language").select_option(index=1)
+    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
+        checkbox.check()
+    form.get_by_role("button", name="Submit").click()
+    page.wait_for_selector("#title-collision-error")
+
+    assert_no_violations(
+        page, "the duplicate title message", include=["#resource-intake-form"]
+    )
 
 
 def test_the_title_disambiguator_info_popover_has_no_a11y_violations(
