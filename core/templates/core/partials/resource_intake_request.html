@@ -209,6 +209,7 @@
                                 <th scope="col">Resource</th>
                                 <th scope="col">Request</th>
                                 <th scope="col">Requested</th>
+                                <th scope="col">Decided</th>
                                 <th scope="col">Status</th>
                             </tr>
                         </thead>
@@ -226,6 +227,7 @@
                                         <td>Access</td>
                                     {% endif %}
                                     <td>{{ my_request.created_at|date }}</td>
+                                    <td>{{ my_request.reviewed_at|date }}</td>
                                     <td>
                                         {{ my_request.get_status_display }}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
                                     </td>

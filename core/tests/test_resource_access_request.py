@@ -9,6 +9,7 @@ from django.test import modify_settings
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from reversion.models import Version
 
 from ..factories import ResourceFactory
@@ -315,6 +316,9 @@ class ResourceAccessRequestTests(TestCase):
         self.client.force_login(self.instructor)
         response = self.client.get(self.url)
         self.assertContains(response, "Denied: Streaming rights unavailable")
+        self.assertContains(
+            response, f"<td>{date_format(timezone.localdate())}</td>", count=2
+        )
 
         response = self.client.post(
             self.url,
