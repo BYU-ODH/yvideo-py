@@ -1,0 +1,12 @@
+<form method="post" action="{{ deny_url }}">
+    {% csrf_token %}
+    <label>
+        Reason (optional)
+        <input type="text"
+               name="denial_reason"
+               aria-label="Reason (optional) for denying {{ prefix }}{{ subject }}">
+    </label>
+    <button class="white-button-with-border"
+            type="submit"
+            aria-label="Deny {{ prefix }}{{ subject }}">Deny</button>
+</form>

@@ -123,6 +123,16 @@ urlpatterns = [
         name="approve_resource_access_request",
     ),
     path(
+        "resource-access-requests/<int:access_request_id>/deny/",
+        views.deny_resource_access_request,
+        name="deny_resource_access_request",
+    ),
+    path(
+        "resource-intake-requests/<int:intake_request_id>/deny/",
+        views.deny_resource_intake_request,
+        name="deny_resource_intake_request",
+    ),
+    path(
         "content/<int:content_id>/display-settings/",
         views.display_content_info,
         name="display_content_info",

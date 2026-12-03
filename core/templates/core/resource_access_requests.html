@@ -5,7 +5,10 @@
     <div class="main-content">
         <h2>Resource Requests</h2>
         <h3>Access to Existing Resources</h3>
-        <p>Approve a request once the instructor has shown their physical copy of the resource.</p>
+        <p>
+            Approve a request once the instructor has shown their physical copy of the resource.
+            The instructor sees any reason you give for a denial.
+        </p>
         <table>
             <thead>
                 <tr>
@@ -38,6 +41,8 @@
                                     Approve
                                 </button>
                             </form>
+                            {% url 'deny_resource_access_request' access_request.pk as deny_url %}
+                            {% include "core/partials/deny_request_form.html" with prefix=access_request.user.get_full_name|add:"'s access to " subject=access_request.resource %}
                         </td>
                     </tr>
                 {% empty %}
@@ -48,7 +53,7 @@
             </tbody>
         </table>
         <h3>New Resource Requests</h3>
-        <p>An admin processes these once the instructor has dropped off their physical copy.</p>
+        <p>Process a request once the instructor has dropped off their physical copy.</p>
         <table>
             <thead>
                 <tr>
@@ -56,9 +61,7 @@
                     <th scope="col">Title</th>
                     <th scope="col">Needed by</th>
                     <th scope="col">Requested</th>
-                    {% if user.is_superuser %}
-                        <th scope="col">Action</th>
-                    {% endif %}
+                    <th scope="col">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -73,16 +76,16 @@
                         </td>
                         <td>{{ intake_request.date_needed|date }}</td>
                         <td>{{ intake_request.created_at|date }}</td>
-                        {% if user.is_superuser %}
-                            <td>
-                                <a href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
-                                   aria-label="Open in admin: {{ intake_request.resource_title }}">Open in admin</a>
-                            </td>
-                        {% endif %}
+                        <td>
+                            <a href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
+                               aria-label="Process request for {{ intake_request.resource_title }}">Process</a>
+                            {% url 'deny_resource_intake_request' intake_request.pk as deny_url %}
+                            {% include "core/partials/deny_request_form.html" with prefix="the request for " subject=intake_request.resource_title %}
+                        </td>
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="{% if user.is_superuser %}5{% else %}4{% endif %}">No pending new resource requests.</td>
+                        <td colspan="5">No pending new resource requests.</td>
                     </tr>
                 {% endfor %}
             </tbody>

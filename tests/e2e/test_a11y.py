@@ -1198,6 +1198,7 @@ AUDITED_TEMPLATES = {
     "core/partials/resource_intake_request.html",
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",
+    "core/partials/deny_request_form.html",
     "core/partials/whats_new_banner.html",
     # message-level color-contrast sweep
     "core/partials/user_message.html",

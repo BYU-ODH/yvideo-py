@@ -416,7 +416,13 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
 
     class Meta:
         model = ResourceIntakeRequest
-        exclude = ["owner", "generated_resource"]
+        exclude = [
+            "owner",
+            "generated_resource",
+            "status",
+            "reviewed_at",
+            "denial_reason",
+        ]
         widgets = {
             "date_needed": forms.DateInput(attrs={"type": "date"}),
         }

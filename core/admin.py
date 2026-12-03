@@ -53,6 +53,16 @@ from .utils import title_sort
 
 logger = logging.getLogger(__name__)
 
+
+def _admin_site_has_permission(request):
+    # Lab assistants are not staff (login resets is_staff), but they review resource
+    # requests here. LabAssistantReviewAdmin limits what they can see.
+    user = request.user
+    return user.is_active and (user.is_staff or user.is_lab_assistant)
+
+
+admin.site.has_permission = _admin_site_has_permission
+
 IMDB_ID_PATTERN = re.compile(r"\btt\d{7,}\b", re.IGNORECASE)
 FUZZY_RESOURCE_MATCH_THRESHOLD = 80
 MAX_FUZZY_RESOURCE_MATCHES = 5
@@ -427,7 +437,7 @@ class ResourceIntakeRequestAdminForm(forms.ModelForm):
 
         pending_resource_file = None
         if approving_request:
-            owner = cleaned_data.get("owner")
+            owner = cleaned_data.get("owner", self.instance.owner)
             if not owner:
                 self.add_error(
                     "resource_to_use",
@@ -751,20 +761,64 @@ class ResourceAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
         ResourceAccess.objects.get_or_create(user=user, resource=obj)
 
 
+class LabAssistantReviewAdmin(VersionAdmin):
+    """Admin for requests that lab assistants approve or deny."""
+
+    readonly_fields = ("status", "reviewed_at")
+    # Who asked for what, and what they agreed to, is the instructor's to say.
+    requester_fields = ()
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if request.user.is_superuser:
+            return readonly_fields
+        return (
+            *readonly_fields,
+            *self.requester_fields,
+            "acknowledged_compliance",
+            "acknowledged_fair_use_limitation",
+        )
+
+    def has_module_permission(self, request):
+        return request.user.is_lab_assistant or super().has_module_permission(request)
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_lab_assistant or super().has_view_permission(
+            request, obj
+        )
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_lab_assistant or super().has_change_permission(
+            request, obj
+        )
+
+    # Reverting a revision restores every object in it, whatever its model.
+    def revision_view(self, request, object_id, version_id, extra_context=None):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        return super().revision_view(request, object_id, version_id, extra_context)
+
+
 @admin.register(ResourceIntakeRequest)
-class ResourceIntakeRequestAdmin(VersionAdmin):
+class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
     form = ResourceIntakeRequestAdminForm
+    requester_fields = ("owner",)
     change_form_template = "admin/core/resourceintakerequest/change_form.html"
     list_display = (
         "resource_title",
         "resource_name_disambiguator",
         "owner",
+        "status",
         "date_needed",
         "existing_matches_summary",
         "generated_resource",
         "created_at",
     )
-    list_filter = ("checked_out_from_hbll", "checked_out_from_other_byu_library")
+    list_filter = (
+        "status",
+        "checked_out_from_hbll",
+        "checked_out_from_other_byu_library",
+    )
     search_fields = ("resource_title", "owner__username", "owner__netid")
     autocomplete_fields = ("owner",)
 
@@ -824,6 +878,7 @@ class ResourceIntakeRequestAdmin(VersionAdmin):
                 )
             },
         ),
+        ("Review", {"fields": ("status", "reviewed_at", "denial_reason")}),
     )
 
     @admin.display(description="Existing matches")
@@ -884,6 +939,7 @@ class ResourceIntakeRequestAdmin(VersionAdmin):
                 ResourceAccess.objects.get_or_create(user=obj.owner, resource=resource)
                 obj.generated_resource = resource
                 obj.save(update_fields=["generated_resource"])
+                obj.record_review(ResourceIntakeRequest.Status.APPROVED)
         except (IntegrityError, ValidationError) as error:
             request.intake_approval_error = str(error)
             return
@@ -1109,17 +1165,38 @@ class ResourceAccessAdmin(VersionAdmin):
 
 
 @admin.register(ResourceAccessRequest)
-class ResourceAccessRequestAdmin(VersionAdmin):
+class ResourceAccessRequestAdmin(LabAssistantReviewAdmin):
     list_display = (
         "user",
         "resource",
+        "status",
         "acknowledged_compliance",
         "acknowledged_fair_use_limitation",
         "created_at",
     )
-    list_filter = ("created_at",)
+    list_filter = ("status", "created_at")
+    actions = ("approve_selected", "deny_selected")
+    requester_fields = ("user", "resource")
     search_fields = ("user__netid", "user__username", "resource__name")
     autocomplete_fields = ("user", "resource")
+
+    @admin.action(description="Approve selected pending requests")
+    def approve_selected(self, request, queryset):
+        pending = queryset.filter(status=ResourceAccessRequest.Status.PENDING)
+        for access_request in pending:
+            access_request.approve()
+        self.message_user(request, f"Approved {len(pending)} request(s).")
+
+    @admin.action(description="Deny selected pending requests")
+    def deny_selected(self, request, queryset):
+        pending = queryset.filter(status=ResourceAccessRequest.Status.PENDING)
+        for access_request in pending:
+            access_request.deny()
+        self.message_user(
+            request,
+            f"Denied {len(pending)} request(s). To tell the instructor why, deny "
+            "from the Resource Requests page instead.",
+        )
 
 
 @admin.register(PlaylistUserAccess)

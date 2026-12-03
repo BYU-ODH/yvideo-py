@@ -179,6 +179,45 @@
                     </form>
                 </details>
             {% endif %}
+            {% if my_requests %}
+                <section aria-labelledby="my-requests-heading">
+                    <h3 id="my-requests-heading">Your requests</h3>
+                    <p>
+                        Once a request is approved, add the resource to a playlist from the playlist's
+                        "Add New Video" button, then "Create from existing resource".
+                    </p>
+                    <table id="my-requests">
+                        <thead>
+                            <tr>
+                                <th scope="col">Resource</th>
+                                <th scope="col">Request</th>
+                                <th scope="col">Requested</th>
+                                <th scope="col">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for my_request in my_requests %}
+                                <tr>
+                                    {% if my_request.resource_title %}
+                                        <td>
+                                            {{ my_request.resource_title }}
+                                            {% if my_request.resource_name_disambiguator %}({{ my_request.resource_name_disambiguator }}){% endif %}
+                                        </td>
+                                        <td>New resource</td>
+                                    {% else %}
+                                        <td>{{ my_request.resource }}</td>
+                                        <td>Access</td>
+                                    {% endif %}
+                                    <td>{{ my_request.created_at|date }}</td>
+                                    <td>
+                                        {{ my_request.get_status_display }}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </section>
+            {% endif %}
         </div>
     </div>
     <script type="module" src="{% static 'js/resource_access_form.js' %}"></script>
