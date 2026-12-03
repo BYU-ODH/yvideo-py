@@ -2405,7 +2405,7 @@ class ResourceIntakeRequest(ReviewedRequest):
             # A denied request does not stop anyone from requesting the title again.
             models.UniqueConstraint(
                 fields=["resource_title", "resource_name_disambiguator"],
-                condition=~models.Q(status="denied"),
+                condition=~models.Q(status=ReviewedRequest.Status.DENIED),
                 name="unique_resource_title_and_disambiguator",
                 violation_error_code="unique_together",
                 violation_error_message=(

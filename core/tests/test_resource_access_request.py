@@ -168,6 +168,10 @@ class ResourceAccessRequestTests(TestCase):
 
         response = self.client.get(reverse("resource_access_requests"))
         self.assertContains(response, "No pending access requests.")
+        self.assertContains(
+            response,
+            f"Denied {self.instructor.get_full_name()}&#x27;s access to Amelie (2001).",
+        )
         self.client.force_login(self.instructor)
         response = self.client.get(self.url, {"q": "Amelie"})
         self.assertContains(response, "Denied: No proof of ownership shown")

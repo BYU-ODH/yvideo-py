@@ -1469,28 +1469,41 @@ def approve_resource_access_request(request, access_request_id):
     return redirect("resource_access_requests")
 
 
-def _deny_request(request, model, request_id):
-    pending_request = get_object_or_404(
-        model, pk=request_id, status=model.Status.PENDING
-    )
+def _deny_request(request, pending_request, description):
     with reversion.create_revision():
         pending_request.deny(request.POST.get("denial_reason", "").strip())
         reversion.set_user(_spoof_actor(request))
-        reversion.set_comment(f"Denied {model._meta.verbose_name}")
-    messages.success(request, f"Denied {pending_request}.")
+        reversion.set_comment(f"Denied {pending_request._meta.verbose_name}")
+    messages.success(request, f"Denied {description}.")
     return redirect("resource_access_requests")
 
 
 @require_POST
 @lab_assistant_required
 def deny_resource_access_request(request, access_request_id):
-    return _deny_request(request, ResourceAccessRequest, access_request_id)
+    access_request = get_object_or_404(
+        ResourceAccessRequest,
+        pk=access_request_id,
+        status=ResourceAccessRequest.Status.PENDING,
+    )
+    return _deny_request(
+        request,
+        access_request,
+        f"{access_request.user.get_full_name()}'s access to {access_request.resource}",
+    )
 
 
 @require_POST
 @lab_assistant_required
 def deny_resource_intake_request(request, intake_request_id):
-    return _deny_request(request, ResourceIntakeRequest, intake_request_id)
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest,
+        pk=intake_request_id,
+        status=ResourceIntakeRequest.Status.PENDING,
+    )
+    return _deny_request(
+        request, intake_request, f"the request for {intake_request.resource_title}"
+    )
 
 
 def _requests_by(user):
