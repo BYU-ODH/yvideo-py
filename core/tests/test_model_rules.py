@@ -215,7 +215,8 @@ class IntakeRequestTests(TestCase):
             "acknowledged_fair_use_limitation": "on",
         }
         data.update(overrides)
-        return self.client.post(reverse("request_resource"), data)
+        # The form posts back to the search it was opened from.
+        return self.client.post(f"{reverse('request_resource')}?q=Film", data)
 
     def test_a_request_records_the_chosen_audio_language(self):
         self.submit()
@@ -261,7 +262,7 @@ class IntakeRequestTests(TestCase):
         response = self.submit(resource_title="Le  Fabuleux")
 
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.context["title_collision_error"])
+        self.assertContains(response, "Someone has already requested a resource")
         self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
 
     def test_free_text_languages_are_matched_when_migrating(self):

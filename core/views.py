@@ -1549,6 +1549,15 @@ def request_resource(request):
                 widget.attrs["class"] = (
                     f"{widget.attrs.get('class', '')} invalid-input".strip()
                 )
+        if title_collision_error:
+            for field_name in ("resource_title", "resource_name_disambiguator"):
+                widget = form.fields[field_name].widget
+                widget.attrs["class"] = (
+                    f"{widget.attrs.get('class', '')} invalid-input".strip()
+                )
+                widget.attrs["aria-describedby"] = "title-collision-error"
+            # The page reloads at the top, far from the form.
+            form.fields["resource_title"].widget.attrs["autofocus"] = True
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
 

@@ -94,11 +94,17 @@
                             <h3>Request information</h3>
                             <div class="row-flex resource-intake-group-set">
                                 <div class="column-flex">
-                                    <div class="resource-intake-form-group{% if form.resource_title.errors %} resource-intake-field-error{% endif %}">
+                                    <div class="resource-intake-form-group{% if form.resource_title.errors or title_collision_error %} resource-intake-field-error{% endif %}">
                                         <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
                                         {{ form.resource_title }}
+                                        {% if title_collision_error %}
+                                            <p id="title-collision-error" class="resource-intake-error-message">
+                                                Someone has already requested a resource with this title. If yours is a different
+                                                resource, add a title disambiguator, such as the release year or director.
+                                            </p>
+                                        {% endif %}
                                     </div>
-                                    <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors %} resource-intake-field-error{% endif %}">
+                                    <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or title_collision_error %} resource-intake-field-error{% endif %}">
                                         <div class="label-with-info">
                                             <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
                                             <button type="button"

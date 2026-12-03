@@ -4,6 +4,7 @@ import pytest
 from core.dev_features import DEMO_ADMIN_USERNAME
 from core.models import ResourceIntakeRequest
 from core.models import User
+from tests.e2e.test_a11y import assert_no_violations
 
 pytestmark = [
     pytest.mark.e2e,
@@ -55,3 +56,32 @@ def test_pending_requests_explain_how_to_get_them_approved(logged_in_page, live_
         above = button_box["y"] - (popover_box["y"] + popover_box["height"])
         assert 0 <= below < 20 or 0 <= above < 20
         page.keyboard.press("Escape")
+
+
+def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_server):
+    ResourceIntakeRequest.objects.create(
+        resource_title="Duplicate film",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=Duplicate film")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("Resource Title").fill("Duplicate film")
+    form.get_by_label("Audio Language").select_option(index=1)
+    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
+        checkbox.check()
+
+    form.get_by_role("button", name="Submit").click()
+
+    title = page.locator("#resource-intake-form").get_by_label("Resource Title")
+    expect(title).to_be_focused()
+    expect(title).to_have_accessible_description(
+        "Someone has already requested a resource with this title. If yours is a "
+        "different resource, add a title disambiguator, such as the release year or "
+        "director."
+    )
+    expect(page.locator("#title-collision-error")).to_be_in_viewport()
+    assert_no_violations(
+        page, "the duplicate title message", include=["#resource-intake-form"]
+    )
