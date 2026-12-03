@@ -1830,6 +1830,31 @@ dialog .assignment-search-input {
 
 /* resource content intake styles */
 
+.request-table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.5rem 0 1.5rem;
+}
+
+.request-table th,
+.request-table td {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.request-table th {
+    border-bottom: 2px solid var(--dark-grey);
+}
+
+.request-table tbody tr {
+    background-color: white;
+}
+
+.request-table tbody tr:nth-child(even) {
+    background-color: var(--selectable-grey);
+}
+
 #resource-intake-details > summary {
     cursor: pointer;
 }

@@ -27,33 +27,52 @@
                             <p>To request access to a resource below, first agree to the following:</p>
                             {% include "core/partials/legal_compliance_checkboxes.html" with form=access_form %}
                         {% endif %}
-                        <ul id="resource-search-results">
-                            {% for resource in results %}
-                                <li class="resource-search-result">
-                                    <span>{{ resource }}</span>
-                                    {% if resource.imdb_url %}
-                                        <a href="{{ resource.imdb_url }}"
-                                           target="_blank"
-                                           aria-label="{{ resource }} on IMDb">IMDb</a>
-                                    {% endif %}
-                                    {% for resource_file in resource.barcoded_files %}
-                                        <span>Barcode: {{ resource_file.barcode }}</span>
-                                    {% endfor %}
-                                    {% if resource.user_has_access %}
-                                        <span>You already have access.</span>
-                                    {% elif resource.access_requested %}
-                                        <span>Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.</span>
-                                    {% else %}
-                                        <button class="white-button-with-border"
-                                                type="submit"
-                                                formaction="{% url 'request_resource_access' resource.pk %}"
-                                                aria-label="Request access to {{ resource }}">Request access</button>
-                                    {% endif %}
-                                </li>
-                            {% empty %}
-                                <li>No resources in Y-Video match "{{ query }}".</li>
-                            {% endfor %}
-                        </ul>
+                        <table id="resource-search-results" class="request-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Resource</th>
+                                    <th scope="col">IMDb</th>
+                                    <th scope="col">Barcodes</th>
+                                    <th scope="col">Access</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for resource in results %}
+                                    <tr>
+                                        <td>{{ resource }}</td>
+                                        <td>
+                                            {% if resource.imdb_url %}
+                                                <a href="{{ resource.imdb_url }}"
+                                                   target="_blank"
+                                                   aria-label="{{ resource }} on IMDb">IMDb</a>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% for resource_file in resource.barcoded_files %}
+                                                {{ resource_file.barcode }}
+                                                {% if not forloop.last %}<br>{% endif %}
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            {% if resource.user_has_access %}
+                                                You already have access.
+                                            {% elif resource.access_requested %}
+                                                Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
+                                            {% else %}
+                                                <button class="white-button-with-border"
+                                                        type="submit"
+                                                        formaction="{% url 'request_resource_access' resource.pk %}"
+                                                        aria-label="Request access to {{ resource }}">Request access</button>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% empty %}
+                                    <tr>
+                                        <td colspan="4">No resources in Y-Video match "{{ query }}".</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </form>
                 {% endif %}
             </section>
@@ -186,7 +205,7 @@
                         Once a request is approved, add the resource to a playlist from the playlist's
                         "Add New Video" button, then "Create from existing resource".
                     </p>
-                    <table id="my-requests">
+                    <table id="my-requests" class="request-table">
                         <thead>
                             <tr>
                                 <th scope="col">Resource</th>
