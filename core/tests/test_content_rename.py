@@ -48,13 +48,19 @@ class UpdateContentTitleTests(TestCase):
         actual.pop("updated_at")
         self.assertEqual(actual, original)
 
-    def test_maximum_length_title_is_accepted(self):
-        self.assertEqual(self.rename("a" * 255).status_code, 200)
-        self.content.refresh_from_db()
-        self.assertEqual(self.content.title, "a" * 255)
+    def test_titles_at_or_over_maximum_length_are_accepted(self):
+        for value in ("a" * 255, "a" * 256, "  " + "é" * 300 + "  "):
+            with self.subTest(value=value):
+                expected_title = value.strip()[:255]
+                response = self.rename(value)
+
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"title": expected_title})
+                self.content.refresh_from_db()
+                self.assertEqual(self.content.title, expected_title)
 
     def test_invalid_titles_are_rejected_without_saving(self):
-        for value in ("", " \n\t ", "a" * 256, None, True, 42, [], {}):
+        for value in ("", " \n\t ", None, True, 42, [], {}):
             with self.subTest(value=value):
                 self.assertEqual(self.rename(value).status_code, 400)
                 self.content.refresh_from_db()

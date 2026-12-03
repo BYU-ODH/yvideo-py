@@ -832,9 +832,16 @@ def update_playlist_settings(request, playlist):
         return HttpResponseBadRequest()
 
 
-@require_POST
-@playlist_write_required
-def update_playlist_name(request, playlist):
+def _update_item_name(
+    request,
+    item,
+    field_name,
+    *,
+    item_label,
+    duplicate_message,
+    extra_update_fields=(),
+):
+    """Save an in-place name edit, returning an error response or None on success."""
     # see utils.js::setupInPlaceFieldEdit
     try:
         new_name = json.loads(request.body)["new_value"]
@@ -844,28 +851,40 @@ def update_playlist_name(request, playlist):
         return HttpResponseBadRequest()
     new_name = new_name.strip()
     # Messages go in the body because the page does not reload; utils.js shows text/plain bodies.
-    if new_name == "":
+    if not new_name:
         return HttpResponseBadRequest(
-            "A playlist name cannot be blank.", content_type="text/plain"
+            f"A {item_label} name cannot be blank.", content_type="text/plain"
         )
-    playlist.name = new_name[:255]
+    max_length = item._meta.get_field(field_name).max_length
+    setattr(item, field_name, new_name[:max_length])
 
     try:
-        # Its own savepoint, so a duplicate name doesn't break any enclosing transaction.
         with transaction.atomic():
-            playlist.save(update_fields=["name"])
-        return HttpResponse(status=200)
+            item.save(update_fields=[field_name, *extra_update_fields])
     except IntegrityError:
-        return HttpResponseBadRequest(
-            "The playlist owner already has a playlist with that name.",
-            content_type="text/plain",
-        )
+        return HttpResponseBadRequest(duplicate_message, content_type="text/plain")
     except Exception:
-        logger.exception("Failed to rename playlist %s", playlist.pk)
+        logger.exception("Failed to rename %s %s", item_label, item.pk)
         return HttpResponseServerError(
-            "The playlist could not be renamed. Please try again.",
+            f"The {item_label} could not be renamed. Please try again.",
             content_type="text/plain",
         )
+    return None
+
+
+@require_POST
+@playlist_write_required
+def update_playlist_name(request, playlist):
+    error = _update_item_name(
+        request,
+        playlist,
+        "name",
+        item_label="playlist",
+        duplicate_message="The playlist owner already has a playlist with that name.",
+    )
+    if error is not None:
+        return error
+    return JsonResponse({"name": playlist.name})
 
 
 def scheduled_in_ic_programs(subject):
@@ -1211,37 +1230,16 @@ def display_content_info(request, content):
 @require_POST
 @content_write_required
 def update_content_title(request, content):
-    try:
-        new_title = json.loads(request.body)["new_value"]
-    except (json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError):
-        return HttpResponseBadRequest()
-    if not isinstance(new_title, str):
-        return HttpResponseBadRequest()
-    new_title = new_title.strip()
-    if not new_title:
-        return HttpResponseBadRequest(
-            "A content name cannot be blank.", content_type="text/plain"
-        )
-    if len(new_title) > Content._meta.get_field("title").max_length:
-        return HttpResponseBadRequest(
-            "A content name cannot exceed 255 characters.", content_type="text/plain"
-        )
-    content.title = new_title
-
-    try:
-        with transaction.atomic():
-            content.save(update_fields=["title", "updated_at"])
-    except IntegrityError:
-        return HttpResponseBadRequest(
-            "This playlist already has content with that name.",
-            content_type="text/plain",
-        )
-    except Exception:
-        logger.exception("Failed to rename content %s", content.pk)
-        return HttpResponseServerError(
-            "The content could not be renamed. Please try again.",
-            content_type="text/plain",
-        )
+    error = _update_item_name(
+        request,
+        content,
+        "title",
+        item_label="content",
+        duplicate_message="This playlist already has content with that name.",
+        extra_update_fields=("updated_at",),
+    )
+    if error is not None:
+        return error
     return JsonResponse({"title": content.title})
 
 

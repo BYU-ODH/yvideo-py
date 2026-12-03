@@ -25,6 +25,7 @@ def test_content_rename_updates_title_and_survives_reload(logged_in_page, live_s
         rename_input.press("Enter")
 
     assert saved.value.status == 200
+    assert saved.value.json() == {"title": "Renamed birds"}
     expect(title).to_have_text("Renamed birds")
     expect(rename_input).to_be_hidden()
     content.refresh_from_db()

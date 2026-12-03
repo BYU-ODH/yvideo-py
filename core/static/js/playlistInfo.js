@@ -517,14 +517,19 @@ function initialize() {
   const playlistId = getPlaylistIdValue();
   if (playlistNameWrapper?.querySelector("button") && playlistId !== undefined) {
     setupInPlaceFieldEdit(playlistNameWrapper, `/playlists/${playlistId}/change-name/`, {
-      onSuccess: () => {
+      onSuccess: async (response) => {
+        const data = await response.json();
         const playlistTitle = playlistNameWrapper.querySelector("h3");
         const playlistInput = playlistNameWrapper.querySelector("input");
         if (!playlistTitle || !playlistInput) {
           displayUserMessage("error", "Failed to display updated playlist name. Please refresh the page.");
           return;
         }
-        playlistTitle.textContent = playlistInput.value;
+        playlistTitle.textContent = data.name;
+        playlistInput.value = data.name;
+        playlistInput.placeholder = data.name;
+        const breadcrumb = document.querySelector('.breadcrumbs [aria-current="page"]');
+        if (breadcrumb) breadcrumb.textContent = data.name;
       }
     });
   }

@@ -592,15 +592,21 @@ class CollaboratorTests(TestCase):
         self.assertTrue(self.playlist.can_be_viewed_by(self.collaborator))
 
     def test_a_collaborator_may_rename_the_playlist(self):
-        response = self.client.post(
-            reverse("update_playlist_name", args=[self.playlist.pk]),
-            data=json.dumps({"new_value": "Renamed by collaborator"}),
-            content_type="application/json",
-        )
+        for value, expected_name in (
+            ("  Renamed by collaborator  ", "Renamed by collaborator"),
+            ("a" * 255, "a" * 255),
+        ):
+            with self.subTest(value=value):
+                response = self.client.post(
+                    reverse("update_playlist_name", args=[self.playlist.pk]),
+                    data=json.dumps({"new_value": value}),
+                    content_type="application/json",
+                )
 
-        self.assertEqual(response.status_code, 200)
-        self.playlist.refresh_from_db()
-        self.assertEqual(self.playlist.name, "Renamed by collaborator")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"name": expected_name})
+                self.playlist.refresh_from_db()
+                self.assertEqual(self.playlist.name, expected_name)
 
     def test_a_collaborator_may_assign_a_course(self):
         response = self.client.post(
