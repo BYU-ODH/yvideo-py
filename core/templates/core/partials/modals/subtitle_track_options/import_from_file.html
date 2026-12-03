@@ -10,17 +10,17 @@
         {% csrf_token %}
         <input type="hidden" name="create_mode" value="import">
         {{ import_form.non_field_errors }}
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ import_form.name.label_tag }}
             {{ import_form.name }}
             {{ import_form.name.errors }}
         </div>
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ import_form.language.label_tag }}
             {{ import_form.language }}
             {{ import_form.language.errors }}
         </div>
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ import_form.subtitles_file.label_tag }}
             {{ import_form.subtitles_file }}
             {{ import_form.subtitles_file.errors }}

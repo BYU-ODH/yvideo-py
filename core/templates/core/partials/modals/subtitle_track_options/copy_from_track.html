@@ -9,12 +9,12 @@
         {% csrf_token %}
         <input type="hidden" name="create_mode" value="copy">
         {{ copy_form.non_field_errors }}
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ copy_form.source_id.label_tag }}
             {{ copy_form.source_id }}
             {{ copy_form.source_id.errors }}
         </div>
-        <div class="column-flex-no-gap">
+        <div class="column-flex">
             {{ copy_form.name.label_tag }}
             {{ copy_form.name }}
             {{ copy_form.name.errors }}
