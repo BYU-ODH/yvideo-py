@@ -2397,6 +2397,16 @@ dialog .assignment-search-input {
     box-shadow: 3px 6px 10px #00000050;
 }
 
+/* Several rows share one popover, so it anchors to whichever button opened it,
+   and these buttons leave the shared anchor name to the page's other info button. */
+.pending-info-button {
+    anchor-name: none;  /* eslint-disable-line css/use-baseline */
+}
+
+.pending-info-popover {
+    position-anchor: auto;  /* eslint-disable-line css/use-baseline */
+}
+
 .content-form-group.clips-only-invalid label,
 .content-settings-form-group.clips-only-invalid label {
     color: var(--red);

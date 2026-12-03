@@ -1,6 +1,10 @@
 from playwright.sync_api import expect
 import pytest
 
+from core.dev_features import DEMO_ADMIN_USERNAME
+from core.models import ResourceIntakeRequest
+from core.models import User
+
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.django_db(transaction=True),
@@ -26,3 +30,28 @@ def test_missing_agreements_are_flagged_without_leaving_the_users_place(
     ).to_have_count(2)
     expect(form.get_by_label("Resource Title")).to_have_value("No such film")
     assert page.evaluate("window.scrollY") == scroll_before
+
+
+def test_pending_requests_explain_how_to_get_them_approved(logged_in_page, live_server):
+    owner = User.objects.get(username=DEMO_ADMIN_USERNAME)
+    for title in ["Pending one", "Pending two"]:
+        ResourceIntakeRequest.objects.create(
+            owner=owner,
+            resource_title=title,
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/")
+    popover = page.locator("#pending-request-info")
+
+    for button in page.get_by_role("button", name="About pending requests").all():
+        button.click()
+
+        expect(popover).to_contain_text("1141 JFSB")
+        button_box = button.bounding_box()
+        popover_box = popover.bounding_box()
+        below = popover_box["y"] - (button_box["y"] + button_box["height"])
+        above = button_box["y"] - (popover_box["y"] + popover_box["height"])
+        assert 0 <= below < 20 or 0 <= above < 20
+        page.keyboard.press("Escape")

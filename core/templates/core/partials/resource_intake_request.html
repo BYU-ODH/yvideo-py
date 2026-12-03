@@ -230,11 +230,29 @@
                                     <td>{{ my_request.reviewed_at|date }}</td>
                                     <td>
                                         {{ my_request.get_status_display }}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
+                                        {% if my_request.status == "pending" %}
+                                            <button type="button"
+                                                    class="info-button pending-info-button"
+                                                    popovertarget="pending-request-info"
+                                                    aria-label="About pending requests"
+                                                    title="About pending requests">
+                                                <span aria-hidden="true">ⓘ</span>
+                                            </button>
+                                        {% endif %}
                                     </td>
                                 </tr>
                             {% endfor %}
                         </tbody>
                     </table>
+                    <div id="pending-request-info"
+                         class="info-popover pending-info-popover"
+                         popover>
+                        <p>
+                            Staff approve a request once they have seen your physical copy (VHS, DVD, Blu-ray, etc.).
+                            Please bring it to the Humanities Learning Commons (HLC) in 1141 JFSB. If it is from a
+                            BYU library, bring the library copy.
+                        </p>
+                    </div>
                 </section>
             {% endif %}
         </div>
