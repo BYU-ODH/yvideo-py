@@ -518,7 +518,7 @@ def test_the_thumbnail_editor_has_no_a11y_violations(
     page = logged_in_page
     page.goto(f"{live_server.url}/content/{awkward_data.birds.id}/display-settings/")
 
-    page.get_by_role("button", name="Edit thumbnail").click()
+    page.get_by_role("button", name="Change thumbnail").click()
     page.wait_for_selector("#thumbnail-editor-form", state="visible")
     assert_no_violations(page, "the thumbnail editor", include=["dialog[open]"])
 
@@ -1151,7 +1151,9 @@ UNAUDITED_TEMPLATES = {
         "the audited Demo Review Shelf has no direct assignments to open this dialog"
     ),
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
+    "core/partials/setting_toggle.html": "Used as a component of other templates so it is already audited when used by them",
     "core/partials/no_playlists_text.html": "unreferenced by any view or template",
+    "core/partials/editable_thumbnail.html": "unreferenced by any view or template",
     "core/partials/vtt_cues.html": (
         "unreferenced: the subtitle editor renders partials/subtitle_cues.html"
     ),
@@ -1206,6 +1208,7 @@ AUDITED_TEMPLATES = {
     "core/playlists.html",
     "core/video_editor.html",
     "core/whats_new.html",
+    "core/partials/content_settings_form.html",
     "core/user_guide/base.html",
     "core/user_guide/partials/add_tool_steps.html",
     "core/user_guide/partials/cards.html",
@@ -1213,10 +1216,8 @@ AUDITED_TEMPLATES = {
     "core/user_guide/partials/review_note.html",
     "core/user_guide/partials/screenshot.html",
     *(page.template for page in USER_GUIDE_PAGES),
-    "core/partials/content_settings_form.html",
     "core/partials/landing_page_playlist.html",
     "core/partials/player-wrapper.html",
-    "core/partials/editable_thumbnail.html",
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
     "core/partials/individual_assignment_list.html",

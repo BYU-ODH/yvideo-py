@@ -11,7 +11,7 @@ pytestmark = [
 ]
 
 
-def test_clips_only_checkbox_shows_warning_live_when_no_clips_are_defined(
+def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
     logged_in_page, live_server
 ):
     page = logged_in_page
@@ -21,23 +21,43 @@ def test_clips_only_checkbox_shows_warning_live_when_no_clips_are_defined(
 
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")
 
-    checkbox = page.locator("#clips-only")
+    button = page.locator("#clips-only")
     warning = page.locator("#clips-only-warning")
     form_group = page.locator("#clips-only-form-group")
+    label = form_group.locator("label").first
+    normal_label_color = label.evaluate("el => getComputedStyle(el).color")
 
-    expect(checkbox).not_to_be_checked()
+    expect(button).to_have_attribute("aria-checked", "false")
     expect(warning).to_be_hidden()
 
-    checkbox.check()
+    update_url = f"{live_server.url}/content/{content.pk}/update/"
+    with page.expect_response(update_url) as saved:
+        button.click()
+
+    assert saved.value.status == 204
+    expect(button).to_have_attribute("aria-checked", "true")
+    expect(page.locator(".django-message.success").last).to_contain_text(
+        "Clips only updated successfully."
+    )
+    content.refresh_from_db()
+    assert content.clips_only is True
 
     expect(warning).to_be_visible()
     expect(warning).to_contain_text("This video has no clips defined")
     expect(form_group).to_have_class(re.compile(r"clips-only-invalid"))
+    expect(label).not_to_have_css("color", normal_label_color)
 
-    checkbox.uncheck()
+    with page.expect_response(update_url) as saved:
+        button.click()
+
+    assert saved.value.status == 204
+    expect(button).to_have_attribute("aria-checked", "false")
+    content.refresh_from_db()
+    assert content.clips_only is False
 
     expect(warning).to_be_hidden()
     expect(form_group).not_to_have_class(re.compile(r"clips-only-invalid"))
+    expect(label).to_have_css("color", normal_label_color)
 
 
 def test_clips_only_info_popover_opens_beside_its_button_and_dismisses(
@@ -72,8 +92,3 @@ def test_clips_only_info_popover_opens_beside_its_button_and_dismisses(
     expect(popover).to_be_visible()
     page.mouse.click(1, 1)
     expect(popover).to_be_hidden()
-
-    # Reset swaps in a freshly rendered form, so the new button must still open the new popover.
-    page.locator("#content-settings-reset-button").click()
-    page.locator("#clips-only-info-button").click()
-    expect(page.locator("#clips-only-info")).to_be_visible()
