@@ -35,7 +35,6 @@ function initialize() {
         nameWrapper.querySelector("h3").textContent = data.title;
         const input = nameWrapper.querySelector("input");
         input.value = data.title;
-        input.defaultValue = data.title;
         input.placeholder = data.title;
         document.getElementById("content-delete-title").textContent = data.title;
         const breadcrumb = document.querySelector('.breadcrumbs [aria-current="page"]');

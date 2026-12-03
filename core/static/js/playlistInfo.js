@@ -52,12 +52,9 @@ function setupVideoEntryControls() {
 
       if (!response.ok) throw new Error("Publishing update failed")
       toggle.setAttribute("aria-checked", String(published));
-      const toggleText = toggle.querySelector(".setting-toggle-text");
-      if (toggleText) {
-        toggleText.textContent = published
-          ? toggle.dataset.checkedWord
-          : toggle.dataset.uncheckedWord;
-      }
+      toggle.querySelector(".setting-toggle-text").textContent = published
+        ? toggle.dataset.checkedWord
+        : toggle.dataset.uncheckedWord;
     } catch {
       displayUserMessage("error", "Could not update the video's published status. Please try again.");
     } finally {

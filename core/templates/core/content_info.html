@@ -8,9 +8,7 @@
 {% block content %}
     <div class="main-content">
         <div id="content-main-content" class="column-flex standard-page-layout">
-            <div id="content-details-header">
-                <h2>Content Details</h2>
-            </div>
+            <h2>Content Details</h2>
             <div id="content-details-video-player">
                 {% include 'core/partials/player-wrapper.html' %}
             </div>
@@ -55,11 +53,9 @@
                                 commandfor="content-delete-modal">Remove from playlist</button>
                     </div>
                 </div>
-                <div id="content-extra-details-wrapper">
-                    <div id="content-settings-wrapper">
-                        <h4>Settings</h4>
-                        {% include 'core/partials/content_settings_form.html' %}
-                    </div>
+                <div id="content-settings-wrapper">
+                    <h4>Settings</h4>
+                    {% include 'core/partials/content_settings_form.html' %}
                 </div>
                 <script type="module" src="{% static 'js/contentInfo.js' %}"></script>
                 <script type="module" src="{% static 'js/thumbnailEditor.js' %}"></script>

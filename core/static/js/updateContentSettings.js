@@ -121,7 +121,7 @@ function initialize() {
 
     clearTimeout(descriptionTimeout);
     descriptionTimeout = setTimeout(() => {
-      if (wrapper.contains(description)) saveDescription(description);
+      saveDescription(description);
     }, 500);
   });
 
@@ -129,9 +129,6 @@ function initialize() {
     const select = event.target.closest("#content-default-subtitle-track");
     if (select) saveDefaultSubtitleTrack(select);
   });
-
-  const form = wrapper.querySelector("#content-settings-form");
-  if (form) updateClipsOnlyWarning(form);
 }
 
 initialize();
