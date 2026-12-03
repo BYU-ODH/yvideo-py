@@ -1157,6 +1157,7 @@ UNAUDITED_TEMPLATES = {
     "core/partials/vtt_cues.html": (
         "unreferenced: the subtitle editor renders partials/subtitle_cues.html"
     ),
+    "core/partials/search_wrapper.html": "Used as a component, it is already tested",
 }
 
 
@@ -1220,6 +1221,7 @@ AUDITED_TEMPLATES = {
     "core/partials/player-wrapper.html",
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
+    "core/partials/search_wrapper.html",
     "core/partials/individual_assignment_list.html",
     "core/partials/course_assignment_list.html",
     "core/partials/resource_intake_request.html",
