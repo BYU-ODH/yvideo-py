@@ -15,7 +15,7 @@ LEGACY_TA = 1
 
 class MergeTaIntoCollaboratorTests(TestCase):
     def test_tas_become_collaborators_and_students_are_untouched(self):
-        ta = PlaylistUserAccessFactory()
+        ta = PlaylistUserAccessFactory(playlist_role=PlaylistRole.COLLABORATOR)
         PlaylistUserAccess.objects.filter(pk=ta.pk).update(playlist_role=LEGACY_TA)
         collaborator = PlaylistUserAccessFactory(
             playlist_role=PlaylistRole.COLLABORATOR
