@@ -38,12 +38,10 @@
                 <p>No subtitle tracks are avaiable for this content. Please create one in the content editor.</p>
             {% endif %}
         </div>
-        <div>
+        <div class="content-setting-toggles">
             <div class="content-setting-group">
                 <label for="content-allow-defs-setting">Allow definitions:</label>
-                {% with toggle_aria_label="Allow definitions" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-defs-setting" field="allow_definitions" update_url=toggle_update_url checked=content.allow_definitions aria_label=toggle_aria_label only %}
-                {% endwith %}
+                {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-defs-setting" field="allow_definitions" update_url=toggle_update_url checked=content.allow_definitions aria_label="Allow definitions" only %}
             </div>
             <div class="content-setting-group">
                 <div class="label-with-info">
@@ -64,50 +62,42 @@
                         <p>Subtitles are still available in the video editor, where you can keep working on them.</p>
                     </div>
                 </div>
-                {% with toggle_aria_label="Allow captions" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-captions-setting" field="allow_captions" update_url=toggle_update_url checked=content.allow_captions aria_label=toggle_aria_label only %}
-                {% endwith %}
+                {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-captions-setting" field="allow_captions" update_url=toggle_update_url checked=content.allow_captions aria_label="Allow captions" only %}
             </div>
             <div class="content-setting-group">
                 <label for="content-allow-fast-playback-setting">Allow fast playback:</label>
-                {% with toggle_aria_label="Allow fast playback" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-fast-playback-setting" field="allow_fast_playback" update_url=toggle_update_url checked=content.allow_fast_playback aria_label=toggle_aria_label only %}
-                {% endwith %}
+                {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-fast-playback-setting" field="allow_fast_playback" update_url=toggle_update_url checked=content.allow_fast_playback aria_label="Allow fast playback" only %}
             </div>
-            <div class="column-flex">
-                <div id="clips-only-form-group"
-                     class="content-setting-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
-                    <div class="label-with-info">
-                        <label for="clips-only">Clips only:</label>
-                        <button type="button"
-                                id="clips-only-info-button"
-                                class="info-button"
-                                popovertarget="clips-only-info"
-                                aria-label="About clips only"
-                                title="About clips only">
-                            <span aria-hidden="true">ⓘ</span>
-                        </button>
-                        <div id="clips-only-info" class="info-popover" popover>
-                            <p>
-                                When this setting is turned on, viewers can only watch the parts of this video that are defined as clips in the video editor.
-                                Playback pauses at the end of each clip. Seeking to a point outside every clip moves to the closest start or end of a clip.
-                            </p>
-                            <p>
-                                Showing only the portions of a video needed for instruction gives better Fair Use protection when using copyrighted material.
-                            </p>
-                            <p>If no clips are defined, turning this setting on will prevent viewers from being able to watch any part of the video.</p>
-                        </div>
+            <div id="clips-only-form-group"
+                 class="content-setting-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
+                <div class="label-with-info">
+                    <label for="clips-only">Clips only:</label>
+                    <button type="button"
+                            id="clips-only-info-button"
+                            class="info-button"
+                            popovertarget="clips-only-info"
+                            aria-label="About clips only"
+                            title="About clips only">
+                        <span aria-hidden="true">ⓘ</span>
+                    </button>
+                    <div id="clips-only-info" class="info-popover" popover>
+                        <p>
+                            When this setting is turned on, viewers can only watch the parts of this video that are defined as clips in the video editor.
+                            Playback pauses at the end of each clip. Seeking to a point outside every clip moves to the closest start or end of a clip.
+                        </p>
+                        <p>
+                            Showing only the portions of a video needed for instruction gives better Fair Use protection when using copyrighted material.
+                        </p>
+                        <p>If no clips are defined, turning this setting on will prevent viewers from being able to watch any part of the video.</p>
                     </div>
-                    {% with toggle_aria_label="Clips only" %}
-                        {% include "core/partials/setting_toggle.html" with toggle_id="clips-only" field="clips_only" update_url=toggle_update_url checked=content.clips_only aria_label=toggle_aria_label only %}
-                    {% endwith %}
                 </div>
-                <div id="clips-only-warning"
-                     class="clips-only-warning"
-                     {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
-                    Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
-                </div>
+                {% include "core/partials/setting_toggle.html" with toggle_id="clips-only" field="clips_only" update_url=toggle_update_url checked=content.clips_only aria_label="Clips only" only %}
             </div>
+        </div>
+        <div id="clips-only-warning"
+             class="clips-only-warning"
+             {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
+            Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
         </div>
     </div>
 </div>
