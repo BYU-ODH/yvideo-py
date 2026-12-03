@@ -81,3 +81,30 @@ def test_subtitle_tracks_can_be_created_and_imported_from_the_chooser(
     with page.expect_navigation():
         page.locator("#subtitle-track-import-button").click()
     expect(page.locator(".editor-subtitle-cue-content")).to_have_value("Imported cue")
+
+
+def test_a_rejected_subtitle_import_is_cleared_when_the_chooser_closes(
+    logged_in_page, open_editor, demo_content, tmp_path
+):
+    page = logged_in_page
+    open_editor(demo_content)
+    page.locator("#annotation-panel-switch").click()
+    bad_file = tmp_path / "broken.vtt"
+    bad_file.write_text("not subtitles")
+
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-subtitle-track-options-modal").click()
+    page.locator("#subtitle-track-view-import").click()
+    page.locator("#subtitle-track-import-name").fill("Rejected track")
+    page.locator("#subtitle-track-import-language").select_option(index=1)
+    page.locator("#subtitle-track-import-subtitles_file").set_input_files(bad_file)
+    page.locator("#subtitle-track-import-button").click()
+    import_form = page.locator("#subtitle-track-import-form")
+    expect(import_form.locator(".errorlist")).to_be_visible()
+    page.keyboard.press("Escape")
+
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-subtitle-track-options-modal").click()
+    page.locator("#subtitle-track-view-import").click()
+    expect(page.locator("#subtitle-track-import-name")).to_have_value("")
+    expect(import_form.locator(".errorlist")).to_have_count(0)

@@ -342,7 +342,11 @@ class SubtitleSharingTests(TestCase):
             reverse("video_editor", args=[self.owner_content.pk])
         )
 
-        self.assertContains(response, "disabled>Use existing subtitles</button>")
+        self.assertContains(
+            response,
+            'disabled aria-describedby="subtitle-track-view-existing-reason">'
+            "Use existing subtitles</button>",
+        )
         self.assertContains(
             response, "Every subtitle track you can use is already on this video."
         )
@@ -355,7 +359,11 @@ class SubtitleSharingTests(TestCase):
             reverse("video_editor", args=[self.owner_content.pk])
         )
 
-        self.assertContains(response, "disabled>Copy from existing subtitles</button>")
+        self.assertContains(
+            response,
+            'disabled aria-describedby="subtitle-track-view-copy-reason">'
+            "Copy from existing subtitles</button>",
+        )
         self.assertContains(response, "No subtitle tracks exist for this video yet.")
         self.assertNotContains(response, 'id="subtitle-track-copy-pane"')
 

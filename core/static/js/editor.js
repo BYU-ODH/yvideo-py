@@ -3288,6 +3288,17 @@ export class Editor {
       const dialog = document.getElementById("subtitle-track-options-modal");
       if (!dialog) return;
 
+      // A form re-rendered with errors keeps the rejected values as its defaults,
+      // so closing puts back the forms as they first loaded.
+      const pristineForms = Array.from(
+        dialog.querySelectorAll(".subtitle-track-creation-form"), (form) => form.cloneNode(true)
+      );
+      dialog.addEventListener("close", () => {
+        for (const form of pristineForms) {
+          document.getElementById(form.id)?.replaceWith(form.cloneNode(true));
+        }
+      });
+
       dialog.addEventListener("submit", async (event) => {
         const form = event.target;
         if (!form.classList.contains("subtitle-track-creation-form")) return;
