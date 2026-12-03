@@ -423,6 +423,11 @@ class ResourceIntakeRequestAdminForm(forms.ModelForm):
         resource_choice = cleaned_data.get("resource_to_use")
         file_choice = cleaned_data.get("file_to_use")
         approving_request = "_approve_request" in self.data
+        if (
+            approving_request
+            and self.instance.status == ResourceIntakeRequest.Status.APPROVED
+        ):
+            raise ValidationError("This request has already been approved.")
 
         if resource_choice == self.CREATE_RESOURCE:
             selected_resource = None

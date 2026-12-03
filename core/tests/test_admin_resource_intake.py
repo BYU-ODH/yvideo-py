@@ -275,6 +275,32 @@ class ResourceIntakeRequestAdminTests(TestCase):
         self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
         self.assertContains(response, "Approved the request")
 
+    def test_an_approved_request_cannot_be_approved_again(self):
+        intake_request = self.create_request()
+        approve_with_new_resource = self.change_payload(
+            intake_request,
+            resource_to_use="create-resource",
+            file_to_use="upload-file",
+            new_resource_file=self.upload("new.mp4"),
+        )
+        self.client.post(self.change_url(intake_request), approve_with_new_resource)
+
+        response = self.client.get(self.change_url(intake_request))
+        self.assertNotContains(response, 'value="Approve request"')
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_file=self.upload("again.mp4"),
+            ),
+        )
+
+        self.assertContains(response, "This request has already been approved.")
+        self.assertEqual(Resource.objects.count(), 1)
+
     def test_lab_assistant_can_approve_in_the_django_admin(self):
         intake_request = self.create_request()
         resource = self.create_resource()
