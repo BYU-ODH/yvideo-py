@@ -891,9 +891,7 @@ class LegacyBulkImporter:
             copyrighted=self._boolean(row["copyrighted"], default=True),
             physical_copy_exists=self._boolean(row["physical_copy_exists"]),
             views=int(row["views"] or 0),
-            notes=json.dumps(
-                {"legacy_resource_id": row["id"], "legacy": row}, sort_keys=True
-            ),
+            notes="",
         )
         return self._save(resource), True
 
@@ -936,9 +934,7 @@ class LegacyBulkImporter:
             checksum=None,
             checksum_at=None,
             full_video=self._boolean(source_resource["full_video"], default=True),
-            notes=json.dumps(
-                {"legacy_file_id": row["id"], "legacy": row}, sort_keys=True
-            ),
+            notes="",
         )
         return self._save(target), True
 
