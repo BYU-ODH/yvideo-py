@@ -1130,7 +1130,7 @@ button:hover {
     gap: 30px;
 }
 
-.landing-page-playlist-list, .playlist-video-page {
+.landing-page-playlist-list, .standard-page-layout {
     max-width: 1200px;
     margin: 40px auto 0;
     padding: 0 clamp(16px, 5vw, 80px);
@@ -1294,24 +1294,11 @@ button:hover {
     transform: rotate(180deg);
 }
 
-#content-settings {
-    display: flex;
-    flex-direction: column;
-
-    padding: 1rem;
-    border: 1px solid #00000025;
-    border-radius: 1rem;
-}
-
-#playlist-name-wrapper {
+#playlist-name-wrapper, #content-name-wrapper {
     display: flex;
     flex-direction: row;
     column-gap: 1rem;
     align-items: center;
-}
-
-#content-settings form {
-    align-items: flex-start;
 }
 
 .playlist-field-wrapper ul {
@@ -2115,7 +2102,7 @@ dialog .assignment-search-input {
 }
 
 #playlist-video-list .copy-video-link-button,
-#playlist-video-list .setting-toggle {
+.setting-toggle {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -2142,7 +2129,7 @@ dialog .assignment-search-input {
     border-color: black;
 }
 
-#playlist-video-list .setting-toggle {
+.setting-toggle {
     gap: 1rem;
     border-radius: 4px;
     white-space: nowrap;
@@ -2152,7 +2139,7 @@ dialog .assignment-search-input {
     width: 6rem;
 }
 
-#playlist-video-list .setting-toggle-track {
+.setting-toggle-track {
     position: relative;
 
     display: block;
@@ -2166,15 +2153,15 @@ dialog .assignment-search-input {
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%);
 }
 
-#playlist-video-list .setting-toggle:hover .setting-toggle-track {
+.setting-toggle:hover .setting-toggle-track {
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%), 0 3px 5px 0 #00000050;
 }
 
-#playlist-video-list .setting-toggle:focus-visible .setting-toggle-track {
+.setting-toggle:focus-visible .setting-toggle-track {
     box-shadow: none;
 }
 
-#playlist-video-list .setting-toggle-peg {
+.setting-toggle-peg {
     position: absolute;
     top: 0.125rem;
     left: 0.125rem;
@@ -2190,25 +2177,25 @@ dialog .assignment-search-input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #playlist-video-list .setting-toggle-peg {
+    .setting-toggle-peg {
         transition: none;
     }
 }
 
-#playlist-video-list .setting-toggle[aria-checked="true"] .setting-toggle-track {
+.setting-toggle[aria-checked="true"] .setting-toggle-track {
     background-color: var(--primary-blue);
 }
 
-#playlist-video-list .setting-toggle[aria-checked="true"] .setting-toggle-peg {
+.setting-toggle[aria-checked="true"] .setting-toggle-peg {
     transform: translateX(2rem);
 }
 
-#playlist-video-list .setting-toggle[aria-busy="true"] {
+.setting-toggle[aria-busy="true"] {
     cursor: progress;
 }
 
 #playlist-video-list .copy-video-link-button:focus-visible,
-#playlist-video-list .setting-toggle:focus-visible {
+.setting-toggle:focus-visible {
     outline: 2px solid var(--medium-blue);
     outline-offset: 3px;
 }
@@ -2306,11 +2293,6 @@ dialog .assignment-search-input {
     background-color: transparent;
 }
 
-#content-details-header h3,
-#content-settings h3 {
-    margin: 0;
-}
-
 .user-view-modal-body {
     display: flex;
     flex: 1;
@@ -2361,15 +2343,8 @@ dialog .assignment-search-input {
     row-gap: 0.35rem;
 }
 
-.content-settings-form-group {
-    display: flex;
-    gap: 0.35rem 0.5rem;
-}
-
-.content-form-group label,
-.content-settings-form-group label {
-    display: block;
-    font-weight: 500;
+.content-settings-form-group p {
+    margin: 0;
 }
 
 .label-with-info {
@@ -2438,8 +2413,39 @@ dialog .assignment-search-input {
     position-anchor: auto;  /* eslint-disable-line css/use-baseline */
 }
 
-.content-form-group.clips-only-invalid label,
-.content-settings-form-group.clips-only-invalid label {
+/* content styles */
+#content-details-video-player, .player-page {
+    width: min(100%, max(48vw, 40rem));
+    margin: 0 auto;
+}
+
+.player-page {
+    margin-top: clamp(1rem, 5vw, 5rem);
+}
+
+.content-setting-toggles {
+    display: grid;
+    grid-template-columns: max-content max-content 1fr;
+    column-gap: 1rem;
+}
+
+.content-setting-group {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    place-items: center start;
+}
+
+.content-setting-group label {
+    font-weight: normal;
+}
+
+#content-actions, #content-actions > .row-flex {
+    flex-wrap: wrap;
+    row-gap: 1rem;
+}
+
+.content-setting-group.clips-only-invalid label {
     color: var(--red);
 }
 
@@ -2450,19 +2456,11 @@ dialog .assignment-search-input {
     font-size: 1rem;
 }
 
-.content-settings-options {
-    display: flex;
-    flex-direction: column;
-    row-gap: 0.35rem;
-}
-
-#content-title {
-    /* field-sizing is a new baseline css rule that is supported by all browsers. eslint doesn't know that yet */
-
-    /* eslint-disable-next-line */
-    field-sizing: content;
-    min-width: 10rem;
-    max-width: 30rem;
+#content-description {
+    min-width: min(25rem, 100%);
+    max-width: min(25rem, 100%);
+    min-height: 5rem;
+    max-height: 10rem;
 }
 
 .add-youtube-video-error {

@@ -412,6 +412,7 @@ class SpoofingCarriesWriteAccessTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"name": "Renamed while spoofing"})
         self.playlist.refresh_from_db()
         self.assertEqual(self.playlist.name, "Renamed while spoofing")
 

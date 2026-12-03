@@ -3,7 +3,7 @@
 {% block modal_title %}Remove content from the playlist{% endblock %}
 {% block modal_body_classes %}row-flex flex-apart-aligned{% endblock %}
 {% block modal_body %}
-    <p>Remove "{{ content.title }}" from the playlist?</p>
+    <p>Remove "<span id="content-delete-title">{{ content.title }}</span>" from the playlist?</p>
     <div class="row-flex flex-apart-aligned">
         <button id="content-confirm-delete" class="red-button">Remove</button>
         <button class="cancel-button" command="close" commandfor="{{ dialog_id }}">No</button>

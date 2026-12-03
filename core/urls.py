@@ -138,12 +138,12 @@ urlpatterns = [
         name="display_content_info",
     ),
     path(
-        "content/<int:content_id>/render-settings-form/",
-        views.render_content_settings_form,
-        name="render_content_settings_form",
+        "content/<int:content_id>/update/", views.update_content, name="update_content"
     ),
     path(
-        "content/<int:content_id>/update/", views.update_content, name="update_content"
+        "content/<int:content_id>/change-name/",
+        views.update_content_title,
+        name="update_content_title",
     ),
     path(
         "content/<int:content_id>/delete/", views.delete_content, name="delete_content"
