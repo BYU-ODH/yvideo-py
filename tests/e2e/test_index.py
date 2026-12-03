@@ -16,7 +16,9 @@ def test_demo_admin_lands_on_playlists(page, live_server, seeded_demo_data):
     expect(page.get_by_role("heading", name="My Playlists")).to_be_visible()
 
 
-def test_playlist_search_icons_focus_and_clear_input(logged_in_page, live_server):
+def test_playlist_search_icons_focus_and_clear_input_and_search_function_works(
+    logged_in_page, live_server
+):
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/")
 
