@@ -50,7 +50,7 @@ def test_playlist_search_icons_focus_and_clear_input_and_search_function_works(
     expect(matching_playlist).to_be_visible()
     expect(other_playlist).to_be_hidden()
 
-    clear_button.locator("img").click()
+    clear_button.click()
     expect(search_input).to_have_value("")
     expect(search_input).to_be_focused()
     expect(search_icon).to_be_visible()

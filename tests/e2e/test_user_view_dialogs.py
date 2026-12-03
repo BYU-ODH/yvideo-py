@@ -291,6 +291,13 @@ def test_resource_picker_sorts_alphabetically_and_filters_by_search(
     expect(picker.locator(".resource-details:visible")).to_have_count(0)
     expect(picker.get_by_role("status")).to_have_text("No matching resources.")
 
+    picker.get_by_role("button", name="Clear search").click()
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    expect(picker.get_by_role("status")).to_have_text("")
+    expect(picker.locator(".resource-details:visible")).to_have_count(len(titles))
+
+    search.fill("no such resource")
     picker.get_by_role("button", name="Back").click()
     logged_in_page.locator("#add-from-resource-button").click()
     expect(search).to_have_value("")

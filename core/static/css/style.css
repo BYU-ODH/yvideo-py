@@ -1200,13 +1200,8 @@ button:hover {
 }
 
 .search-icon {
-    cursor: pointer;
-
-    position: relative;
-
     width: 1.25rem;
     height: 1.25rem;
-
     opacity: 0.6;
 }
 
@@ -1557,7 +1552,8 @@ button:hover {
 
 .assigned-playlist-button:hover,
 .search-wrapper label:hover,
-.search-clear-button:hover {
+.search-clear-button:hover,
+.search-clear-button:focus-visible {
     border: 2px solid black;
 }
 
