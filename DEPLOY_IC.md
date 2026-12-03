@@ -35,7 +35,7 @@ In `.env`:
 
 ```bash
 IC_MEDIA_WORKER=1
-# Optional; defaults to <checkout>/ic_projection. Never under media/ (#531).
+# Optional; defaults to <checkout>/ic_projection.
 IC_PROJECTION_ROOT=/srv/yvideo-prod/ic_projection
 ```
 

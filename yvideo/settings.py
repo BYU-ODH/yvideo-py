@@ -220,7 +220,7 @@ DEMO_FILMS_DIR = BASE_DIR / "demo_media" / "films"
 # userless mirror: the projectionist's kiosk pages, bound to localhost. The booth only
 # ever calls production; nothing connects to the booth.
 IS_IC_INSTANCE = getattr(secret_settings, "IS_IC_INSTANCE", False)
-# Projection masters. Kept outside MEDIA_ROOT.
+# Projection masters.
 IC_PROJECTION_ROOT = _resolve_repo_path(
     os.environ.get("IC_PROJECTION_ROOT")
     or getattr(secret_settings, "IC_PROJECTION_ROOT", "ic_projection")
@@ -228,13 +228,14 @@ IC_PROJECTION_ROOT = _resolve_repo_path(
 
 # With XSENDFILE=1, views authorize a media request and Apache's mod_xsendfile sends the
 # file. Apache sees these directories at different paths than the container does, so
-# each root maps to its host path. Empty means views stream the bytes themselves.
+# each root maps to its host path. Empty means views stream the bytes themselves. The
+# booth has no Apache, so it ignores XSENDFILE rather than play blank films.
 XSENDFILE_ROOTS = (
     {
         MEDIA_ROOT: Path(os.environ["XSENDFILE_MEDIA_ROOT"]),
         IC_PROJECTION_ROOT: Path(os.environ["XSENDFILE_IC_PROJECTION_ROOT"]),
     }
-    if os.environ.get("XSENDFILE") == "1"
+    if os.environ.get("XSENDFILE") == "1" and not IS_IC_INSTANCE
     else {}
 )
 # The booth's bearer token for the sync API, the same value on production and the booth.
