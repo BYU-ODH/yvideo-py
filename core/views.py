@@ -1287,10 +1287,9 @@ def update_content(request, content):
                 return HttpResponseBadRequest()
 
         try:
-            with transaction.atomic():
-                for field, value in data.items():
-                    setattr(content, field, value)
-                content.save(update_fields=[*data, "updated_at"])
+            for field, value in data.items():
+                setattr(content, field, value)
+            content.save(update_fields=[*data, "updated_at"])
         except Exception:
             logger.exception("Failed to update settings for content %s", content.pk)
             return HttpResponseServerError()

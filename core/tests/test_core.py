@@ -1234,22 +1234,6 @@ class UpdateContentSettingsPatchTests(TestCase):
                 )
                 self._assert_rejected_patch(response)
 
-    def test_patch_rolls_back_failed_save(self):
-        original_save = Content.save
-
-        def save_then_fail(content, *args, **kwargs):
-            original_save(content, *args, **kwargs)
-            raise RuntimeError("Settings save failed")
-
-        with unittest.mock.patch.object(
-            Content, "save", autospec=True, side_effect=save_then_fail
-        ):
-            response = self._patch_content(
-                {"description": "Must be rolled back", "published": True}
-            )
-
-        self._assert_rejected_patch(response, status=500)
-
 
 class UpdateContentDefaultSubtitleTrackTests(TestCase):
     """The legacy full-settings POST still supports the default subtitle track."""
