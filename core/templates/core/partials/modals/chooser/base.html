@@ -6,10 +6,6 @@ Extenders fill `chooser_title`, `options` (chooser/option.html includes), and `p
 <dialog id="{{ dialog_id }}"
         class="dark-mode chooser"
         aria-labelledby="{{ dialog_id }}-title">
-    <button class="close-dialog-button"
-            commandfor="{{ dialog_id }}"
-            command="close"
-            aria-label="Close">X</button>
     <div class="chooser-options">
         <h2 id="{{ dialog_id }}-title">
             {% block chooser_title %}{% endblock %}
@@ -19,4 +15,8 @@ Extenders fill `chooser_title`, `options` (chooser/option.html includes), and `p
         </div>
     </div>
     {% block panes %}{% endblock %}
+    <button class="close-dialog-button"
+            commandfor="{{ dialog_id }}"
+            command="close"
+            aria-label="Close">X</button>
 </dialog>

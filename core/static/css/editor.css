@@ -1119,6 +1119,11 @@ here in this comment for search purposes */
     font-size: 1rem;
 }
 
+.chooser .close-dialog-button {
+    right: 0.5rem;
+    left: auto;
+}
+
 .overlay-resize-handle {
     --handle-inset: 7px;
 
