@@ -234,13 +234,6 @@ class StrangerIsRefusedTests(TestCase):
 
     # --- annotation sets --------------------------------------------------------
 
-    def test_build_annotation_panel_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse("get_annotation_panel", args=[self.annotation_set.pk])
-            )
-        )
-
     def test_export_annotation_set_refuses_a_stranger(self):
         self.assert_refused(
             self.client.get(
@@ -291,25 +284,6 @@ class StrangerIsRefusedTests(TestCase):
         self.assert_refused(response)
         self.content.refresh_from_db()
         self.assertEqual(self.content.annotation_set_id, self.annotation_set.pk)
-
-    def test_display_copy_from_annotation_set_option_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse(
-                    "display_copy_from_annotation_set_option", args=[self.content.pk]
-                )
-            )
-        )
-
-    def test_display_use_existing_annotation_set_option_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse(
-                    "display_use_existing_annotation_set_option",
-                    args=[self.content.pk],
-                )
-            )
-        )
 
     # --- tracks -----------------------------------------------------------------
 

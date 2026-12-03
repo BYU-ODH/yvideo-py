@@ -1,14 +1,11 @@
-<div id="annotation-set-modal-create-new"
-     class="annotation-set-modal-option-content">
-    <button id="annotation-set-modal-back">Back</button>
-    <h2>Create new annotations</h2>
-    <div id="annotation-set-create-new-content"
-         class="annotation-set-modal-option-form column-flex">
-        <div class="column-flex">
-            <label for="create-annotation-set-name">Annotation set name:</label>
-            <input type="text" id="create-annotation-set-name">
-        </div>
-        <button id="annotation-set-create-button"
-                class="blue-button annotation-set-option-submit-button">Create</button>
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Create new annotations{% endblock %}
+{% block pane_body %}
+    <div class="column-flex-half-gap">
+        <label for="create-annotation-set-name">Annotation set name:</label>
+        <input type="text" id="create-annotation-set-name">
     </div>
-</div>
+    <button id="annotation-set-create-button"
+            class="blue-button chooser-submit-button">Create</button>
+{% endblock %}

@@ -21,18 +21,20 @@
         <div class="column-flex">
             <div class="playlist-field-wrapper">
                 <div class="assignment-search-wrapper">
-                    {% if dialog_id %}
-                        <label for="assign-{{ assignment_kind }}-search">{{ assign_individual_form.search.label }}</label>
-                    {% endif %}
-                    <input type="search"
-                           id="assign-{{ assignment_kind }}-search"
-                           class="assignment-search-input"
-                           {% if dialog_id %} placeholder="Type to search" title="Type to search" autofocus {% else %} placeholder="Search by name or netID" aria-label="Search students to add by name or netID" {% endif %}
-                           name="{{ assign_individual_form.search.html_name }}"
-                           value="{{ assign_individual_form.search.value|default_if_none:'' }}"
-                           autocomplete="off"
-                           {% if assign_individual_form.search.errors or assign_individual_form.user_id.errors %}aria-invalid="true"{% endif %}
-                           aria-describedby="assign-{{ assignment_kind }}-search-errors assign-{{ assignment_kind }}-user-errors">
+                    <div class="column-flex-half-gap">
+                        {% if dialog_id %}
+                            <label for="assign-{{ assignment_kind }}-search">{{ assign_individual_form.search.label }}</label>
+                        {% endif %}
+                        <input type="search"
+                               id="assign-{{ assignment_kind }}-search"
+                               class="assignment-search-input"
+                               {% if dialog_id %} placeholder="Type to search" title="Type to search" autofocus {% else %} placeholder="Search by name or netID" aria-label="Search students to add by name or netID" {% endif %}
+                               name="{{ assign_individual_form.search.html_name }}"
+                               value="{{ assign_individual_form.search.value|default_if_none:'' }}"
+                               autocomplete="off"
+                               {% if assign_individual_form.search.errors or assign_individual_form.user_id.errors %}aria-invalid="true"{% endif %}
+                               aria-describedby="assign-{{ assignment_kind }}-search-errors assign-{{ assignment_kind }}-user-errors">
+                    </div>
                     <div data-individual-search-results
                          class="column-flex assignment-search-results"
                          aria-live="polite"></div>
@@ -48,7 +50,7 @@
         {% if dialog_id %}
             <div class="row-flex flex-apart-aligned">
                 <button type="button"
-                        class="cancel-button"
+                        class="cancel-button push-right"
                         command="close"
                         commandfor="{{ dialog_id }}">Cancel</button>
             </div>

@@ -65,3 +65,13 @@ def test_resizing_a_timeline_item_offers_a_copy_and_leaves_it_in_place(borrowed_
     after = item.bounding_box()
     assert after["x"] == pytest.approx(before["x"], abs=1)
     assert after["width"] == pytest.approx(before["width"], abs=1)
+
+
+def test_the_subtitle_editor_stays_usable(borrowed_editor):
+    page = borrowed_editor
+    page.locator("#annotation-panel-switch").click()
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-subtitle-track-options-modal").click()
+
+    expect(page.locator("#subtitle-track-options-modal")).to_be_visible()
+    expect(page.locator(COPY_PROMPT)).to_be_hidden()

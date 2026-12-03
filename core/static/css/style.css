@@ -269,6 +269,10 @@ button:hover {
     align-self: center;
 }
 
+.push-right {
+    margin-left: auto;
+}
+
 .row-flex {
     display: flex;
     flex-direction: row;
@@ -289,6 +293,12 @@ button:hover {
     display: flex;
     flex-direction: column;
     row-gap: 1rem;
+}
+
+.column-flex-half-gap {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
 }
 
 .column-flex-no-gap {
@@ -1298,11 +1308,6 @@ button:hover {
     align-items: flex-start;
 }
 
-/* playlist course assignment and collaborator panels */
-.playlist-editing-modal {
-    max-width: 40rem;
-}
-
 .playlist-field-wrapper ul {
     margin: 0;
 }
@@ -2251,6 +2256,10 @@ dialog .assignment-search-input {
     box-shadow: 3px 6px 10px #00000050;
 }
 
+.narrow-modal {
+    max-width: min(40rem, 90vw);
+}
+
 .user-view-modal::backdrop {
     background: #00000060;
 }
@@ -2297,6 +2306,9 @@ dialog .assignment-search-input {
 }
 
 .user-view-modal-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     padding: 2rem;
 }
 
@@ -2304,6 +2316,19 @@ dialog .assignment-search-input {
     overflow-y: auto;
     max-height: 70vh;
     padding-top: 0;
+}
+
+.user-view-modal.dark-mode .user-view-modal-header {
+    background-color: var(--deep-blue);
+}
+
+.user-view-modal.dark-mode .user-view-modal-header-end img {
+    filter: invert(1);
+}
+
+.user-view-modal.dark-mode input, .user-view-modal.dark-mode select, .user-view-modal.dark-mode textarea {
+    color: var(--dark-mode-text-color);
+    background-color: var(--dark-mode-background-light);
 }
 
 #select-resource-dialog .resource-search-bar {
