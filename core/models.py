@@ -434,6 +434,8 @@ class ResourceAccessRequest(ReviewedRequest):
     Staff approve it once the instructor has shown proof of owning a physical copy.
     """
 
+    kind = "Access"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -2400,6 +2402,8 @@ def get_date_5_days_from_now():
 
 
 class ResourceIntakeRequest(ReviewedRequest):
+    kind = "New resource"
+
     class Meta:
         constraints = [
             # A denied request does not stop anyone from requesting the title again.

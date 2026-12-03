@@ -154,6 +154,7 @@ class ResourceAccessRequestTests(TestCase):
         response = self.client.get(self.url, {"q": "Amelie"})
         self.assertContains(response, "You already have access")
         self.assertContains(response, "<td>Approved</td>", html=True)
+        self.assertContains(response, "<td>Access</td>", html=True)
 
     def test_denied_request_shows_reason_and_can_be_requested_again(self):
         self.request_access(self.resource)
@@ -320,6 +321,7 @@ class ResourceAccessRequestTests(TestCase):
         self.client.force_login(self.instructor)
         response = self.client.get(self.url)
         self.assertContains(response, "Denied: Streaming rights unavailable")
+        self.assertContains(response, "<td>New resource</td>", html=True)
         self.assertContains(
             response,
             f"<td>{date_format(timezone.localdate())}</td>",

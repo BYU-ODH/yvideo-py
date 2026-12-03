@@ -222,16 +222,15 @@
                         <tbody>
                             {% for my_request in my_requests %}
                                 <tr>
-                                    {% if my_request.resource_title %}
-                                        <td>
+                                    <td>
+                                        {% if my_request.kind == "New resource" %}
                                             {{ my_request.resource_title }}
                                             {% if my_request.resource_name_disambiguator %}({{ my_request.resource_name_disambiguator }}){% endif %}
-                                        </td>
-                                        <td>New resource</td>
-                                    {% else %}
-                                        <td>{{ my_request.resource }}</td>
-                                        <td>Access</td>
-                                    {% endif %}
+                                        {% else %}
+                                            {{ my_request.resource }}
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ my_request.kind }}</td>
                                     <td>{{ my_request.created_at|date }}</td>
                                     <td>{{ my_request.reviewed_at|date }}</td>
                                     <td>
