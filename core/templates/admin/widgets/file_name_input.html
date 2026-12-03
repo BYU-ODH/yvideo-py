@@ -1,3 +1,9 @@
+{% comment %}
+Django's admin always shows a stored file as a link to its public URL, and offers no
+setting to turn the link off, so the only way to remove it is to replace the template.
+This is a copy of Django's admin/widgets/clearable_file_input.html with the link
+removed. Uploaded media has no public URL (#531), so the link would only lead to a 404.
+{% endcomment %}
 {% if widget.is_initial %}<p class="file-upload">{{ widget.initial_text }}: {{ widget.value }}{% if not widget.required %}
     <span class="clearable-file-input">
         <input type="checkbox"
