@@ -2290,6 +2290,19 @@ dialog .assignment-search-input {
     padding-top: 0;
 }
 
+.user-view-modal.dark-mode .user-view-modal-header {
+    background-color: var(--deep-blue);
+}
+
+.user-view-modal.dark-mode .user-view-modal-header-end img {
+    filter: invert(1);
+}
+
+.user-view-modal.dark-mode input, .user-view-modal.dark-mode select, .user-view-modal.dark-mode textarea {
+    color: var(--dark-mode-text-color);
+    background-color: var(--dark-mode-background-light);
+}
+
 #select-resource-dialog .resource-search-bar {
     position: sticky;
     z-index: 1;
