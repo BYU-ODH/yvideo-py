@@ -66,6 +66,7 @@ class Command(BaseCommand):
             "New source mappings retain legacy-only fields in metadata, not as app behavior. "
             "Users with account_type=3 (students), an invalid BYU Person ID, or no netid are filtered out, "
             "along with their access rows, unless --user-map names them. "
+            "Student and auditor collection access is filtered out because it has no semester. "
             "Their owned collections and collection-specific data are also filtered out. "
             "Legacy global privileges are NOT imported. "
             "New resource IMDb IDs, resource-file barcodes, and checksums are left NULL. "
