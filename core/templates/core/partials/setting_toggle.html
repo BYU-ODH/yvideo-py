@@ -5,6 +5,7 @@
         aria-label="{{ aria_label }}"
         aria-checked="{{ checked|yesno:'true,false,false' }}"
         data-update-url="{{ update_url }}"
+        {% if field %}data-field="{{ field }}"{% endif %}
         data-checked-word="{{ checked_word }}"
         data-unchecked-word="{{ unchecked_word }}">
     <span class="setting-toggle-track" aria-hidden="true">

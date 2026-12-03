@@ -42,7 +42,7 @@
             <div class="content-setting-group">
                 <label for="content-allow-defs-setting">Allow definitions:</label>
                 {% with toggle_aria_label="Allow definitions" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-defs-setting" update_url=toggle_update_url checked=content.allow_definitions aria_label=toggle_aria_label only %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-defs-setting" field="allow_definitions" update_url=toggle_update_url checked=content.allow_definitions aria_label=toggle_aria_label only %}
                 {% endwith %}
             </div>
             <div class="content-setting-group">
@@ -65,13 +65,13 @@
                     </div>
                 </div>
                 {% with toggle_aria_label="Allow captions" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-captions-setting" update_url=toggle_update_url checked=content.allow_captions aria_label=toggle_aria_label only %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-captions-setting" field="allow_captions" update_url=toggle_update_url checked=content.allow_captions aria_label=toggle_aria_label only %}
                 {% endwith %}
             </div>
             <div class="content-setting-group">
                 <label for="content-allow-fast-playback-setting">Allow fast playback:</label>
                 {% with toggle_aria_label="Allow fast playback" %}
-                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-fast-playback-setting" update_url=toggle_update_url checked=content.allow_fast_playback aria_label=toggle_aria_label only %}
+                    {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-fast-playback-setting" field="allow_fast_playback" update_url=toggle_update_url checked=content.allow_fast_playback aria_label=toggle_aria_label only %}
                 {% endwith %}
             </div>
             <div class="column-flex">
@@ -99,7 +99,7 @@
                         </div>
                     </div>
                     {% with toggle_aria_label="Clips only" %}
-                        {% include "core/partials/setting_toggle.html" with toggle_id="clips-only" update_url=toggle_update_url checked=content.clips_only aria_label=toggle_aria_label only %}
+                        {% include "core/partials/setting_toggle.html" with toggle_id="clips-only" field="clips_only" update_url=toggle_update_url checked=content.clips_only aria_label=toggle_aria_label only %}
                     {% endwith %}
                 </div>
                 <div id="clips-only-warning"

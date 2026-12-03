@@ -1,12 +1,5 @@
 import { getCSRFToken, displayUserMessage } from "./utils.js";
 
-const toggleFields = {
-  "content-allow-defs-setting": "allow_definitions",
-  "content-allow-captions-setting": "allow_captions",
-  "content-allow-fast-playback-setting": "allow_fast_playback",
-  "clips-only": "clips_only",
-};
-
 function updateSettings(url, data) {
   return fetch(url, {
     method: "PATCH",
@@ -109,10 +102,9 @@ function initialize() {
 
   let descriptionTimeout;
   wrapper.addEventListener("click", (event) => {
-    const toggle = event.target.closest(".setting-toggle[data-update-url]");
-    const field = toggleFields[toggle?.id];
-    if (!field || toggle.disabled) return;
-    saveToggle(toggle, field);
+    const toggle = event.target.closest(".setting-toggle[data-field]");
+    if (!toggle || toggle.disabled) return;
+    saveToggle(toggle, toggle.dataset.field);
   });
 
   wrapper.addEventListener("input", (event) => {
