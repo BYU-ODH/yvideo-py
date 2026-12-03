@@ -61,9 +61,12 @@
                                    class="list-search-input"
                                    placeholder="Search"
                                    aria-label="Search videos">
-                            <img src="{% static 'img/search-icon.svg' %}"
-                                 class="search-icon"
-                                 alt="search">
+                            <label for="video-search">
+                                <img src="{% static 'img/search-icon.svg' %}" class="search-icon" alt="">
+                            </label>
+                            <button type="button" class="search-clear-button" aria-label="Clear search">
+                                <img src="{% static 'img/black-x.svg' %}" class="search-icon" alt="">
+                            </button>
                         </div>
                         <div id="playlist-video-list" class="column-flex">
                             {% for content, content_thumbnail in contents %}

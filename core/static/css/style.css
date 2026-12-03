@@ -1173,6 +1173,32 @@ button:hover {
     background-color: transparent;
 }
 
+.search-wrapper label,
+.search-clear-button {
+    cursor: pointer;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0.2rem;
+    border: 2px solid transparent;
+    border-radius: 8px;
+}
+
+.search-clear-button {
+    display: none;
+    background-color: transparent;
+}
+
+.search-wrapper input:not(:placeholder-shown) ~ label {
+    display: none;
+}
+
+.search-wrapper input:not(:placeholder-shown) ~ .search-clear-button {
+    display: flex;
+}
+
 .search-icon {
     cursor: pointer;
 
@@ -1529,7 +1555,9 @@ button:hover {
     background-color: inherit;
 }
 
-.assigned-playlist-button:hover {
+.assigned-playlist-button:hover,
+.search-wrapper label:hover,
+.search-clear-button:hover {
     border: 2px solid black;
 }
 

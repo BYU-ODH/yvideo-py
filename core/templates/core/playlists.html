@@ -18,9 +18,12 @@
                                class="list-search-input"
                                placeholder="Search my playlists"
                                aria-label="Search my playlists">
-                        <img src="{% static 'img/search-icon.svg' %}"
-                             class="search-icon"
-                             alt="search">
+                        <label for="playlists-search">
+                            <img src="{% static 'img/search-icon.svg' %}" class="search-icon" alt="">
+                        </label>
+                        <button type="button" class="search-clear-button" aria-label="Clear search">
+                            <img src="{% static 'img/black-x.svg' %}" class="search-icon" alt="">
+                        </button>
                     </div>
                 </header>
                 {% include "core/partials/modals/add_new_playlist.html" with dialog_id="add-new-playlist-dialog" %}
@@ -50,9 +53,12 @@
                                class="list-search-input"
                                placeholder="Search collaborator playlists"
                                aria-label="Search collaborator playlists">
-                        <img src="{% static 'img/search-icon.svg' %}"
-                             class="search-icon"
-                             alt="search">
+                        <label for="collaborator-playlists-search-input">
+                            <img src="{% static 'img/search-icon.svg' %}" class="search-icon" alt="">
+                        </label>
+                        <button type="button" class="search-clear-button" aria-label="Clear search">
+                            <img src="{% static 'img/black-x.svg' %}" class="search-icon" alt="">
+                        </button>
                     </div>
                 </header>
                 <div class="playlists-list-content">
