@@ -31,11 +31,17 @@
             </div>
             <button id="add-new-subtitle-button" class="white-button-with-border">+ Add new subtitle at current time</button>
         {% else %}
-            <p>You do not have permission to edit this track. If you need to change this subtitle track, contact the owner or Use Edit subtitle track to make a copy.</p>
+            <p>This track is read-only. To change it, contact the owner or use Edit subtitle track to make your own copy.</p>
         {% endif %}
         <div id="subtitle-panel-list">
             {% include 'core/partials/subtitle_cues.html' %}
         </div>
+        {% include 'core/partials/modals/edit_subtitle_track.html' with dialog_id="edit-subtitle-track-modal" %}
+        {% include 'core/partials/modals/remove_subtitle_track.html' with dialog_id="remove-subtitle-track" %}
+
+        {% if can_delete %}
+            {% include 'core/partials/modals/delete_or_transfer.html' with dialog_id="delete-subtitle-track" noun="subtitle track" object=subtitle_track candidates=delete_candidates %}
+        {% endif %}
     {% else %}
         <p>No subtitle track has been selected.</p>
     {% endif %}

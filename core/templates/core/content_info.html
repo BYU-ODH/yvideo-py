@@ -6,41 +6,60 @@
     <link rel="stylesheet" href="{% static 'css/AnnotationPlayer.css' %}">
 {% endblock %}
 {% block content %}
-    <div class="main-content column-flex">
-        <div id="content-details-header">
+    <div class="main-content">
+        <div id="content-main-content" class="column-flex standard-page-layout">
             <h2>Content Details</h2>
-            <h3>{{ content.title }}</h3>
-        </div>
-        {% if can_edit %}
-            <div class="row-flex">
-                {% url 'video_editor' content.id as video_editor_url %}
-                {% include 'core/partials/action_link.html' with link_href=video_editor_url link_text="Edit Video" %}
-
-                {% url 'player' content.id as player_url %}
-                {% include 'core/partials/action_link.html' with link_href=player_url link_text="Preview" %}
+            <div id="content-details-video-player">
+                {% include 'core/partials/player-wrapper.html' %}
             </div>
-            <div class="row-flex">
-                {% url 'content_thumbnail_editor' content.id as thumbnail_editor_url %}
-                {% include "core/partials/editable_thumbnail.html" with editor_url=thumbnail_editor_url %}
-            </div>
-            <div id="content-settings">
-                <div class="row-flex flex-apart-aligned">
-                    <h3>Settings</h3>
-                    {% include "core/partials/modals/content_delete.html" with dialog_id="content-delete-modal" %}
-
+            <div id="content-name-wrapper"
+                 data-rename-url="{% url 'update_content_title' content.pk %}">
+                <h3>{{ content.title }}</h3>
+                {% if can_edit %}
+                    <input type="text"
+                           class="content-rename-input hidden"
+                           value="{{ content.title }}"
+                           placeholder="{{ content.title }}"
+                           aria-label="Rename content"
+                           maxlength="255">
                     <button type="button"
-                            id="content-details-delete-button"
-                            class="red-button"
-                            command="show-modal"
-                            commandfor="content-delete-modal">Delete from playlist</button>
-                </div>
-                {% include 'core/partials/content_settings_form.html' %}
+                            class="text-edit-icon-button"
+                            aria-label="Edit content name">
+                        <img src="{% static 'img/edit.svg' %}" alt="">
+                    </button>
+                {% endif %}
             </div>
-        {% endif %}
-        <div id="content-details-video-player">
-            {% include 'core/partials/player-wrapper.html' %}
+            {% if can_edit %}
+                <div id="content-actions" class="row-flex flex-apart-aligned">
+                    <div class="row-flex">
+                        {% url 'video_editor' content.id as video_editor_url %}
+                        {% include 'core/partials/action_link.html' with link_href=video_editor_url link_text="Edit Content" %}
+
+                        {% url 'player' content.id as player_url %}
+                        {% include 'core/partials/action_link.html' with link_href=player_url link_text="Preview" %}
+                    </div>
+                    <div class="row-flex">
+                        <button id="content-settings-thumbnail"
+                                class="white-button-with-border"
+                                data-thumbnail-editor-url="{% url 'content_thumbnail_editor' content.pk %}">
+                            Change thumbnail
+                        </button>
+                        {% include "core/partials/modals/content_delete.html" with dialog_id="content-delete-modal" %}
+
+                        <button type="button"
+                                id="content-details-delete-button"
+                                class="red-button"
+                                command="show-modal"
+                                commandfor="content-delete-modal">Remove from playlist</button>
+                    </div>
+                </div>
+                <div id="content-settings-wrapper">
+                    <h4>Settings</h4>
+                    {% include 'core/partials/content_settings_form.html' %}
+                </div>
+                <script type="module" src="{% static 'js/contentInfo.js' %}"></script>
+                <script type="module" src="{% static 'js/thumbnailEditor.js' %}"></script>
+            {% endif %}
         </div>
     </div>
-    <script type="module" src="{% static 'js/contentInfo.js' %}"></script>
-    <script type="module" src="{% static 'js/thumbnailEditor.js' %}"></script>
 {% endblock %}

@@ -84,7 +84,6 @@ export class Editor {
         this.historyRequestInFlight = false;
         this.saveItemForm = null;
         this.selectedSubtitleTrackId = null;
-        this.selectedSubtitleTrackText = null;
         this.subtitleTrackEditBusy = false;
         this.subtitleCueSaves = new Set();
         // The cues as last sent to (or rendered by) the server; see setupSubtitleEditor input watcher
@@ -161,7 +160,11 @@ export class Editor {
         this.watchForTimelineScrollChangeAndHandleIt();
         this.keepTimelineRowsScrolledTogether();
         this.watchAndHandleAnnotationSetMenuOpen();
-        this.watchAndHandleAnnotationSetDelete();
+        this.watchForDeleteOrTransfer(
+          "delete-annotation-set",
+          () => `/annotation-set/${this.timelineWrapper.dataset.annotationSetId}/delete/`
+        );
+        this.watchChooserPanes();
         this.setupAnnotationSetOptionsModal();
         this.listenForHistoryControls();
         this.watchAndHandleAnnotationSetExport();
@@ -171,6 +174,8 @@ export class Editor {
         this.watchForSubtitleTrackCreation();
 
         this.watchForSubtitleTrackEditing();
+        this.watchForSubtitleTrackAdding();
+        this.watchForSubtitleTrackRemoval();
         this.watchForSubtitleTrackDeletion();
         this.checkForAndLoadSubtitleTrack();
         this.handleNoAnnotationSet();
@@ -2659,48 +2664,48 @@ export class Editor {
       window.location.reload();
     }
 
-    toggleAnnotationSetOptionSelectorAndContent() {
-      // hide the options selector and show the selected option content
-      // or do the opposite if the options selector should be shown
-      const selectOptionContent = document.getElementById("annotation-set-modal-base-content");
-      const optionContentContainer = document.getElementById("annotation-set-modal-option-display");
-      if (selectOptionContent.className.includes("hidden")) {
-        optionContentContainer.classList.add("hidden");
-        selectOptionContent.classList.remove("hidden");
-      } else {
-        selectOptionContent.classList.add("hidden");
-        optionContentContainer.classList.remove("hidden");
-      }
-    }
-
-    async setupAndDisplayAnnotationSetOption(url) {
-      const annotationSetOptionsModalContent = document.getElementById("annotation-set-modal-option-display");
-      const contentResponse = await fetch(url);
-      if (!contentResponse.ok) {
-        displayUserMessage("error", "Failed to load annotation set options");
-        return false;
-      }
-      const newHTML = await contentResponse.text();
-      annotationSetOptionsModalContent.innerHTML = newHTML;
-
-      // set up back button
-      const backButton = document.getElementById("annotation-set-modal-back");
-      backButton.addEventListener("click", () => {
-        this.toggleAnnotationSetOptionSelectorAndContent();
+    // Choosers (chooser/base.html) show one pane at a time in place of their option list.
+    watchChooserPanes() {
+      const showPane = (dialog, paneId) => {
+        const openPane = dialog.querySelector(".chooser-pane:not(.hidden)");
+        dialog.querySelector(".chooser-options").classList.toggle("hidden", Boolean(paneId));
+        for (const pane of dialog.querySelectorAll(".chooser-pane")) {
+          pane.classList.toggle("hidden", pane.id !== paneId);
+        }
+        // Going back returns focus to the option the user came from.
+        const focusTarget = paneId
+          ? document.getElementById(paneId).querySelector(
+            "input:not([type=hidden]), select, textarea, button:not(.chooser-back)"
+          )
+          : dialog.querySelector(`[data-chooser-pane="${openPane?.id}"]`)
+            || dialog.querySelector("[data-chooser-pane]");
+        if (dialog.open) focusTarget?.focus();
+      };
+      document.addEventListener("click", (event) => {
+        const control = event.target.closest(".chooser [data-chooser-pane], .chooser .chooser-back");
+        if (control) showPane(control.closest("dialog"), control.dataset.chooserPane);
       });
-
-      this.toggleAnnotationSetOptionSelectorAndContent();
-      return true;
+      const clearFields = (dialog) => {
+        for (const field of dialog.querySelectorAll("input:not([type=hidden]), select, textarea")) {
+          if (field.tagName === "SELECT") {
+            for (const option of field.options) option.selected = option.defaultSelected;
+          } else {
+            field.value = field.defaultValue;
+          }
+          field.classList.remove("invalid-input");
+        }
+      };
+      // "close" doesn't bubble, so catch it on the way down.
+      document.addEventListener("close", (event) => {
+        if (!event.target.matches?.(".chooser")) return;
+        showPane(event.target, null);
+        clearFields(event.target);
+      }, true);
     }
 
-    async setupAnnotationSetUseExistingModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption(`/annotation-options-modal/use-existing/${this.contentId}/`);
-      if (!result) {
-        return;
-      }
-      const confirmButton = document.getElementById("annotation-set-use-existing-button");
-      confirmButton.addEventListener("click", async (event) => {
-        const parent = event.target.closest("#annotation-set-use-existing-option");
+    setupAnnotationSetOptionsModal() {
+      document.getElementById("annotation-set-use-existing-button")?.addEventListener("click", async (event) => {
+        const parent = event.target.closest("#annotation-set-use-existing-pane");
         const setSelector = parent.querySelector(".annotation-set-selector");
         if (setSelector.value == undefined || setSelector.value == "") {
           setSelector.classList.add("invalid-input");
@@ -2718,16 +2723,9 @@ export class Editor {
         }
         window.location.reload();
       });
-    }
 
-    async setupAnnotationSetCopyModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption(`/annotation-options-modal/copy-from-set/${this.contentId}/`);
-      if (!result) {
-        return;
-      }
-      const createButton = document.getElementById("annotation-set-copy-from-button");
-      createButton.addEventListener("click", (event) => {
-        const parent = event.target.closest("#annotation-set-modal-copy-from-set");
+      document.getElementById("annotation-set-copy-from-button")?.addEventListener("click", (event) => {
+        const parent = event.target.closest("#annotation-set-copy-pane");
         const nameInput = parent.querySelector("#copy-from-annotation-set-name");
         let isInvalid = false;
         if (!nameInput.value) {
@@ -2746,16 +2744,9 @@ export class Editor {
         if (isInvalid) return;
         this.handleAnnotationSetCreation(nameInput.value, setSelection.value);
       });
-    }
 
-    async setupAnnotationSetImportModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption("/annotation-options-modal/import");
-      if (!result) {
-        return;
-      }
-      const createButton = document.getElementById("create-annotation-set-from-import-button");
-      createButton.addEventListener("click", async (event) => {
-        const parent = event.target.closest("#import-create-annotation-set");
+      document.getElementById("create-annotation-set-from-import-button")?.addEventListener("click", async (event) => {
+        const parent = event.target.closest("#annotation-set-import-pane");
         let isInvalid = false;
         const nameInput = parent.querySelector("#new-annotation-set-name");
         if (!nameInput.value) {
@@ -2782,16 +2773,9 @@ export class Editor {
 
         this.handleAnnotationSetCreation(nameInput.value, undefined, jsonFile);
       });
-    }
 
-    async setupAnnotationSetCreationModal() {
-      const result = await this.setupAndDisplayAnnotationSetOption("/annotation-options-modal/create");
-      if (!result) {
-        return;
-      }
-      const createAnnotationSetButton = document.getElementById("annotation-set-create-button");
-      createAnnotationSetButton.addEventListener("click", (event) => {
-        const parent = event.target.closest("#annotation-set-create-new-content");
+      document.getElementById("annotation-set-create-button")?.addEventListener("click", (event) => {
+        const parent = event.target.closest("#annotation-set-create-pane");
         const setName = parent.querySelector("#create-annotation-set-name");
         if (!setName.value) {
           setName.classList.add("invalid-input");
@@ -2803,56 +2787,22 @@ export class Editor {
       });
     }
 
-    setupAnnotationSetOptionsModal() {
-      const viewExistingButton = document.getElementById("annotation-set-view-existing");
-      if (viewExistingButton) {
-        viewExistingButton.addEventListener("click", this.setupAnnotationSetUseExistingModal.bind(this));
-      }
-
-      const viewCopyButton = document.getElementById("annotation-set-view-copy");
-      if (viewCopyButton) {
-        viewCopyButton.addEventListener("click", this.setupAnnotationSetCopyModal.bind(this));
-      }
-
-      const viewImportButton = document.getElementById("annotation-set-view-import");
-      viewImportButton.addEventListener("click", this.setupAnnotationSetImportModal.bind(this));
-
-      const viewCreateButton = document.getElementById("annotation-set-view-create");
-      viewCreateButton.addEventListener("click", this.setupAnnotationSetCreationModal.bind(this));
-    }
 
 
-
-  watchAndHandleAnnotationSetDelete() {
-
-      if (this.timelineWrapper.dataset["annotationSetId"] == '' || !this.canEditAnnotationSet) return;
-
-    const deleteAnnotationSetButton = document.getElementById("annotation-set-delete");
-      if (!deleteAnnotationSetButton) {
-        displayUserMessage("warning", "The annotation set delete button cannot be setup; you will not be able to delete the annotation set during this session.");
-        return;
-      }
-
-      deleteAnnotationSetButton.addEventListener("click", async () => {
-        const annotationSetId = this.timelineWrapper.dataset["annotationSetId"];
-        if (isNaN(annotationSetId) || annotationSetId === undefined || annotationSetId == "") {
-          return;
-        }
-        const newOwner = document.getElementById("annotation-set-new-owner");
-        const deleteResponse = await fetch(`/annotation-set/${annotationSetId}/delete/`, {
+    // Listens on the document because the subtitle track dialog is re-rendered with
+    // each loaded track.
+    watchForDeleteOrTransfer(dialogId, getUrl, { showSubtitles = false } = {}) {
+      document.addEventListener("click", async (event) => {
+        const confirmButton = event.target.closest(`#${dialogId}-confirm`);
+        if (!confirmButton || confirmButton.disabled) return;
+        confirmButton.disabled = true;
+        const newOwnerId = document.getElementById(`${dialogId}-new-owner`)?.value;
+        await this.requestAndReload(getUrl(), "Failed to delete. Please try again or refresh the page.", {
           method: "DELETE",
-          headers: {
-            "X-CSRFToken": getCSRFToken(),
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({new_owner_id: newOwner?.value || null})
+          body: JSON.stringify(newOwnerId ? { new_owner_id: Number(newOwnerId) } : {}),
+          showSubtitles
         });
-        if (!deleteResponse.ok) {
-          displayUserMessage("error", "Failed to delete annotation set");
-          return;
-        }
-
-        window.location.reload();
+        confirmButton.disabled = false;
       });
     }
 
@@ -2925,7 +2875,7 @@ export class Editor {
         // Keep the menu and its dialogs usable, along with the copy prompt and playback controls.
         if (e.target.closest(`#annotation-set-copy-prompt, .annotation-set-selector-wrapper,
           #annotation-set-settings-menu-wrapper, #annotation-set-options-modal,
-          #export-annotation-set, #video-section`)) {
+          #export-annotation-set, #video-section, .editor-panel-switch, #subtitle-editor-panel`)) {
           return;
         }
         // Selecting an annotation is a read: its form renders read-only for borrowers
@@ -3265,7 +3215,9 @@ export class Editor {
 
     async loadSubtitleTrack(trackId) {
       try {
-        const subtitlesResponse = await fetch(`/subtitles/${trackId}/editable/`);
+        const subtitlesResponse = await fetch(
+          `/subtitles/${trackId}/editable/?content_id=${encodeURIComponent(this.contentId)}`
+        );
         if (!subtitlesResponse.ok) {
           displayUserMessage("error", "An error occurred while retrieving the subtitle cues. Please try again or refresh the page.");
           return false;
@@ -3275,14 +3227,12 @@ export class Editor {
         this.selectedSubtitleTrackId = trackId;
         this.sentCueState = JSON.stringify(this.collectCues());
         saveStatus.settle("subtitle-cues");
-        this.selectedSubtitleTrackText = document.querySelector(
-          `.subtitles-track-option[value="${trackId}"]`
-        )?.textContent.trim() || "";
         document.getElementById(`cap-track-${trackId}-button`)?.click();
         document.getElementById("open-subtitle-track-edit-modal").disabled = false;
         document.getElementById("export-subtitle-track-button").disabled = false;
+        document.getElementById("open-remove-subtitle-track-modal").disabled = false;
         document.getElementById("open-delete-subtitle-track-modal").disabled =
-          document.getElementById("subtitle-panel-content").dataset.canEdit !== "true";
+          !document.getElementById("delete-subtitle-track");
         return true;
       } catch {
         displayUserMessage("error", "Failed to load subtitle track");
@@ -3296,17 +3246,20 @@ export class Editor {
     async checkForAndLoadSubtitleTrack() {
       const pageUrl = new URL(window.location.href);
       const trackId = pageUrl.searchParams.get("subtitle_track");
+      const showSubtitles = trackId || pageUrl.searchParams.get("panel") === "subtitles";
       const subtitlePanel = document.getElementById("subtitle-editor-panel");
-      if (!trackId || !subtitlePanel) return;
+      if (!showSubtitles || !subtitlePanel) return;
+      pageUrl.searchParams.delete("panel");
+      window.history.replaceState(window.history.state, "", pageUrl);
 
       try {
         if (subtitlePanel.classList.contains("subtitle-editor-panel-hidden")) {
           document.getElementById("annotation-panel-switch")?.click();
         }
+        if (!trackId) return;
         if (!await this.loadSubtitleTrack(trackId)) return;
         pageUrl.searchParams.delete("subtitle_track");
         window.history.replaceState(window.history.state, "", pageUrl);
-        await this.loadSubtitleTrackEditForm();
       } catch {
         displayUserMessage("warning", "An error occurred while trying to load the selected subtitle track. Please select the track again.");
       }
@@ -3332,12 +3285,24 @@ export class Editor {
 
 
     watchForSubtitleTrackCreation() {
-      const dialog = document.getElementById("subtitle-track-create-form")?.closest("dialog");
+      const dialog = document.getElementById("subtitle-track-options-modal");
       if (!dialog) return;
 
+      // A form re-rendered with errors keeps the rejected values as its defaults,
+      // so closing puts back the forms as they first loaded.
+      const pristineForms = Array.from(
+        dialog.querySelectorAll(".subtitle-track-creation-form"), (form) => form.cloneNode(true)
+      );
+      dialog.addEventListener("close", () => {
+        for (const form of pristineForms) {
+          document.getElementById(form.id)?.replaceWith(form.cloneNode(true));
+        }
+      });
+
       dialog.addEventListener("submit", async (event) => {
-        event.preventDefault();
         const form = event.target;
+        if (!form.classList.contains("subtitle-track-creation-form")) return;
+        event.preventDefault();
         if (form.dataset.submitting === "true") return;
 
         const body = new FormData(form);
@@ -3368,7 +3333,7 @@ export class Editor {
           const track = await response.json();
           const reloadUrl = new URL(window.location.href);
           reloadUrl.searchParams.set("subtitle_track", track.id);
-          window.location.assign(reloadUrl.href);
+          window.location.replace(reloadUrl.href);
         } catch {
           displayUserMessage("error", "Failed to create subtitle track");
         } finally {
@@ -3378,55 +3343,27 @@ export class Editor {
       });
     }
 
+    // The edit dialog is re-rendered with each loaded track, so listen on the panel.
     watchForSubtitleTrackEditing() {
-      const openButton = document.getElementById("open-subtitle-track-edit-modal");
-      const dialog = document.getElementById("edit-subtitle-track-modal");
-      if (!openButton || !dialog) return;
+      const panel = document.getElementById("subtitle-editor-panel");
+      if (!panel) return;
 
-      openButton.addEventListener("click", () => this.loadSubtitleTrackEditForm());
-
-      dialog.addEventListener("cancel", (event) => {
-        if (this.subtitleTrackEditBusy) event.preventDefault();
-      });
-      dialog.addEventListener("submit", (event) => {
+      // "cancel" doesn't bubble, so catch it on the way down.
+      panel.addEventListener("cancel", (event) => {
+        if (event.target.id === "edit-subtitle-track-modal" && this.subtitleTrackEditBusy) {
+          event.preventDefault();
+        }
+      }, true);
+      panel.addEventListener("submit", (event) => {
         if (event.target.id !== "subtitle-track-edit-form") return;
         event.preventDefault();
         const form = event.target;
         this.submitSubtitleTrackEdit(form.action, new FormData(form));
       });
-      dialog.addEventListener("click", (event) => {
+      panel.addEventListener("click", (event) => {
         const copyButton = event.target.closest("#subtitle-track-copy");
         if (copyButton) this.submitSubtitleTrackEdit(copyButton.dataset.copyUrl, null, true);
       });
-    }
-
-    async loadSubtitleTrackEditForm() {
-      if (!this.selectedSubtitleTrackId || this.subtitleTrackEditBusy) return;
-      const content = document.getElementById("subtitle-track-edit-content");
-      const status = document.getElementById("subtitle-track-edit-status");
-
-      content.replaceChildren();
-      content.setAttribute("aria-busy", "true");
-      status.textContent = "Loading track details…";
-
-      try {
-        // A queued cue save must finish before a replacement or copy can start.
-        await Promise.allSettled(this.subtitleCueSaves);
-        const response = await fetch(
-          `/subtitles/${this.selectedSubtitleTrackId}/edit/?content_id=${encodeURIComponent(this.contentId)}`
-        );
-        if (!response.ok) {
-          displayUserMessage("error", "Failed to load subtitle track information.");
-          return;
-        }
-        const html = await response.text();
-        content.innerHTML = new DOMParser().parseFromString(html, "text/html").getElementById("subtitle-track-edit-content").innerHTML;
-      } catch {
-        displayUserMessage("error", "Failed to load subtitle track information.");
-      } finally {
-        status.textContent = "";
-        content.removeAttribute("aria-busy");
-      }
     }
 
     async submitSubtitleTrackEdit(url, body, copying = false) {
@@ -3441,19 +3378,31 @@ export class Editor {
       status.textContent = copying ? "Copying track…" : "Saving changes…";
       dialog.setAttribute("aria-busy", "true");
       try {
+        // A queued cue save must finish before a replacement or copy can start.
+        await Promise.allSettled(this.subtitleCueSaves);
         const response = await fetch(url, {
           method: "POST",
           headers: { "X-CSRFToken": getCSRFToken() },
           body
         });
         if (!response.ok) {
+          const form = document.getElementById("subtitle-track-edit-form");
+          if (form && response.status === 400 && response.headers.get("Content-Type")?.includes("text/html")) {
+            const html = new DOMParser().parseFromString(await response.text(), "text/html");
+            const renderedForm = html.getElementById(form.id);
+            if (renderedForm) {
+              form.replaceWith(renderedForm);
+              renderedForm.querySelector('[aria-invalid="true"]')?.focus();
+              return;
+            }
+          }
           displayUserMessage("error", "Failed to edit subtitle track.");
           return;
         }
         const track = await response.json();
         const reloadUrl = new URL(window.location.href);
         reloadUrl.searchParams.set("subtitle_track", track.id);
-        window.location.assign(reloadUrl.href);
+        window.location.replace(reloadUrl.href);
       } catch {
         displayUserMessage("error", "Failed to edit subtitle track.");
       } finally {
@@ -3464,41 +3413,74 @@ export class Editor {
       }
     }
 
-    watchForSubtitleTrackDeletion() {
-      const openButton = document.getElementById("open-delete-subtitle-track-modal");
-      const deleteButton = document.getElementById("delete-subtitle-track-confirm");
-      if (!openButton || !deleteButton) {
-        displayUserMessage("warning", "Unable to setup subtitle track deletion modal. You will not be able to delete subtitle tracks until this is resolved.");
-        return;
-      }
-
-      openButton.addEventListener("click", () => {
-        if (!this.selectedSubtitleTrackId) return;
-        document.getElementById("delete-subtitle-track-text").textContent = this.selectedSubtitleTrackText;
-      });
-
-      deleteButton.addEventListener("click", async () => {
-        const trackId = this.selectedSubtitleTrackId;
-        if (!trackId || deleteButton.disabled) return;
-        deleteButton.disabled = true;
-        try {
-          const response = await fetch(`/subtitles/${trackId}/delete/`, {
-            method: "DELETE",
-            headers: { "X-CSRFToken": getCSRFToken() }
-          });
-          if (!response.ok) {
-            response.status === 403
-              ? displayUserMessage("info", "You do not have permission to delete this subtitle track.")
-              : displayUserMessage("error", "Failed to delete the subtitle track.");
-            return;
-          }
-          window.location.reload();
-        } catch {
-          displayUserMessage("error", "Failed to delete subtitle track.");
-        } finally {
-          deleteButton.disabled = false;
+    // Reopens `trackId` in the subtitle editor after the reload, if given.
+    async requestAndReload(url, failureMessage, { method = "POST", body, trackId, showSubtitles = trackId != null } = {}) {
+      try {
+        // Reloading mid-save would lose the user's latest cue edits.
+        await Promise.allSettled(this.subtitleCueSaves);
+        const response = await fetch(url, {
+          method,
+          headers: { "X-CSRFToken": getCSRFToken(), "Content-Type": "application/json" },
+          body
+        });
+        if (!response.ok) {
+          displayUserMessage("error", failureMessage);
+          return;
         }
+        if (!showSubtitles) {
+          window.location.reload();
+          return;
+        }
+        const reloadUrl = new URL(window.location.href);
+        reloadUrl.searchParams.set("panel", "subtitles");
+        if (trackId != null) reloadUrl.searchParams.set("subtitle_track", trackId);
+        window.location.replace(reloadUrl.href);
+      } catch {
+        displayUserMessage("error", failureMessage);
+      }
+    }
+
+    watchForSubtitleTrackAdding() {
+      const form = document.getElementById("subtitle-track-use-existing-form");
+      if (!form) return;
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = document.getElementById("subtitle-track-use-existing-button");
+        const option = document.getElementById("subtitle-track-use-existing-selector").selectedOptions[0];
+        if (!option?.value || button.disabled) return;
+        button.disabled = true;
+        await this.requestAndReload(
+          `/content/${this.contentId}/subtitles/${option.value}/attach/`,
+          "Failed to add the subtitle track.",
+          { trackId: option.value }
+        );
+        button.disabled = false;
       });
+    }
+
+    watchForSubtitleTrackRemoval() {
+      // The dialog is re-rendered with each loaded track, so listen on the panel.
+      document.getElementById("subtitle-editor-panel")?.addEventListener("click", async (event) => {
+        const button = event.target.closest("#remove-subtitle-track-confirm");
+        const trackId = this.selectedSubtitleTrackId;
+        if (!button || !trackId || button.disabled) return;
+        button.disabled = true;
+        await this.requestAndReload(
+          `/content/${this.contentId}/subtitles/${trackId}/detach/`,
+          "Failed to remove the subtitle track from this video.",
+          { showSubtitles: true }
+        );
+        button.disabled = false;
+      });
+    }
+
+    watchForSubtitleTrackDeletion() {
+      this.watchForDeleteOrTransfer(
+        "delete-subtitle-track",
+        () => `/subtitles/${this.selectedSubtitleTrackId}/delete/`,
+        { showSubtitles: true }
+      );
     }
 
     collectCues() {

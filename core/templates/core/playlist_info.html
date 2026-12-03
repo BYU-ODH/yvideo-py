@@ -4,7 +4,7 @@
 
 {% block content %}
     <div class="main-content">
-        <div id="playlist-content" class="playlist-video-page column-flex">
+        <div id="playlist-content" class="standard-page-layout column-flex">
             <header class="video-title">
                 <h2>Playlist</h2>
                 <div id="playlist-name-wrapper">
@@ -36,7 +36,7 @@
                             <button id="playlist-settings-thumbnail"
                                     class="white-button-with-border"
                                     data-thumbnail-editor-url="{% url 'playlist_thumbnail_editor' playlist.pk %}">
-                                Change Thumbnail
+                                Change thumbnail
                             </button>
                             <button id="playlist-settings-delete"
                                     class="red-button"
@@ -87,17 +87,10 @@
                                             <img src="{% static 'img/link.svg' %}" alt="">
                                         </button>
                                         {% if can_edit %}
-                                            <button type="button"
-                                                    class="setting-toggle"
-                                                    role="switch"
-                                                    aria-label="Publish {{ content.title }}"
-                                                    aria-checked="{{ content.published|yesno:'true,false' }}"
-                                                    data-publish-url="{% url 'update_content' content.id %}">
-                                                <span class="setting-toggle-track" aria-hidden="true">
-                                                    <span class="setting-toggle-peg"></span>
-                                                </span>
-                                                <span class="setting-toggle-text">{% if content.published %}Published{% else %}Unpublished{% endif %}</span>
-                                            </button>
+                                            {% url 'update_content' content.id as toggle_update_url %}
+                                            {% with toggle_aria_label="Publish "|add:content.title %}
+                                                {% include "core/partials/setting_toggle.html" with update_url=toggle_update_url checked=content.published checked_word="Published" unchecked_word="Unpublished" aria_label=toggle_aria_label only %}
+                                            {% endwith %}
                                         {% endif %}
                                     </div>
                                 </div>

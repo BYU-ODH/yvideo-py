@@ -55,7 +55,6 @@ from .models import ResourceAccessRequest
 from .models import ResourceFile
 from .models import ResourceFileKey
 from .models import ResourceIntakeRequest
-from .models import Subtitle
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
@@ -839,9 +838,16 @@ def update_playlist_settings(request, playlist):
         return HttpResponseBadRequest()
 
 
-@require_POST
-@playlist_write_required
-def update_playlist_name(request, playlist):
+def _update_item_name(
+    request,
+    item,
+    field_name,
+    *,
+    item_label,
+    duplicate_message,
+    extra_update_fields=(),
+):
+    """Save an in-place name edit, returning an error response or None on success."""
     # see utils.js::setupInPlaceFieldEdit
     try:
         new_name = json.loads(request.body)["new_value"]
@@ -851,28 +857,40 @@ def update_playlist_name(request, playlist):
         return HttpResponseBadRequest()
     new_name = new_name.strip()
     # Messages go in the body because the page does not reload; utils.js shows text/plain bodies.
-    if new_name == "":
+    if not new_name:
         return HttpResponseBadRequest(
-            "A playlist name cannot be blank.", content_type="text/plain"
+            f"A {item_label} name cannot be blank.", content_type="text/plain"
         )
-    playlist.name = new_name[:255]
+    max_length = item._meta.get_field(field_name).max_length
+    setattr(item, field_name, new_name[:max_length])
 
     try:
-        # Its own savepoint, so a duplicate name doesn't break any enclosing transaction.
         with transaction.atomic():
-            playlist.save(update_fields=["name"])
-        return HttpResponse(status=200)
+            item.save(update_fields=[field_name, *extra_update_fields])
     except IntegrityError:
-        return HttpResponseBadRequest(
-            "The playlist owner already has a playlist with that name.",
-            content_type="text/plain",
-        )
+        return HttpResponseBadRequest(duplicate_message, content_type="text/plain")
     except Exception:
-        logger.exception("Failed to rename playlist %s", playlist.pk)
+        logger.exception("Failed to rename %s %s", item_label, item.pk)
         return HttpResponseServerError(
-            "The playlist could not be renamed. Please try again.",
+            f"The {item_label} could not be renamed. Please try again.",
             content_type="text/plain",
         )
+    return None
+
+
+@require_POST
+@playlist_write_required
+def update_playlist_name(request, playlist):
+    error = _update_item_name(
+        request,
+        playlist,
+        "name",
+        item_label="playlist",
+        duplicate_message="The playlist owner already has a playlist with that name.",
+    )
+    if error is not None:
+        return error
+    return JsonResponse({"name": playlist.name})
 
 
 def scheduled_in_ic_programs(subject):
@@ -1207,7 +1225,6 @@ def display_content_info(request, content):
         context = {
             "content": content,
             "content_id": content.pk,
-            "thumbnail": Thumbnail.for_item(content),
             "can_edit": content.can_be_edited_by(request.user),
             "resource_file_key_id": resource_file_key.pk if resource_file_key else None,
             "content_source_url": content_source_url,
@@ -1224,65 +1241,68 @@ def display_content_info(request, content):
         return HttpResponseServerError()
 
 
-@require_GET
+@require_POST
 @content_write_required
-def render_content_settings_form(request, content):
-    try:
-        context = {
-            "content": content,
-            "content_has_clips": content.has_clips(),
-            "subtitle_options": content.get_subtitles(),
-        }
-        return render(request, "core/partials/content_settings_form.html", context)
-    except Exception as e:
-        logger.error(f"Failed to render content settings form. Exception: {e}")
-        return HttpResponseServerError()
+def update_content_title(request, content):
+    error = _update_item_name(
+        request,
+        content,
+        "title",
+        item_label="content",
+        duplicate_message="This playlist already has content with that name.",
+        extra_update_fields=("updated_at",),
+    )
+    if error is not None:
+        return error
+    return JsonResponse({"title": content.title})
 
 
-@require_http_methods(["POST", "PATCH"])
+@require_http_methods(["PATCH"])
 @content_write_required
 def update_content(request, content):
-    if request.method == "PATCH":
-        try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return HttpResponse(status=400)
-        if (
-            not isinstance(data, dict)
-            or set(data) != {"published"}
-            or not isinstance(data["published"], bool)
-        ):
-            return HttpResponse(status=400)
-        content.published = data["published"]
-        content.save(update_fields=["published", "updated_at"])
-        return HttpResponse(status=204)
-
     try:
         data = json.loads(request.body)
-        content.title = data["title"]
-        content.description = data["description"]
-        content.allow_definitions = data["allow_definitions"]
-        content.allow_captions = data["allow_captions"]
-        content.allow_fast_playback = data["allow_fast_playback"]
-        content.clips_only = data["clips_only"]
-        content.published = data["published"]
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return HttpResponseBadRequest()
 
-        default_subtitle_id = data.get("default_subtitle_track_id")
-        if default_subtitle_id:
-            resource = content.resource
-            content.default_subtitle_track = Subtitle.objects.filter(
-                pk=default_subtitle_id, resource=resource
-            ).first()
-        else:
-            content.default_subtitle_track = None
+    allowed_fields = {
+        "published",
+        "allow_definitions",
+        "allow_captions",
+        "allow_fast_playback",
+        "clips_only",
+        "description",
+        "default_subtitle_track_id",
+    }
+    if (
+        not isinstance(data, dict)
+        or not data
+        or not set(data).issubset(allowed_fields)
+        or any(
+            not isinstance(value, str if field == "description" else bool)
+            for field, value in data.items()
+            if field != "default_subtitle_track_id"
+        )
+    ):
+        return HttpResponseBadRequest()
 
-        content.save()
-        messages.success(request, "Video settings saved.")
-        return HttpResponse()
-    except Exception as e:
-        logger.error(f"An error occured while updating content. Exception: {e}")
-        messages.error(request, "Failed to save video settings.")
+    if "default_subtitle_track_id" in data:
+        subtitle_id = data["default_subtitle_track_id"]
+        if subtitle_id is not None and (
+            type(subtitle_id) is not int
+            or subtitle_id <= 0
+            or not content.subtitle_tracks.filter(pk=subtitle_id).exists()
+        ):
+            return HttpResponseBadRequest()
+
+    try:
+        for field, value in data.items():
+            setattr(content, field, value)
+        content.save(update_fields=[*data, "updated_at"])
+    except Exception:
+        logger.exception("Failed to update settings for content %s", content.pk)
         return HttpResponseServerError()
+    return HttpResponse(status=204)
 
 
 @require_GET
