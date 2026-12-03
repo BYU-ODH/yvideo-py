@@ -269,6 +269,10 @@ button:hover {
     align-self: center;
 }
 
+.push-right {
+    margin-left: auto;
+}
+
 .row-flex {
     display: flex;
     flex-direction: row;
@@ -2281,6 +2285,9 @@ dialog .assignment-search-input {
 }
 
 .user-view-modal-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     padding: 2rem;
 }
 
