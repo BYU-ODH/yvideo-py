@@ -8,11 +8,13 @@ import requests
 
 from .api import Api
 from .model_utils import update_user_enrollment
+from .models import YEARTERM_VALIDATOR
 from .models import Clip
 from .models import Content
 from .models import Course
 from .models import Language
 from .models import Playlist
+from .models import PlaylistRole
 from .models import PlaylistUserAccess
 from .models import ResourceIntakeRequest
 from .models import Subtitle
@@ -105,7 +107,7 @@ class AssignCoursesForm(forms.Form):
     )
     sections = forms.CharField(
         label="Sections",
-        help_text="Enter section numbers separated by commas, e.g. 001, 002, 003.",
+        help_text="Separate section numbers with commas, e.g. 001, 002, ...",
     )
 
     def clean_sections(self):
@@ -145,6 +147,11 @@ class AssignCoursesForm(forms.Form):
 
 
 class AssignIndividualForm(forms.Form):
+    yearterm = forms.CharField(
+        widget=forms.HiddenInput,
+        validators=[YEARTERM_VALIDATOR],
+        error_messages={"invalid_yearterm": "Select a valid semester."},
+    )
     search = forms.CharField(
         label="Name or netid",
         required=False,
@@ -164,19 +171,29 @@ class AssignIndividualForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.playlist = playlist
         self.allow_reassignment = allow_reassignment
+        if allow_reassignment:
+            del self.fields["yearterm"]
 
     def clean_user_id(self):
         user = self.cleaned_data["user_id"]
         if user.pk == self.playlist.owner_id:
             raise ValidationError("This person already owns the playlist.")
-        if (
-            not self.allow_reassignment
-            and PlaylistUserAccess.objects.filter(
-                user=user, playlist=self.playlist
-            ).exists()
-        ):
-            raise ValidationError("This person already has a role on this playlist.")
         return user
+
+    def clean(self):
+        cleaned_data = super().clean()
+        user = cleaned_data.get("user_id")
+        if self.allow_reassignment or user is None:
+            return cleaned_data
+        accesses = PlaylistUserAccess.objects.filter(user=user, playlist=self.playlist)
+        if accesses.filter(playlist_role=PlaylistRole.COLLABORATOR).exists():
+            self.add_error("user_id", "This person is a collaborator on this playlist.")
+        elif accesses.filter(yearterm=cleaned_data.get("yearterm")).exists():
+            self.add_error(
+                "user_id",
+                "This person is already assigned to this playlist for this semester.",
+            )
+        return cleaned_data
 
 
 class EditAssignedCoursesForm(AssignCoursesForm):
@@ -220,6 +237,30 @@ class ClipForm(forms.ModelForm):
             if start_seconds >= end_seconds:
                 raise forms.ValidationError("End time must be after start time.")
 
+        return cleaned_data
+
+
+class ContentAdminForm(forms.ModelForm):
+    class Meta:
+        model = Content
+        fields = "__all__"
+
+    def clean(self):
+        # Content.clean() checks the other resource-bound fields, but it runs before
+        # many-to-many fields are saved, so it can't see the chosen subtitle tracks.
+        cleaned_data = super().clean()
+        resource_file = cleaned_data.get("resource_file")
+        resource = (
+            resource_file.resource if resource_file else cleaned_data.get("resource")
+        )
+        tracks = cleaned_data.get("subtitle_tracks") or []
+        if any(
+            resource is None or track.resource_id != resource.pk for track in tracks
+        ):
+            self.add_error(
+                "subtitle_tracks",
+                "Subtitle tracks must belong to this content's resource.",
+            )
         return cleaned_data
 
 
@@ -302,9 +343,17 @@ class SubtitleCreateForm(SubtitleUpdateForm):
         return super().clean()
 
 
+class SubtitleImportForm(SubtitleCreateForm):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "subtitle-track-import-%s")
+        super().__init__(*args, **kwargs)
+        self.fields["subtitles_file"].required = True
+        self.fields["subtitles_file"].label = "Subtitle file"
+
+
 class _SubtitleCopySourceChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
-        return f"{obj.name} ({obj.language.bcp47})"
+        return f"{obj.name} ({obj.language.bcp47}) — {obj.owner_label()}"
 
 
 class SubtitleCopyForm(forms.Form):
@@ -327,7 +376,7 @@ class SubtitleCopyForm(forms.Form):
             self.fields["source_id"].queryset = (
                 Subtitle.objects.using(resource._state.db)
                 .filter(resource=resource)
-                .select_related("language", "resource")
+                .select_related("language", "resource", "owner")
             )
         if source is not None:
             self.initial["source_id"] = source.pk

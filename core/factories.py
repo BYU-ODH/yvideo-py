@@ -156,6 +156,13 @@ class PlaylistUserAccessFactory(factory.django.DjangoModelFactory):
     user = factory.SubFactory(UserFactory)
     playlist = factory.SubFactory(PlaylistFactory)
     playlist_role = PlaylistRole.STUDENT
+    yearterm = factory.LazyAttribute(
+        lambda access: (
+            estimate_current_yearterm()
+            if access.playlist_role == PlaylistRole.STUDENT
+            else None
+        )
+    )
 
 
 class AnnotationSetFactory(factory.django.DjangoModelFactory):

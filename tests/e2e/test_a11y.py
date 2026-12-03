@@ -176,7 +176,7 @@ def content_with_every_annotation_type(seeded_demo_data):
             blur_annotation=blur, time=time, x=x, y=y, width=width, height=height
         )
 
-    return ContentFactory(
+    content = ContentFactory(
         playlist=playlist,
         resource_file=birds.resource_file,
         annotation_set=annotation_set,
@@ -184,6 +184,8 @@ def content_with_every_annotation_type(seeded_demo_data):
         description="Carries one of every annotation type.",
         published=True,
     )
+    content.subtitle_tracks.set(birds.subtitle_tracks.all())
+    return content
 
 
 @pytest.fixture
@@ -407,7 +409,7 @@ def test_the_playlists_page_states_have_no_a11y_violations(
 def test_the_playlist_page_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
-    """The delete confirmation and the separate student/collaborator assignments."""
+    """The delete confirmation and the student/collaborator assignment searches."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/{awkward_data.playlist.id}/")
 
@@ -416,25 +418,26 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
     assert_no_violations(page, "the delete-playlist dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    for assignment_kind in ("individual", "collaborator"):
-        dialog_id = f"add-assigned-{assignment_kind}-modal"
-        page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
-        dialog = page.locator(f"#{dialog_id}")
-        expect(dialog).to_be_visible()
-        assert_no_violations(
-            page, f"the assign-{assignment_kind} dialog", include=["dialog[open]"]
-        )
+    students = page.locator("#assigned-individuals")
+    students.locator("input[name='search']").fill("prof")
+    expect(students.locator("[data-individual-user-id]").first).to_be_visible()
+    assert_no_violations(
+        page, "the student search results", include=["#assigned-individuals"]
+    )
 
-        dialog.locator("input[name='search']").fill("prof")
-        expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
-        assert_no_violations(
-            page,
-            f"the assign-{assignment_kind} search results",
-            include=["dialog[open]"],
-        )
-        # A populated search input can consume Escape instead of closing the dialog.
-        dialog.get_by_role("button", name="Close", exact=True).click()
-        expect(dialog).to_be_hidden()
+    dialog_id = "add-assigned-collaborator-modal"
+    page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
+    dialog = page.locator(f"#{dialog_id}")
+    expect(dialog).to_be_visible()
+    assert_no_violations(
+        page, "the assign-collaborator dialog", include=["dialog[open]"]
+    )
+
+    dialog.locator("input[name='search']").fill("prof")
+    expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
+    assert_no_violations(
+        page, "the assign-collaborator search results", include=["dialog[open]"]
+    )
 
 
 def test_the_playlist_course_dialogs_have_no_a11y_violations(
@@ -813,8 +816,7 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
 ):
     """The annotation-set menu and every dialog it opens, including all four option views.
 
-    The options modal swaps one of four fragments into the same dialog, so each has to be
-    opened in turn; none of them are in the page as delivered.
+    The options modal shows one pane at a time, so each has to be opened in turn.
     """
     page = logged_in_page
     page.goto(
@@ -839,7 +841,9 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
     page.evaluate(
         "() => document.getElementById('open-annotation-set-options-modal').click()"
     )
-    page.wait_for_selector("#annotation-set-selection-options", state="visible")
+    page.wait_for_selector(
+        "#annotation-set-options-modal .chooser-options", state="visible"
+    )
     assert_no_violations(
         page, "the annotation set options dialog", include=["dialog[open]"]
     )
@@ -852,11 +856,12 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
     ):
         page.locator(button_id).click()
         page.wait_for_selector(
-            "#annotation-set-modal-option-display .annotation-set-modal-option-content",
-            state="visible",
+            "#annotation-set-options-modal .chooser-pane:not(.hidden)", state="visible"
         )
         assert_no_violations(page, f"the {description} view", include=["dialog[open]"])
-        page.locator("#annotation-set-modal-back").click()
+        page.locator(
+            "#annotation-set-options-modal .chooser-pane:not(.hidden) .chooser-back"
+        ).click()
 
 
 def test_the_editor_tools_info_dialog_has_no_a11y_violations(
@@ -971,6 +976,20 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
         include=["#subtitle-track-settings-menu"],
     )
 
+    page.locator("#open-subtitle-track-options-modal").click()
+    chooser = page.locator("#subtitle-track-options-modal")
+    expect(chooser.locator(".chooser-options")).to_be_visible()
+    assert_no_violations(page, "the subtitle options dialog", include=["dialog[open]"])
+    for button_id in chooser.locator("[data-chooser-pane]:enabled").evaluate_all(
+        "buttons => buttons.map(button => button.id)"
+    ):
+        chooser.locator(f"#{button_id}").click()
+        open_pane = chooser.locator(".chooser-pane:not(.hidden)")
+        expect(open_pane).to_be_visible()
+        assert_no_violations(page, f"the {button_id} pane", include=["dialog[open]"])
+        open_pane.locator(".chooser-back").click()
+    page.keyboard.press("Escape")
+
     track_value = page.locator(
         "#subtitles-track-selector option.subtitles-track-option"
     ).first.get_attribute("value")
@@ -978,6 +997,13 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
     page.wait_for_selector(".editor-subtitle-cue")
     assert_no_violations(
         page, "the subtitle cue editor", include=["#subtitle-editor-panel"]
+    )
+
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-remove-subtitle-track-modal").click()
+    page.wait_for_selector("#remove-subtitle-track", state="visible")
+    assert_no_violations(
+        page, "the remove subtitle track dialog", include=["#remove-subtitle-track"]
     )
 
 
@@ -991,6 +1017,7 @@ def test_find_replace_interface_has_no_a11y_violations(
         resource=demo_content.resource,
         owner=demo_content.playlist.owner,
     )
+    demo_content.subtitle_tracks.add(subtitle_track)
     open_editor()
     page.locator("#annotation-panel-switch").click()
     page.select_option("#subtitles-track-selector", str(subtitle_track.pk))
@@ -1123,9 +1150,6 @@ UNAUDITED_TEMPLATES = {
     "core/partials/modals/delete_assigned_individual.html": (
         "the audited Demo Review Shelf has no direct assignments to open this dialog"
     ),
-    "core/partials/add_playlist_modal.html": (
-        "unreferenced: playlists.html uses partials/modals/add_new_playlist.html instead"
-    ),
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
     "core/partials/setting_toggle.html": "Used as a component of other templates so it is already audited when used by them",
     "core/partials/no_playlists_text.html": "unreferenced by any view or template",
@@ -1217,14 +1241,20 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
     "core/partials/modals/playlist_delete.html",
-    "core/partials/modals/add_assigned_individuals.html",
     "core/partials/modals/add_assigned_collaborators.html",
     "core/partials/assign_individual_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",
-    "core/partials/modals/create_subtitle_track.html",
-    "core/partials/modals/delete_subtitle_track.html",
+    "core/partials/modals/chooser/base.html",
+    "core/partials/modals/chooser/option.html",
+    "core/partials/modals/chooser/pane.html",
+    "core/partials/modals/subtitle_track_options/base_modal.html",
+    "core/partials/modals/subtitle_track_options/copy_from_track.html",
+    "core/partials/modals/subtitle_track_options/create_new.html",
+    "core/partials/modals/subtitle_track_options/import_from_file.html",
+    "core/partials/modals/subtitle_track_options/use_existing_track.html",
     "core/partials/modals/edit_subtitle_track.html",
-    "core/partials/modals/select_subtitle_track.html",
+    "core/partials/modals/delete_or_transfer.html",
+    "core/partials/modals/remove_subtitle_track.html",
     "core/partials/modals/select_resource.html",
     "core/partials/modals/tools_info.html",
     "core/partials/modals/thumbnail_editor.html",
@@ -1243,7 +1273,6 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/annotation_set_options/import_from_file.html",
     "core/partials/modals/annotation_set_options/use_existing_set.html",
     "core/partials/annotation_set_selector.html",
-    "core/partials/annotation_set_deletion_or_ownership_change_modal.html",
     "core/partials/blur_anchor_points.html",
     "core/partials/modals/save_failed_help.html",
     "core/partials/save_status.html",
@@ -1253,6 +1282,7 @@ AUDITED_TEMPLATES = {
     "core/partials/subtitle_cues.html",
     "core/partials/subtitle_editor_panel.html",
     "core/partials/subtitle_panel_content.html",
+    "core/partials/subtitle_track_option_label.html",
     "core/partials/timeline-track-row.html",
     "core/partials/timeline_base.html",
     # django admin

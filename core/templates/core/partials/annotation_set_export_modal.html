@@ -1,12 +1,12 @@
-<dialog id="export-annotation-set" class="dark-mode">
-    <button class="close-dialog-button"
-            command="close"
-            commandfor="export-annotation-set">X</button>
-    <h2>Export Annotation Set</h2>
+{% extends "core/partials/modals/user_view_modal.html" %}
+
+{% block modal_classes %}narrow-modal dark-mode{% endblock %}
+{% block modal_title %}Export annotation set{% endblock %}
+{% block modal_body %}
     <div class="column-flex">
         {% include 'core/partials/annotation_set_selector.html' with selector_id="export-annotation-set-selector" %}
 
-        <button id="annotation-set-export-button" class="white-button-with-border">Export</button>
+        <button id="annotation-set-export-button" class="blue-button">Export</button>
         <a id="export-annotation-set-link">Export</a>
     </div>
-</dialog>
+{% endblock %}

@@ -55,7 +55,6 @@ from .models import ResourceAccessRequest
 from .models import ResourceFile
 from .models import ResourceFileKey
 from .models import ResourceIntakeRequest
-from .models import Subtitle
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
@@ -439,8 +438,8 @@ def playlists(request):
         for playlist in request.user.get_collaborator_playlists()
     ]
 
-    # Course-derived access expires with the term, so only terms whose grace window
-    # is still open can contribute a playlist the user could actually open.
+    # Course and individual access expire with the term, so only terms whose grace
+    # window is still open can contribute a playlist the user could actually open.
     active = active_yearterms()
 
     # organize assigned playlists by yearterm and then by course.
@@ -481,9 +480,12 @@ def playlists(request):
         for playlist in Playlist.objects.filter(
             playlistuseraccess__user=request.user,
             playlistuseraccess__playlist_role=PlaylistRole.STUDENT,
+            playlistuseraccess__yearterm__in=active,
             published=True,
             archived=False,
-        ).exclude(owner=request.user)
+        )
+        .exclude(owner=request.user)
+        .distinct()
     ]
 
     context = {
@@ -518,7 +520,8 @@ def create_playlist(request):
         try:
             playlist = Playlist.objects.create(name=data["name"], owner=request.user)
             messages.success(request, "Playlist created.")
-            return thumbnail_editor_response("playlist_thumbnail_editor", playlist)
+            playlist_url = reverse("playlist_info", args=[playlist.pk])
+            return JsonResponse({"url": f"{playlist_url}?new_playlist=true"})
         except Exception as e:
             logger.error(
                 f"An error occured when the user: {request.user} attempted to create a playlist. Exception: {e}"
@@ -602,11 +605,11 @@ def _playlist_editing_context(request, playlist):
 
     yearterms = list(YearTerm.objects.all())
     if yearterm is None:
-        for term in yearterms:
-            if term.start_date_time <= now < term.end_date_time:
-                yearterm = term.yearterm
-                break
-        if yearterm is None:
+        # Between semesters, instructors are preparing for the next one.
+        unfinished = [term for term in yearterms if now < term.end_date_time]
+        if unfinished:
+            yearterm = min(unfinished, key=lambda term: term.start_date_time).yearterm
+        else:
             yearterm = estimate_current_yearterm(timezone.localdate(now))
 
     if not re.fullmatch(r"[0-9]{4}[1345]", yearterm):
@@ -620,6 +623,7 @@ def _playlist_editing_context(request, playlist):
     collaborator_accesses = []
     accesses = (
         PlaylistUserAccess.objects.filter(playlist=playlist)
+        .filter(Q(yearterm=yearterm) | Q(playlist_role=PlaylistRole.COLLABORATOR))
         .exclude(user_id=playlist.owner_id)
         .select_related("user")
         .order_by("user__last_name", "user__username")
@@ -637,7 +641,9 @@ def _playlist_editing_context(request, playlist):
         "individual_accesses": individual_accesses,
         "collaborator_accesses": collaborator_accesses,
         "assign_individual_form": AssignIndividualForm(
-            playlist=playlist, auto_id="assign-individual-%s"
+            playlist=playlist,
+            initial={"yearterm": yearterm},
+            auto_id="assign-individual-%s",
         ),
         "assign_collaborator_form": AssignIndividualForm(
             playlist=playlist,
@@ -905,6 +911,11 @@ def _playlist_member_search(request, playlist, *, collaborators=False):
         assigned = PlaylistUserAccess.objects.filter(playlist=playlist)
         if collaborators:
             assigned = assigned.filter(playlist_role=PlaylistRole.COLLABORATOR)
+        else:
+            assigned = assigned.filter(
+                Q(playlist_role=PlaylistRole.COLLABORATOR)
+                | Q(yearterm=request.POST.get("yearterm"))
+            )
         users = (
             User.objects.filter(
                 Q(first_name__icontains=query)
@@ -953,7 +964,7 @@ def _member_forbidden(message):
     return forbidden(message, content_type=MEMBER_TEXT_CONTENT_TYPE)
 
 
-def _member_access_or_404(playlist, user_id):
+def _member_access_or_404(playlist, access_id):
     """The membership row these endpoints may act on.
 
     The owner is excluded rather than special-cased later: their authority comes from
@@ -963,7 +974,7 @@ def _member_access_or_404(playlist, user_id):
     return get_object_or_404(
         PlaylistUserAccess.objects.exclude(user_id=playlist.owner_id),
         playlist=playlist,
-        user_id=user_id,
+        pk=access_id,
     )
 
 
@@ -978,18 +989,21 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
     if form.is_valid():
         user = form.cleaned_data["user_id"]
         if collaborator:
-            PlaylistUserAccess.objects.update_or_create(
-                playlist=playlist,
-                user=user,
-                defaults={"playlist_role": PlaylistRole.COLLABORATOR},
-            )
+            with transaction.atomic():
+                PlaylistUserAccess.objects.filter(
+                    playlist=playlist, user=user, playlist_role=PlaylistRole.STUDENT
+                ).delete()
+                PlaylistUserAccess.objects.get_or_create(
+                    playlist=playlist,
+                    user=user,
+                    playlist_role=PlaylistRole.COLLABORATOR,
+                )
         else:
-            # Never overwrite an existing role: a collaborator added by an overlapping
-            # request must not be turned into a student.
             PlaylistUserAccess.objects.get_or_create(
                 playlist=playlist,
                 user=user,
-                defaults={"playlist_role": PlaylistRole.STUDENT},
+                playlist_role=PlaylistRole.STUDENT,
+                yearterm=form.cleaned_data["yearterm"],
             )
         return HttpResponse(status=204)
     return render(
@@ -999,7 +1013,7 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
             "playlist": playlist,
             "assign_individual_form": form,
             "assignment_kind": assignment_kind,
-            "dialog_id": f"add-assigned-{assignment_kind}-modal",
+            "dialog_id": "add-assigned-collaborator-modal" if collaborator else None,
         },
         status=400,
     )
@@ -1021,8 +1035,8 @@ def add_playlist_collaborator(request, playlist):
 
 @require_POST
 @playlist_write_required
-def remove_playlist_member(request, playlist, user_id):
-    access = _member_access_or_404(playlist, user_id)
+def remove_playlist_member(request, playlist, access_id):
+    access = _member_access_or_404(playlist, access_id)
     if not playlist.can_grant_role(request.user, access.playlist_role):
         return _member_forbidden("Only the playlist owner can remove that person.")
 
@@ -1277,9 +1291,7 @@ def update_content(request, content):
         if subtitle_id is not None and (
             type(subtitle_id) is not int
             or subtitle_id <= 0
-            or not Subtitle.objects.filter(
-                pk=subtitle_id, resource_id=content.resource_id
-            ).exists()
+            or not content.subtitle_tracks.filter(pk=subtitle_id).exists()
         ):
             return HttpResponseBadRequest()
 

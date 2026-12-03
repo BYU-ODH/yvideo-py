@@ -298,10 +298,6 @@
     filter: invert(1);
 }
 
-#annotation-set-delete {
-    align-self: flex-start;
-}
-
 .form-group {
     display: flex;
     flex-direction: column;
@@ -426,21 +422,14 @@
     flex: 1;
 }
 
-#annotation-set-settings-compact label {
-    font-weight: 400;
-}
-
-#annotation-set-settings-compact h2 {
-    margin-bottom: 0;
-}
-
-#annotation-set-settings-compact h3 {
-    margin: 0;
-}
-
 #annotation-set-heading, #subtitle-panel-heading {
     flex: 1;
     min-width: 0;
+}
+
+#annotation-set-owner {
+    font-size: 0.8rem;
+    color: var(--dark-mode-text-color-dimmed);
 }
 
 .save-status {
@@ -572,35 +561,25 @@
     align-self: flex-start;
 }
 
-.annotation-set-import-cancel {
-    align-self: flex-start;
-}
-
 #export-annotation-set-link {
     display: none;
 }
 
-#create-annotation-set-submit-button {
-    align-self: flex-start;
-}
-
-#annotation-set-options-modal[open] {
+.chooser[open] {
     display: flex;
     flex-direction: column;
-
     width: 42rem;
     min-height: 25rem;
-    max-height: 30.3rem;
 }
 
-#annotation-set-selection-options {
+.chooser-option-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1fr 1fr;
     gap: 2rem;
 }
 
-.annotation-set-selection-option {
+.chooser-option {
     display: flex;
     flex-direction: column;
 
@@ -610,23 +589,30 @@
     background-color: var(--dark-mode-background-light);
 }
 
-#annotation-set-modal-create-new {
-    display: flex;
-    flex-direction: column;
+.chooser-option button:disabled {
+    cursor: not-allowed;
+    color: lightgrey;
+    background-color: grey;
+    box-shadow: none;
 }
 
-#annotation-set-modal-option-display, .annotation-set-modal-option-form, .annotation-set-modal-option-content {
+.chooser-option-disabled-reason {
+    margin-bottom: 0;
+    font-style: italic;
+    color: var(--dark-mode-text-color-dimmed);
+}
+
+.chooser-pane, .chooser-pane-body, .chooser-pane-body > form {
     display: flex;
     flex: 1;
     flex-direction: column;
 }
 
-#annotation-set-create-new-content {
-    flex: 1;
-    justify-content: space-between;
+.chooser-pane h3 {
+    margin-top: 0;
 }
 
-.annotation-set-option-submit-button {
+.chooser-submit-button {
     align-self: flex-start;
     margin-top: auto;
 }
@@ -894,11 +880,6 @@ here in this comment for search purposes */
     box-shadow: 0 0 0 3px rgb(74 144 226 / 10%);
 }
 
-#delete-subtitles-track-button {
-    align-self: flex-end;
-    margin-top: 5rem;
-}
-
 #editor-annotation-panel, #subtitle-editor-panel, #video-section, .detail-form-section, #timeline-wrapper {
     margin: 4px;
 }
@@ -911,37 +892,6 @@ here in this comment for search purposes */
 
 #select-sub-track-none-found-message {
     max-width: 25rem;
-}
-
-#subtitle-track-create-form, #subtitle-track-copy-form {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-
-    width: 20rem;
-    padding: 1rem;
-    border-radius: 8px;
-
-    box-shadow: 0 0 0 1px #00000075;
-}
-
-#subtitle-track-create-form h4, #subtitle-track-copy-form h4 {
-    margin: 0;
-}
-
-#subtitle-track-create-form p, #subtitle-track-copy-form p {
-    margin: 0;
-}
-
-#subtitle-track-create-button, #subtitle-track-copy-create-button {
-    width: fit-content;
-    margin-top: 1rem;
-}
-
-#subtitle-track-create-divider {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
 }
 
 .subtitles-overlay {
@@ -1166,7 +1116,7 @@ here in this comment for search purposes */
     background-color: var(--dark-mode-very-dark-gray);
 }
 
-#annotation-set-modal-back {
+.chooser-back {
     position: absolute;
     top: 0.5rem;
     left: 0.5rem;
@@ -1174,6 +1124,11 @@ here in this comment for search purposes */
     padding: 0.2rem 1rem;
 
     font-size: 1rem;
+}
+
+.chooser .close-dialog-button {
+    right: 0.5rem;
+    left: auto;
 }
 
 .overlay-resize-handle {
