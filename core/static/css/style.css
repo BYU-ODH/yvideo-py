@@ -1045,10 +1045,42 @@ button:hover {
     background: none;
 }
 
+/* Same box as .sidebar-toggle, so the X lands exactly on the hamburger it replaces. */
 #sidebar-close {
+    cursor: pointer;
+
     position: absolute;
-    top: 1rem;
-    right: 1rem;
+
+    display: grid;
+    place-items: center;
+
+    box-sizing: content-box;
+    width: 25px;
+    height: 17px;
+    padding: 0.5rem 0.15rem 0.5rem 0.65rem;
+    border: none;
+
+    background: none;
+}
+
+#sidebar-close::before,
+#sidebar-close::after {
+    content: "";
+
+    grid-area: 1 / 1;
+
+    width: 25px;
+    height: 0;
+    border-top: 3px solid black;
+    border-radius: 2px;
+}
+
+#sidebar-close::before {
+    transform: rotate(45deg);
+}
+
+#sidebar-close::after {
+    transform: rotate(-45deg);
 }
 
 .main-content {

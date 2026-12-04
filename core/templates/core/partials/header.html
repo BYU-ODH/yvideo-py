@@ -30,7 +30,7 @@
         <button class="sidebar-toggle" aria-label="Toggle sidebar"></button>
     </div>
     <aside class="sidebar">
-        <button id="sidebar-close">X</button>
+        <button id="sidebar-close" aria-label="Close sidebar"></button>
         <h2>{{ user.netid }}</h2>
         {% if user.is_superuser %}
             <a href="{% url 'admin:index' %}">Admin Dashboard</a>
@@ -76,14 +76,26 @@
   document.addEventListener('DOMContentLoaded', function () {
     const toggleButton = document.querySelector('.sidebar-toggle');
     const sidebar = document.querySelector('.sidebar');
+    const sidebarCloseButton = document.getElementById("sidebar-close");
 
     toggleButton.addEventListener('click', () => {
       sidebar.classList.add('show');
+      // The X sits exactly where the hamburger was, so the same spot opens and closes the menu.
+      const toggleRect = toggleButton.getBoundingClientRect();
+      const sidebarRect = sidebar.getBoundingClientRect();
+      sidebarCloseButton.style.top = `${toggleRect.top - sidebarRect.top}px`;
+      sidebarCloseButton.style.left = `${toggleRect.left - sidebarRect.left}px`;
     });
 
-    const sidebarCloseButton = document.getElementById("sidebar-close");
     sidebarCloseButton.addEventListener("click", () => {
       sidebar.classList.remove('show');
     });
-});
+
+    // Capturing, so controls that stop their clicks from bubbling still close the menu.
+    document.addEventListener("click", (e) => {
+      if (!sidebar.contains(e.target) && !toggleButton.contains(e.target)) {
+        sidebar.classList.remove('show');
+      }
+    }, true);
+  });
 </script>
