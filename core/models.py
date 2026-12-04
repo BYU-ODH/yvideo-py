@@ -61,6 +61,8 @@ IC_EDITOR_GROUP_NAME = "IC Editors"
 
 
 YOUTUBE_VIDEO_ID_PATTERN = r"[A-Za-z0-9_-]{11}"
+# A YouTube-backed Resource's imdb_id is this prefix followed by the video id.
+YOUTUBE_RESOURCE_ID_PREFIX = "YT"
 
 
 def validate_imdb_id(value):
@@ -73,7 +75,8 @@ def validate_imdb_id(value):
     YouTube video ID.
     """
     if re.fullmatch(
-        rf"(?:tt\d{{7,}}|BYU\d{{10}}|YT{YOUTUBE_VIDEO_ID_PATTERN})", value or ""
+        rf"(?:tt\d{{7,}}|BYU\d{{10}}|{YOUTUBE_RESOURCE_ID_PREFIX}{YOUTUBE_VIDEO_ID_PATTERN})",
+        value or "",
     ):
         return
     raise ValidationError(
@@ -174,6 +177,11 @@ class Resource(models.Model):
     def belongs_to_byu_library(self):
         """Every instructor may reach a resource BYU itself holds a copy of."""
         return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
+
+    @property
+    def is_open_to_instructors(self):
+        """Library copies, and YouTube videos so instructors can share annotation sets on them."""
+        return self.belongs_to_byu_library or bool(youtube_video_id_for_resource(self))
 
     def normalize_text_fields(self):
         for field in self._meta.fields:
@@ -317,7 +325,7 @@ class User(AbstractUser):
             return True
         if ResourceAccess.objects.filter(user=self, resource=resource).exists():
             return True
-        if self.is_instructor and resource.belongs_to_byu_library:
+        if self.is_instructor and resource.is_open_to_instructors:
             return True
         # Write access on a playlist inherits that playlist owner's resource access,
         # scoped to the owner rather than the playlist, so a collaborator can reach
@@ -341,8 +349,10 @@ class User(AbstractUser):
         )
         visible = granted | inherited
         if self.is_instructor:
-            visible |= models.Q(checked_out_from_hbll=True) | models.Q(
-                checked_out_from_other_byu_library=True
+            visible |= (
+                models.Q(checked_out_from_hbll=True)
+                | models.Q(checked_out_from_other_byu_library=True)
+                | models.Q(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
             )
         return Resource.objects.filter(visible).distinct()
 

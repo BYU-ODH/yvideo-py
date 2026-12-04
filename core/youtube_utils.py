@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 from django.conf import settings
 import requests
 
+from .models import YOUTUBE_RESOURCE_ID_PREFIX
 from .models import YOUTUBE_VIDEO_ID_PATTERN
 from .models import Resource
 
@@ -15,8 +16,6 @@ logger = logging.getLogger(__name__)
 
 _ID_RE = re.compile(YOUTUBE_VIDEO_ID_PATTERN)
 
-# The prefix a YouTube-backed Resource's imdb_id carries, ahead of the video id itself.
-RESOURCE_ID_PREFIX = "YT"
 
 # A YouTube Resource's name when YouTube couldn't tell us the video's title.
 UNTITLED_NAME = "Untitled"
@@ -87,9 +86,9 @@ def fetch_youtube_title(video_id):
 def youtube_video_id_for_resource(resource):
     """The video id a Resource is the YouTube-backed record for, or None if it isn't one."""
     imdb_id = resource.imdb_id or ""
-    if not imdb_id.startswith(RESOURCE_ID_PREFIX):
+    if not imdb_id.startswith(YOUTUBE_RESOURCE_ID_PREFIX):
         return None
-    video_id = imdb_id[len(RESOURCE_ID_PREFIX) :]
+    video_id = imdb_id[len(YOUTUBE_RESOURCE_ID_PREFIX) :]
     return video_id if _ID_RE.fullmatch(video_id) else None
 
 
@@ -120,7 +119,7 @@ def get_or_create_youtube_resource(video_id, requester_username):
     across multiple playlists shares one Resource - and therefore one
     annotation-set pool - while different videos never share.
     """
-    imdb_id = f"{RESOURCE_ID_PREFIX}{video_id}"
+    imdb_id = f"{YOUTUBE_RESOURCE_ID_PREFIX}{video_id}"
     resource = Resource.objects.filter(imdb_id=imdb_id).first()
     if resource is None:
         title = fetch_youtube_title(video_id)

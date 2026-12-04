@@ -45,6 +45,7 @@ from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
+from .models import YOUTUBE_RESOURCE_ID_PREFIX
 from .models import Content
 from .models import Playlist
 from .models import PlaylistRole
@@ -1160,9 +1161,10 @@ def render_create_from_resource_resources(request, playlist):
         request,
         "core/partials/resource_list.html",
         {
-            "resources": request.user.accessible_resources().order_by(
-                title_sort("name"), Lower("name_disambiguator"), "pk"
-            )
+            # YouTube videos are added by URL and have no files to pick from.
+            "resources": request.user.accessible_resources()
+            .exclude(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
+            .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
         },
     )
 
