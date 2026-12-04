@@ -175,8 +175,8 @@ def video_editor(request, content):
             overlay.can_be_edited_by(request.user) if overlay is not None else True
         )
 
-        # Renaming and retiring an overlay are the owner's alone, unlike editing its
-        # contents, which any of that owner's collaborators may do.
+        # Deleting an overlay is the owner's alone, unlike editing it, which any of the
+        # owner's collaborators may do.
         can_administer_overlay = overlay is not None and overlay.can_be_administered_by(
             request.user
         )
