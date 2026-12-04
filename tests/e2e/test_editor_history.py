@@ -67,7 +67,7 @@ def test_edit_undo_redo_and_branching_stay_in_sync(page, open_editor):
     annotation = _select(
         page,
         MuteAnnotation.objects.filter(
-            track__annotation_set=content.annotation_set, active=True
+            track__overlay=content.overlay, active=True
         ).first(),
     )
     original_id = str(annotation.id)
@@ -136,7 +136,7 @@ def test_keyboard_shortcut_undoes_the_open_annotation(page, open_editor):
     annotation = _select(
         page,
         MuteAnnotation.objects.filter(
-            track__annotation_set=content.annotation_set, active=True
+            track__overlay=content.overlay, active=True
         ).first(),
     )
     original_id = str(annotation.id)
@@ -165,7 +165,7 @@ def test_autosave_does_not_move_the_playhead(page, open_editor):
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -200,7 +200,7 @@ def test_editing_a_comment_field_creates_exactly_one_version(page, open_editor):
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -208,7 +208,7 @@ def test_editing_a_comment_field_creates_exactly_one_version(page, open_editor):
 
     def version_count():
         return CommentAnnotation.objects.filter(
-            track__annotation_set=content.annotation_set, name=annotation.name
+            track__overlay=content.overlay, name=annotation.name
         ).count()
 
     # The comment inputs only save while the player is drawing the box, so wait for it.
@@ -243,7 +243,7 @@ def test_comment_box_is_still_editable_after_a_save_makes_a_new_version(
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -278,7 +278,7 @@ def test_comment_rig_is_hidden_while_the_playhead_is_outside_the_comment(
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -312,7 +312,7 @@ def test_selecting_another_annotation_type_takes_the_comment_rig_away(
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -321,7 +321,7 @@ def test_selecting_another_annotation_type_takes_the_comment_rig_away(
     _select(
         page,
         MuteAnnotation.objects.filter(
-            track__annotation_set=content.annotation_set, active=True
+            track__overlay=content.overlay, active=True
         ).first(),
     )
     expect(page.locator("#comment-edit-rig")).to_have_count(0)
@@ -408,7 +408,7 @@ def test_comment_box_height_follows_its_text(page, open_editor):
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -434,7 +434,7 @@ def test_a_comment_with_no_text_can_still_be_dragged(page, open_editor):
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -473,7 +473,7 @@ def _open_seeded_comment(page, open_editor):
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -612,7 +612,7 @@ def test_superseded_comment_versions_leave_no_box_behind(page, open_editor):
         page,
         CommentAnnotation.objects.get(
             name=SEEDED_COMMENT,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
             active=True,
         ),
     )
@@ -623,7 +623,7 @@ def test_superseded_comment_versions_leave_no_box_behind(page, open_editor):
 
     expect(page.locator(".comment-text-box")).to_have_count(1)
     expect(page.locator(f"#comment-text-box-{current_id}")).to_be_visible()
-    # Every overlay still on screen belongs to an annotation the player considers live.
+    # Every blur or comment still on screen belongs to an annotation the player considers live.
     assert page.evaluate(
         """() => {
             const live = new Set((window.videoPlayer.annotations || [])
@@ -632,7 +632,7 @@ def test_superseded_comment_versions_leave_no_box_behind(page, open_editor):
                 .every((el) => live.has(
                     `${el.dataset.annotationType}:${el.dataset.annotationId}`));
         }"""
-    ), "an overlay outlived the annotation version it was drawn for"
+    ), "a drawn item outlived the annotation version it was drawn for"
 
 
 def test_deleting_an_annotation_asks_first(page, open_editor):
@@ -640,7 +640,7 @@ def test_deleting_an_annotation_asks_first(page, open_editor):
     annotation = _select(
         page,
         MuteAnnotation.objects.filter(
-            track__annotation_set=content.annotation_set, active=True
+            track__overlay=content.overlay, active=True
         ).first(),
     )
 

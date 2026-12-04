@@ -34,7 +34,7 @@ def editor_with_a_pause(open_editor, demo_content, page):
     """The seeded editor, plus a pause annotation on the demo content's first track."""
     from core.models import PauseAnnotation
 
-    track = demo_content.annotation_set.get_tracks()[0]
+    track = demo_content.overlay.get_tracks()[0]
     PauseAnnotation.objects.create(
         track=track,
         name="Pause For Discussion",

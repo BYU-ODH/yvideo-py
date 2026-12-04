@@ -27,7 +27,7 @@ DRAIN_TIMEOUT_MS = 5_000
 DRAIN_POLL_MS = 50
 # The quiet stretch must outlast the longest client-side debounce, or a save the page
 # schedules just before teardown starts after the drain and collides with the DB flush
-# ("database table is locked"). Overlay descriptions debounce saves by 500 ms
+# ("database table is locked"). Video descriptions debounce saves by 500 ms
 # (updateContentSettings.js), so 12 x 50 ms leaves margin.
 DRAIN_QUIET_CHECKS = 12
 # Also busy while the editor's save status shows an edit held back to save later, which
@@ -203,28 +203,28 @@ def demo_content(seeded_demo_data):
 
 
 @pytest.fixture
-def read_only_annotation_set_content(seeded_demo_data):
-    """A content whose owner may edit the video but not the annotation set it points at.
+def read_only_overlay_content(seeded_demo_data):
+    """A content whose owner may edit the video but not the overlay it points at.
 
-    Sharing a set rather than copying it is the point of the annotation-set model, so
-    "someone else owns these annotations" is a first-class state of the editor: the set
+    Sharing an overlay rather than copying it is the point of the overlay model, so
+    "someone else owns this overlay" is a first-class state of the editor: the overlay
     picker renders disabled, annotations open read-only, and edit controls are
     intercepted by an offer to copy.
     """
     from core.factories import ContentFactory
-    from core.models import AnnotationSet
     from core.models import Content
+    from core.models import Overlay
     from core.models import Playlist
 
     ada_playlist = Playlist.objects.get(name="Birds of a Feather")
-    bens_set = AnnotationSet.objects.get(name="Professor Ben Grid Annotations")
+    bens_overlay = Overlay.objects.get(name="Professor Ben Grid Overlay")
     grid_content = Content.objects.get(title="Pattern Analysis Warmup")
 
     return ContentFactory(
         playlist=ada_playlist,
         resource_file=grid_content.resource_file,
-        annotation_set=bens_set,
-        title="A11y Borrowed Annotations",
+        overlay=bens_overlay,
+        title="A11y Borrowed Overlay",
         published=True,
     )
 

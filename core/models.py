@@ -309,7 +309,7 @@ class User(AbstractUser):
         """Whether this user may reach a Resource on an authoring path.
 
         Governs browsing the library, attaching files to content, and reading or
-        writing annotation sets and subtitles. Playback is not gated on this --
+        writing overlays and subtitles. Playback is not gated on this --
         that is Content.can_be_viewed_by -- so a student watching content in a
         playlist they can see needs no resource grant.
         """
@@ -768,7 +768,7 @@ class ResourceFile(models.Model):
 
 
 class SharedOwnedObject(models.Model):
-    """Ownership rules shared by AnnotationSet and Subtitle.
+    """Ownership rules shared by Overlay and Subtitle.
 
     One instructor owns each, but any content on the same resource may use it.
     Subclasses need `owner`, `resource`, a `contents` relation, and
@@ -869,19 +869,19 @@ class SharedOwnedObject(models.Model):
         abstract = True
 
 
-class AnnotationSet(SharedOwnedObject):
+class Overlay(SharedOwnedObject):
     """
     A set of annotations for a Resource.
-    Multiple contents can use the same AnnotationSet.
+    Multiple contents can use the same Overlay.
     """
 
     resource = models.ForeignKey(
-        "Resource", on_delete=models.CASCADE, related_name="annotation_sets"
+        "Resource", on_delete=models.CASCADE, related_name="overlays"
     )
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
-        related_name="owned_annotation_sets",
+        related_name="owned_overlays",
         null=True,
         blank=True,
     )
@@ -890,7 +890,7 @@ class AnnotationSet(SharedOwnedObject):
         constraints = [
             models.UniqueConstraint(
                 fields=["name", "resource", "owner"],
-                name="unique_annotation_set_name_per_resource_owner",
+                name="unique_overlay_name_per_resource_owner",
             )
         ]
         ordering = ["name"]
@@ -899,18 +899,18 @@ class AnnotationSet(SharedOwnedObject):
         return f"{self.name} ({self.owner_label()}) | {self.resource.name}"
 
     def remove_from_videos_of(self, owner):
-        self.contents.filter(playlist__owner=owner).update(annotation_set=None)
+        self.contents.filter(playlist__owner=owner).update(overlay=None)
 
     @classmethod
     def create_for_content(
         cls,
         content,
         user,
-        set_name=None,
-        annotation_set_json=None,
-        annotation_set_id_to_copy=None,
+        overlay_name=None,
+        overlay_json=None,
+        overlay_id_to_copy=None,
     ):
-        """Create a new AnnotationSet for a content's resource, owned by `user`."""
+        """Create a new Overlay for a content's resource, owned by `user`."""
 
         try:
             with transaction.atomic():
@@ -918,28 +918,24 @@ class AnnotationSet(SharedOwnedObject):
 
                 if not resource:
                     raise ValueError(
-                        "Content must be associated with a resource to create an AnnotationSet"
+                        "Content must be associated with a resource to create an Overlay"
                     )
 
-                annotation_set_to_copy = None
-                if annotation_set_json is None and annotation_set_id_to_copy:
-                    annotation_set_to_copy = cls.objects.get(
-                        pk=annotation_set_id_to_copy
-                    )
+                overlay_to_copy = None
+                if overlay_json is None and overlay_id_to_copy:
+                    overlay_to_copy = cls.objects.get(pk=overlay_id_to_copy)
 
-                set_name = (set_name or "").strip()
+                overlay_name = (overlay_name or "").strip()
                 user_label = user.get_full_name() or user.username
-                if set_name:
-                    base_name = set_name
-                elif annotation_set_to_copy is not None:
-                    base_name = (
-                        f"{annotation_set_to_copy.name} (copied by {user_label})"
-                    )
+                if overlay_name:
+                    base_name = overlay_name
+                elif overlay_to_copy is not None:
+                    base_name = f"{overlay_to_copy.name} (copied by {user_label})"
                 else:
-                    base_name = f"{user_label}'s Annotations"
+                    base_name = f"{user_label}'s Overlay"
 
                 # names only have to be unique per (name, resource, owner), so
-                # another instructor's identically named set is not a conflict
+                # another instructor's identically named overlay is not a conflict
                 taken_names = set(
                     cls.objects.filter(resource=resource, owner=user).values_list(
                         "name", flat=True
@@ -951,22 +947,20 @@ class AnnotationSet(SharedOwnedObject):
                     name = f"{base_name} ({suffix})"
                     suffix += 1
 
-                annotation_set = cls.objects.create(
-                    name=name, resource=resource, owner=user
-                )
+                overlay = cls.objects.create(name=name, resource=resource, owner=user)
 
                 # create new annotations if provided (if importing from json, for example)
-                if isinstance(annotation_set_json, str):
-                    annotation_set_data = json.loads(annotation_set_json)
+                if isinstance(overlay_json, str):
+                    overlay_data = json.loads(overlay_json)
                     # imported tracks may be renamed (blank or repeated names get a
                     # default), so annotations find their track by its exported name
                     tracks_by_name = {}
-                    for track_data in annotation_set_data.get("tracks", []):
-                        track = Track.from_import(track_data, annotation_set)
+                    for track_data in overlay_data.get("tracks", []):
+                        track = Track.from_import(track_data, overlay)
                         tracks_by_name.setdefault(track_data.get("name"), track)
 
                     # one malformed annotation should not sink the whole import
-                    for annotation in annotation_set_data.get("annotations", []):
+                    for annotation in overlay_data.get("annotations", []):
                         class_type = annotation.get("class_type")
                         try:
                             with transaction.atomic():
@@ -982,34 +976,32 @@ class AnnotationSet(SharedOwnedObject):
                             logger.error(
                                 f"Failed to import annotation. Annotation type: {class_type}. Exception: {e!r}"
                             )
-                elif annotation_set_to_copy is not None:
+                elif overlay_to_copy is not None:
                     # copy every track up front so tracks without annotations survive
-                    for track in annotation_set_to_copy.tracks.all():
-                        track.copy_to_new_annotation_set(annotation_set)
-                    annotations = (
-                        annotation_set_to_copy.get_active_annotations_from_tracks()
-                    )
+                    for track in overlay_to_copy.tracks.all():
+                        track.copy_to_new_overlay(overlay)
+                    annotations = overlay_to_copy.get_active_annotations_from_tracks()
                     for annotation in annotations:
-                        annotation.copy_to_new_annotation_set(annotation_set)
-                # a new set with no annotations. Any new empty set setup should happen here
+                        annotation.copy_to_new_overlay(overlay)
+                # a new overlay with no annotations. Any new empty overlay setup should happen here
 
-                # users can't add annotations without a track, so make sure a track exists on the set
-                if not annotation_set.tracks.exists():
+                # users can't add annotations without a track, so make sure a track exists on the overlay
+                if not overlay.tracks.exists():
                     Track.objects.create(
-                        annotation_set=annotation_set,
-                        name=annotation_set.next_default_track_name(),
+                        overlay=overlay,
+                        name=overlay.next_default_track_name(),
                     )
 
-            return annotation_set
+            return overlay
         except Exception as e:
-            logger.error(f"Failed to create annotation set. Exception: {e}")
+            logger.error(f"Failed to create overlay. Exception: {e}")
             return None
 
     def get_tracks(self):
         return list(self.tracks.order_by("stack_position", "pk"))
 
     def next_default_track_name(self):
-        """Return "Track <n>", numbered one past the highest "Track <n>" in this set."""
+        """Return "Track <n>", numbered one past the highest "Track <n>" in this overlay."""
         numbers = [
             int(match[1])
             for name in self.tracks.values_list("name", flat=True)
@@ -1018,16 +1010,16 @@ class AnnotationSet(SharedOwnedObject):
         return f"Track {max(numbers, default=0) + 1}"
 
     def get_highest_stack_position(self):
-        """Return the top track's stack position, or -1 if the set has no tracks."""
+        """Return the top track's stack position, or -1 if the overlay has no tracks."""
         highest = self.tracks.aggregate(highest=models.Max("stack_position"))["highest"]
         return -1 if highest is None else highest
 
     def get_active_annotations_from_tracks(self):
-        """Every active annotation in the set (the current version of each), by start time."""
+        """Every active annotation in the overlay (the current version of each), by start time."""
         annotations = []
         for model_class in ANNOTATION_CLASSES.values():
             queryset = model_class.objects.filter(
-                track__annotation_set=self, active=True
+                track__overlay=self, active=True
             ).select_related("track")
             if model_class is BlurAnnotation:
                 queryset = queryset.prefetch_related("blur_anchor_points")
@@ -1035,7 +1027,7 @@ class AnnotationSet(SharedOwnedObject):
         return sorted(annotations, key=lambda a: (a.start_time, a.track_id))
 
     def to_player_json(self):
-        """Export all active annotations in this set for the AnnotationPlayer."""
+        """Export all active annotations in this overlay for the AnnotationPlayer."""
         return {
             "tracks": [track.to_player_json() for track in self.get_tracks()],
             "annotations": [
@@ -1046,8 +1038,8 @@ class AnnotationSet(SharedOwnedObject):
 
 
 class Track(models.Model):
-    annotation_set = models.ForeignKey(
-        AnnotationSet, on_delete=models.CASCADE, related_name="tracks"
+    overlay = models.ForeignKey(
+        Overlay, on_delete=models.CASCADE, related_name="tracks"
     )
     name = models.CharField(max_length=50)
     stack_position = models.IntegerField(default=0)
@@ -1056,8 +1048,8 @@ class Track(models.Model):
         # exports and copies identify an annotation's track by name
         constraints = [
             models.UniqueConstraint(
-                fields=["annotation_set", "name"],
-                name="unique_track_name_per_annotation_set",
+                fields=["overlay", "name"],
+                name="unique_track_name_per_overlay",
             )
         ]
 
@@ -1072,33 +1064,33 @@ class Track(models.Model):
         return sorted(annotations, key=lambda a: a.start_time)
 
     def __str__(self):
-        return f"{self.name} | {self.annotation_set.name}"
+        return f"{self.name} | {self.overlay.name}"
 
     def is_final_stack_position(self):
-        return self.annotation_set.get_highest_stack_position() == self.stack_position
+        return self.overlay.get_highest_stack_position() == self.stack_position
 
     def is_only_track(self):
-        return not self.annotation_set.tracks.exclude(pk=self.pk).exists()
+        return not self.overlay.tracks.exclude(pk=self.pk).exists()
 
     def to_player_json(self):
         return {"id": self.pk, "name": self.name, "stack_position": self.stack_position}
 
-    def copy_to_new_annotation_set(self, annotation_set):
+    def copy_to_new_overlay(self, overlay):
         track, _ = Track.objects.get_or_create(
-            annotation_set=annotation_set,
+            overlay=overlay,
             name=self.name,
             defaults={"stack_position": self.stack_position},
         )
         return track
 
     @classmethod
-    def from_import(cls, imported_data, annotation_set):
+    def from_import(cls, imported_data, overlay):
         name = (imported_data.get("name") or "").strip()
         # imported files may repeat a name
-        if not name or annotation_set.tracks.filter(name=name).exists():
-            name = annotation_set.next_default_track_name()
+        if not name or overlay.tracks.filter(name=name).exists():
+            name = overlay.next_default_track_name()
         return cls.objects.create(
-            annotation_set=annotation_set,
+            overlay=overlay,
             name=name,
             stack_position=imported_data.get("stack_position", 0),
         )
@@ -1125,8 +1117,8 @@ class Content(models.Model):
         null=True,
         blank=True,
     )
-    annotation_set = models.ForeignKey(
-        AnnotationSet,
+    overlay = models.ForeignKey(
+        Overlay,
         on_delete=models.SET_NULL,
         related_name="contents",
         null=True,
@@ -1196,10 +1188,8 @@ class Content(models.Model):
             if self.resource_file_id
             else self.resource_id
         )
-        if self.annotation_set_id and self.annotation_set.resource_id != resource_id:
-            errors["annotation_set"] = (
-                "The annotation set must belong to this content's resource."
-            )
+        if self.overlay_id and self.overlay.resource_id != resource_id:
+            errors["overlay"] = "The overlay must belong to this content's resource."
         if (
             self.default_subtitle_track_id
             and self.default_subtitle_track.resource_id != resource_id
@@ -1231,23 +1221,19 @@ class Content(models.Model):
     def is_url_only(self):
         return self.resource_file_id is None and bool(self.url)
 
-    def get_available_annotation_sets(self, user=None):
-        """AnnotationSets on this content's resource that `user` may read.
+    def get_available_overlays(self, user=None):
+        """Overlays on this content's resource that `user` may read.
 
-        Includes sets the user cannot edit -- sharing is the point -- so callers
+        Includes overlays the user cannot edit -- sharing is the point -- so callers
         rendering a chooser must mark those rather than assume they are editable.
         """
         resource = self.resource
         if not resource:
-            return AnnotationSet.objects.none()
-        sets = AnnotationSet.objects.filter(resource=resource)
+            return Overlay.objects.none()
+        overlays = Overlay.objects.filter(resource=resource)
         if user is None:
-            return sets
-        return [
-            annotation_set
-            for annotation_set in sets
-            if annotation_set.can_be_read_by(user)
-        ]
+            return overlays
+        return [overlay for overlay in overlays if overlay.can_be_read_by(user)]
 
     def remove_subtitle_track(self, subtitle, replacement=None):
         """Stop using `subtitle`, and use `replacement` (if any) in its place, as default too."""
@@ -1299,16 +1285,16 @@ class Content(models.Model):
 
     def has_clips(self):
         """
-        Whether this content's annotation set has any active Clip annotations.
+        Whether this content's overlay has any active Clip annotations.
         Cheap existence check for template rendering; contrast with
         get_player_json()['clips'], which returns the clips themselves for playback.
         Keep the "active" condition here in sync with Track.get_active_annotations()
-        and AnnotationSet.get_active_annotations_from_tracks().
+        and Overlay.get_active_annotations_from_tracks().
         """
-        if not self.annotation_set_id:
+        if not self.overlay_id:
             return False
         return Clip.objects.filter(
-            track__annotation_set_id=self.annotation_set_id, active=True
+            track__overlay_id=self.overlay_id, active=True
         ).exists()
 
     def get_player_json(self, include_subtitles=True):
@@ -1320,18 +1306,18 @@ class Content(models.Model):
         include_subtitles=False returns no subtitle tracks and skips reading the
         subtitle files from storage.
         """
-        annotation_set_json = (
-            self.annotation_set.to_player_json()
-            if self.annotation_set
+        overlay_json = (
+            self.overlay.to_player_json()
+            if self.overlay
             else {"annotations": [], "tracks": []}
         )
-        annotations = annotation_set_json["annotations"]
+        annotations = overlay_json["annotations"]
         clips = [a for a in annotations if a.get("class_type") == "Clip"]
         other_annotations = [a for a in annotations if a.get("class_type") != "Clip"]
         return {
             "annotations": other_annotations,
             "clips": clips,
-            "tracks": annotation_set_json["tracks"],
+            "tracks": overlay_json["tracks"],
             "subtitleTracks": self.get_subtitles() if include_subtitles else [],
         }
 
@@ -1470,7 +1456,7 @@ class BaseAnnotation(models.Model):
     )
     description = models.TextField(
         blank=True,
-        help_text="Short description of what content this annotation covers.",
+        help_text="Short description of what content this item covers.",
     )
 
     # Only active annotations are visible/used
@@ -1523,9 +1509,9 @@ class BaseAnnotation(models.Model):
             not in ["id", "created_at", "updated_at", "prev", "next", "active"]
         }
 
-    def copy_to_new_annotation_set(self, annotation_set):
+    def copy_to_new_overlay(self, overlay):
         fields = self._content_fields()
-        fields["track"] = self.track.copy_to_new_annotation_set(annotation_set)
+        fields["track"] = self.track.copy_to_new_overlay(overlay)
         return self.__class__.objects.create(**fields, active=self.active)
 
     @classmethod
@@ -1638,17 +1624,29 @@ class BaseAnnotation(models.Model):
 class SkipAnnotation(BaseAnnotation):
     """Skip annotation - standard time range."""
 
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "skip item"
+
 
 class MuteAnnotation(BaseAnnotation):
     """Mute annotation - standard time range."""
+
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "mute item"
 
 
 class BlankAnnotation(BaseAnnotation):
     """Blank annotation - standard time range."""
 
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "blank item"
+
 
 class PauseAnnotation(BaseAnnotation):
     """Pause annotation - point in time, not a range."""
+
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "pause item"
 
     message = models.CharField(max_length=255, blank=True, default="")
 
@@ -1715,6 +1713,9 @@ class CommentAnnotation(BaseAnnotation):
     x/y are the box's TOP-LEFT corner and x, y, and width are percentages of the rendered video
     frame, as for BlurAnchorPoint. There is no height: the box is as tall as its wrapped text.
     """
+
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "comment item"
 
     text = models.TextField(default="This is where your comment will show")
     x = models.FloatField(default=0.0)
@@ -1802,6 +1803,9 @@ BLUR_DEFAULT_GEOMETRY = {"x": 40.0, "y": 42.5, "width": 20.0, "height": 15.0}
 
 
 class BlurAnnotation(BaseAnnotation):
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "blur item"
+
     def _copy_related_data_to_version(self, new_annotation):
         # The new version takes over the existing rows and this one keeps the copies, so the ids the
         # editor has on screen stay valid across every point write.
@@ -1809,8 +1813,8 @@ class BlurAnnotation(BaseAnnotation):
         self.blur_anchor_points.update(blur_annotation=new_annotation)
         _copy_blur_anchor_points(blur_anchor_points, self)
 
-    def copy_to_new_annotation_set(self, annotation_set):
-        new_annotation = super().copy_to_new_annotation_set(annotation_set)
+    def copy_to_new_overlay(self, overlay):
+        new_annotation = super().copy_to_new_overlay(overlay)
         _copy_blur_anchor_points(self.blur_anchor_points.all(), new_annotation)
         return new_annotation
 
@@ -1993,7 +1997,10 @@ class BlurAnchorPoint(models.Model):
     """
 
     blur_annotation = models.ForeignKey(
-        BlurAnnotation, on_delete=models.CASCADE, related_name="blur_anchor_points"
+        BlurAnnotation,
+        on_delete=models.CASCADE,
+        related_name="blur_anchor_points",
+        verbose_name="blur item",
     )
     time = models.FloatField()
     x = models.FloatField()

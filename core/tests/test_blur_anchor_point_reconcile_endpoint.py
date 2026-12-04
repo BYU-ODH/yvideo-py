@@ -11,10 +11,10 @@ import json
 from django.test import TestCase
 from django.urls import reverse
 
-from core.factories import AnnotationSetFactory
 from core.factories import BlurAnchorPointFactory
 from core.factories import BlurAnnotationFactory
 from core.factories import ContentFactory
+from core.factories import OverlayFactory
 from core.factories import PlaylistFactory
 from core.factories import ResourceFileFactory
 from core.factories import TrackFactory
@@ -26,15 +26,15 @@ class BlurReconcileThroughEndpointTests(TestCase):
         self.owner = UserFactory(instructor=True)
         self.client.force_login(self.owner)
         self.resource_file = ResourceFileFactory()
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             resource=self.resource_file.resource, owner=self.owner
         )
         self.content = ContentFactory(
             playlist=PlaylistFactory(owner=self.owner),
             resource_file=self.resource_file,
-            annotation_set=self.annotation_set,
+            overlay=self.overlay,
         )
-        self.track = TrackFactory(annotation_set=self.annotation_set)
+        self.track = TrackFactory(overlay=self.overlay)
         self.blur = BlurAnnotationFactory(
             track=self.track, start_time=10.0, end_time=15.0
         )

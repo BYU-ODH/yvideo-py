@@ -9,47 +9,43 @@ pytestmark = [
 ]
 
 
-def test_a_new_annotation_set_can_be_created_from_the_chooser(
+def test_a_new_overlay_can_be_created_from_the_chooser(
     logged_in_page, open_editor, demo_content
 ):
     page = logged_in_page
     open_editor(demo_content)
     # The menu that holds this button overlaps the button that opens it.
-    page.evaluate(
-        "() => document.getElementById('open-annotation-set-options-modal').click()"
-    )
-    page.locator("#annotation-set-view-create").click()
-    page.locator("#create-annotation-set-name").fill("Fresh set")
+    page.evaluate("() => document.getElementById('open-overlay-options-modal').click()")
+    page.locator("#overlay-view-create").click()
+    page.locator("#create-overlay-name").fill("Fresh overlay")
     with page.expect_navigation():
-        page.locator("#annotation-set-create-button").click()
+        page.locator("#overlay-create-button").click()
 
     demo_content.refresh_from_db()
-    assert demo_content.annotation_set.name == "Fresh set"
+    assert demo_content.overlay.name == "Fresh overlay"
 
 
-def test_the_annotation_set_chooser_resets_when_reopened(
+def test_the_overlay_chooser_resets_when_reopened(
     logged_in_page, open_editor, demo_content
 ):
     page = logged_in_page
     open_editor(demo_content)
-    open_chooser = (
-        "() => document.getElementById('open-annotation-set-options-modal').click()"
-    )
-    selector = page.locator("#copy-from-annotation-set-selector")
-    current_set = str(demo_content.annotation_set_id)
+    open_chooser = "() => document.getElementById('open-overlay-options-modal').click()"
+    selector = page.locator("#copy-from-overlay-selector")
+    current_overlay = str(demo_content.overlay_id)
     page.evaluate(open_chooser)
-    page.locator("#annotation-set-view-copy").click()
-    expect(selector).to_have_value(current_set)
+    page.locator("#overlay-view-copy").click()
+    expect(selector).to_have_value(current_overlay)
     selector.select_option("")
-    page.locator("#copy-from-annotation-set-name").fill("Half typed")
-    page.locator("#annotation-set-copy-from-button").click()
+    page.locator("#copy-from-overlay-name").fill("Half typed")
+    page.locator("#overlay-copy-from-button").click()
     expect(selector).to_have_class(re.compile("invalid-input"))
     page.keyboard.press("Escape")
 
     page.evaluate(open_chooser)
-    page.locator("#annotation-set-view-copy").click()
-    expect(page.locator("#copy-from-annotation-set-name")).to_have_value("")
-    expect(selector).to_have_value(current_set)
+    page.locator("#overlay-view-copy").click()
+    expect(page.locator("#copy-from-overlay-name")).to_have_value("")
+    expect(selector).to_have_value(current_overlay)
     expect(selector).not_to_have_class(re.compile("invalid-input"))
 
 
@@ -68,7 +64,9 @@ def test_subtitle_tracks_can_be_created_and_imported_from_the_chooser(
     with page.expect_navigation():
         page.locator("#subtitle-track-create-button").click()
     expect(page.locator("#subtitle-editor-panel")).to_be_visible()
-    assert demo_content.subtitle_tracks.filter(name="Blank track").exists()
+    track = demo_content.subtitle_tracks.get(name="Blank track")
+    # Selecting the new track clicks the player, which would close a menu opened too early.
+    expect(page.locator("#subtitles-track-selector")).to_have_value(str(track.pk))
 
     vtt = tmp_path / "imported.vtt"
     vtt.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nImported cue\n")

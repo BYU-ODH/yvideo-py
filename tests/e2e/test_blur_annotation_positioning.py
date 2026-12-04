@@ -37,7 +37,7 @@ def _inject_blur_annotation(page):
         }""",
         BLUR_POSITION,
     )
-    page.wait_for_selector("#blur-overlay-1", state="attached")
+    page.wait_for_selector("#blur-mask-1", state="attached")
 
 
 # The rectangle the picture actually occupies inside the video element. Since the video is
@@ -77,7 +77,7 @@ def _blur_position_relative_to_video(page):
             """
         + _CONTENT_RECT_JS
         + """
-            const b = document.querySelector('#blur-overlay-1').getBoundingClientRect();
+            const b = document.querySelector('#blur-mask-1').getBoundingClientRect();
             return {
                 x: (b.left - frame.x) / frame.width,
                 y: (b.top - frame.y) / frame.height,
@@ -96,7 +96,7 @@ def _assert_relative_positions_match(before, after):
 
 
 def _assert_annotation_box_covers_the_picture(page):
-    # The load-bearing invariant of the whole feature: the annotation overlay is exactly the
+    # The load-bearing invariant of the whole feature: the annotation box is exactly the
     # visible picture, so a stored percentage means "percent of what the viewer can see".
     rects = page.evaluate(
         """() => {
@@ -288,8 +288,8 @@ def test_video_fills_the_screen_and_blur_stays_aligned_in_fullscreen(page, open_
         "pass vacuously on a viewport smaller than the source"
     )
 
-    # With no bars to leave room for, the overlay should be flush to the video element. Asserted
-    # against the measured boxes rather than the inline `inset` string, because the overlay is
+    # With no bars to leave room for, the annotation box should be flush to the video element. Asserted
+    # against the measured boxes rather than the inline `inset` string, because the annotation box is
     # positioned by explicit left/top/width/height now -- the video element is not always the same
     # rectangle as its wrapper, so a symmetric inset could not express where the picture is.
     offsets = page.evaluate(
@@ -324,8 +324,8 @@ def test_the_picture_is_never_distorted(page, open_player, viewport):
     """The guarantee the whole sizing approach exists to provide.
 
     The video is `object-fit: contain`, so the browser - not our layout code - owns the
-    aspect ratio, and the overlay is sized to the resulting picture. Together those mean a
-    sizing mistake can only ever misplace the overlay slightly; it can never stretch the
+    aspect ratio, and the annotation box is sized to the resulting picture. Together those mean a
+    sizing mistake can only ever misplace the annotation box slightly; it can never stretch the
     picture. This asserts both halves at aspect ratios far from the source's own 16:9.
     """
     open_player(viewport=viewport)
@@ -346,7 +346,7 @@ def test_the_picture_is_never_distorted(page, open_player, viewport):
     assert measured["objectFit"] == "contain", (
         "the picture's aspect ratio must be the browser's responsibility, not ours"
     )
-    # And the overlay must track that undistorted picture, not the element box.
+    # And the annotation box must track that undistorted picture, not the element box.
     assert measured["boxRatio"] == pytest.approx(measured["intrinsicRatio"], rel=0.01)
 
 
@@ -357,7 +357,7 @@ def test_blur_radius_scales_with_the_rendered_frame(page, open_player):
     _inject_blur_annotation(page)
 
     read_radius = """() => {
-        const value = getComputedStyle(document.querySelector('#blur-overlay-1')).backdropFilter;
+        const value = getComputedStyle(document.querySelector('#blur-mask-1')).backdropFilter;
         const match = value.match(/blur\\(([\\d.]+)px\\)/);
         return match ? parseFloat(match[1]) : null;
     }"""
@@ -401,7 +401,7 @@ def test_the_blur_glides_between_positions(page, open_player):
             });
         }"""
     )
-    page.wait_for_selector("#blur-overlay-1", state="attached")
+    page.wait_for_selector("#blur-mask-1", state="attached")
 
     def seek_and_measure(time):
         page.evaluate(f"() => window.videoPlayer.setCurrentTime({time})")
@@ -437,7 +437,7 @@ def test_the_blur_glides_between_positions(page, open_player):
 
 def test_blur_stays_aligned_with_the_subtitle_sidebar_open(page, open_player):
     # Opening the sidebar shrinks the video via a margin on .video-wrapper, animated over
-    # 0.3s. The overlay has to follow it, which is why the wrapper uses `align-self: stretch`
+    # 0.3s. The annotation box has to follow it, which is why the wrapper uses `align-self: stretch`
     # (stretch fills the container minus margins) rather than an explicit width.
     open_player(viewport={"width": 1280, "height": 720})
     _inject_blur_annotation(page)

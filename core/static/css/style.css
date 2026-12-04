@@ -566,22 +566,6 @@ button:hover {
     background-color: inherit;
 }
 
-/* Video Overlay and Blank Screen */
-.video-overlay {
-    position: absolute;
-    z-index: 10;
-    top: 0;
-
-    width: 100%;
-    height: 100%;
-
-    background-color: transparent;
-}
-
-.video-overlay.blank {
-    background-color: black;
-}
-
 /* Play Button (before video starts) */
 .play-button {
     cursor: pointer;
@@ -2284,10 +2268,6 @@ dialog .assignment-search-input {
 
 .user-view-modal-header h3 {
     margin: 0;
-}
-
-.subtitles-overlay.empty h3 {
-    background-color: transparent;
 }
 
 .user-view-modal-body {
