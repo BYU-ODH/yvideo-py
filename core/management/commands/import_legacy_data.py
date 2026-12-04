@@ -69,6 +69,7 @@ class Command(BaseCommand):
             "Student and auditor collection access is filtered out because it has no semester. "
             "Their owned collections and collection-specific data are also filtered out. "
             "Legacy global privileges are NOT imported. "
+            "Resources no imported content uses are filtered out, along with their files and access rows. "
             "New resource IMDb IDs (other than YouTube videos'), resource-file barcodes, and checksums are left NULL. "
             "Media fields are empty; legacy file paths and subtitle content are retained in source mappings."
         )

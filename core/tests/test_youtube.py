@@ -1,9 +1,11 @@
+from datetime import timedelta
 import json
 from unittest import mock
 
 from django.test import TestCase
 from django.test import modify_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.factories import ContentFactory
 from core.factories import PlaylistFactory
@@ -92,6 +94,56 @@ class GetOrCreateYoutubeResourceTests(TestCase):
         second = get_or_create_youtube_resource("zyxwvutsrqp", "123456789")
 
         self.assertNotEqual(first.pk, second.pk)
+
+
+@modify_settings(
+    MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+)
+class UntitledYoutubeResourceRetryTests(TestCase):
+    def setUp(self):
+        self.owner = UserFactory(instructor=True)
+        self.content = Content.objects.create(
+            playlist=PlaylistFactory(owner=self.owner),
+            title="Lecture",
+            url="https://www.youtube.com/watch?v=abcdefghijk",
+        )
+        self.resource = self.content.resource
+
+    def age_resource(self, days):
+        Resource.objects.filter(pk=self.resource.pk).update(
+            updated_at=timezone.now() - timedelta(days=days)
+        )
+
+    def open_editor(self):
+        self.client.force_login(self.owner)
+        with mock.patch(
+            "core.youtube_utils.fetch_youtube_title", return_value="Real Title"
+        ):
+            response = self.client.get(reverse("video_editor", args=[self.content.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.resource.refresh_from_db()
+
+    def test_opening_the_editor_retries_a_day_old_untitled_video(self):
+        self.age_resource(days=2)
+
+        self.open_editor()
+
+        self.assertEqual(self.resource.name, "Real Title")
+
+    def test_an_untitled_video_is_retried_at_most_once_a_day(self):
+        self.open_editor()
+
+        self.assertEqual(self.resource.name, "Untitled")
+
+    def test_adding_the_video_again_retries_it(self):
+        self.age_resource(days=2)
+
+        with mock.patch(
+            "core.youtube_utils.fetch_youtube_title", return_value="Real Title"
+        ):
+            resource = get_or_create_youtube_resource("abcdefghijk", "someone")
+
+        self.assertEqual(resource.name, "Real Title")
 
 
 class YoutubeVideoIdForContentTests(TestCase):

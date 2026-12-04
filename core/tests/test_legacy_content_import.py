@@ -5,6 +5,8 @@ from django.core.management import call_command
 from django.test import TransactionTestCase
 
 from core.models import Content
+from core.models import Resource
+from core.models import ResourceAccess
 from core.testing import make_legacy_source
 
 
@@ -62,6 +64,24 @@ class LegacyContentImportTests(TransactionTestCase):
 
         self.assertIn("named 'Untitled'", output)
         self.assertIn("eHEsJyVQn3w", output)
+
+    def test_resources_no_content_uses_are_left_out(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute(
+                "INSERT INTO resources (id, resource_name, resource_type, requester_email,"
+                " copyrighted, physical_copy_exists, full_video, views, metadata)"
+                " VALUES ('r1', 'Unused Film', 'video', '', 'false', 'false', 'true', 0, '')"
+            )
+            db.execute(
+                "INSERT INTO resource_access (id, username, resource_id, last_verified)"
+                " VALUES ('a1', 'jdoe', 'r1', NULL)"
+            )
+
+        self.import_source(source)
+
+        self.assertFalse(Resource.objects.filter(name="Unused Film").exists())
+        self.assertFalse(ResourceAccess.objects.exists())
 
     def test_url_content_without_a_youtube_video_is_reported_and_left_out(self):
         source = make_legacy_source(self)

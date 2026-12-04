@@ -65,6 +65,7 @@ from .utils import ANNOTATION_DESCRIPTIONS
 from .utils import ANNOTATION_ICONS
 from .utils import time2seconds
 from .views import content_details_trail
+from .youtube_utils import retry_untitled_youtube_resource
 from .youtube_utils import youtube_video_id_for_content
 
 logger = logging.getLogger(__name__)
@@ -163,6 +164,7 @@ def return_annotation_if_authorized_and_exists(
 def video_editor(request, content):
     """Main video editor page."""
     try:
+        retry_untitled_youtube_resource(content.resource)
         # Get file key for video streaming
         file_key = request.user.get_resource_filekey(content)
 

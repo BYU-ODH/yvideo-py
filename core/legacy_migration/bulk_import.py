@@ -219,6 +219,7 @@ class LegacyBulkImporter:
             self.user_map = user_map
             self._filter_excluded_users()
             self._filter_excluded_owned_collections()
+            self._filter_unreferenced_resources()
             self._expand_course_sections()
             with transaction.atomic(durable=True):
                 self._transfer()
@@ -413,6 +414,27 @@ class LegacyBulkImporter:
             for identifier in identifiers:
                 del self.rows[table][identifier]
             self.counts[table]["skipped"] += len(identifiers)
+
+    def _filter_unreferenced_resources(self):
+        """Leave out resources no imported content uses, with their files and grants.
+
+        YouTube content gets per-video resources instead of its legacy one.
+        """
+        referenced = set()
+        for row in self.rows["contents"].values():
+            if row["collection_id"] not in self.rows["collections"]:
+                continue
+            if parse_youtube_video_id((row["url"] or "").strip()):
+                continue
+            source_file = self.rows["files"].get(row["file_id"])
+            if source_file is not None:
+                referenced.add(source_file["resource_id"])
+            if row["resource_id"] != LEGACY_URL_ONLY_RESOURCE_ID:
+                referenced.add(row["resource_id"])
+        unreferenced = set(self.rows["resources"]) - referenced
+        for identifier in unreferenced:
+            del self.rows["resources"][identifier]
+        self.counts["resources"]["skipped"] += len(unreferenced)
 
     def _expand_course_sections(self):
         courses = {}

@@ -1,11 +1,14 @@
 """Helpers for detecting and provisioning YouTube-backed Content."""
 
+from datetime import timedelta
 import logging
 import re
+import time
 from urllib.parse import parse_qs
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.utils import timezone
 import requests
 
 from .models import YOUTUBE_RESOURCE_ID_PREFIX
@@ -19,6 +22,12 @@ _ID_RE = re.compile(YOUTUBE_VIDEO_ID_PATTERN)
 
 # A YouTube Resource's name when YouTube couldn't tell us the video's title.
 UNTITLED_NAME = "Untitled"
+UNTITLED_RETRY_INTERVAL = timedelta(days=1)
+
+# Spacing title requests out keeps bulk work like the legacy import from being
+# rate-limited or blocked by YouTube.
+SECONDS_BETWEEN_TITLE_REQUESTS = 1
+_last_title_request = None
 
 
 def parse_youtube_video_id(url):
@@ -68,8 +77,17 @@ def youtube_watch_url(video_id):
 
 def fetch_youtube_title(video_id):
     """The video's title on YouTube, or None if YouTube can't be reached or won't say."""
+    global _last_title_request
     if not settings.YOUTUBE_TITLE_LOOKUP:
         return None
+    if _last_title_request is not None:
+        time.sleep(
+            max(
+                0,
+                _last_title_request + SECONDS_BETWEEN_TITLE_REQUESTS - time.monotonic(),
+            )
+        )
+    _last_title_request = time.monotonic()
     try:
         response = requests.get(
             "https://www.youtube.com/oembed",
@@ -77,10 +95,25 @@ def fetch_youtube_title(video_id):
             timeout=5,
         )
         response.raise_for_status()
-        return response.json().get("title")
+        title = (response.json().get("title") or "").strip()[:255]
+        return title or None
     except requests.RequestException as e:
         logger.warning(f"Could not fetch YouTube title for {video_id}: {e}")
         return None
+
+
+def retry_untitled_youtube_resource(resource):
+    """Look up the title again for a YouTube resource left Untitled, at most once a day."""
+    video_id = youtube_video_id_for_resource(resource)
+    if (
+        not video_id
+        or resource.name != UNTITLED_NAME
+        or resource.updated_at > timezone.now() - UNTITLED_RETRY_INTERVAL
+    ):
+        return
+    resource.name = fetch_youtube_title(video_id) or UNTITLED_NAME
+    # Saving even without a title restarts the wait before the next try.
+    resource.save(update_fields=["name", "updated_at"])
 
 
 def youtube_video_id_for_resource(resource):
@@ -121,12 +154,13 @@ def get_or_create_youtube_resource(video_id, requester_username):
     """
     imdb_id = f"{YOUTUBE_RESOURCE_ID_PREFIX}{video_id}"
     resource = Resource.objects.filter(imdb_id=imdb_id).first()
-    if resource is None:
-        title = fetch_youtube_title(video_id)
+    if resource is not None:
+        retry_untitled_youtube_resource(resource)
+    else:
         resource, _ = Resource.objects.get_or_create(
             imdb_id=imdb_id,
             defaults={
-                "name": (title or "").strip()[:255] or UNTITLED_NAME,
+                "name": fetch_youtube_title(video_id) or UNTITLED_NAME,
                 # Video titles aren't unique, so the id keeps the name unique.
                 "name_disambiguator": f"YouTube {video_id}",
                 "media_type": Resource.MediaType.WEB,
