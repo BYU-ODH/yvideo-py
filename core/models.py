@@ -1407,16 +1407,16 @@ class Thumbnail(models.Model):
     def default_text(self):
         if self.playlist_id:
             return self.playlist.name
-        # YouTube resources have generated names, so the content's title reads better.
-        resource = self.content.resource
-        if resource is None or self.content.is_url_only():
-            return self.content.title
-        return resource.name
+        return self.content.title
+
+    @property
+    def uses_default_text(self):
+        return "text" not in self.text
 
     @property
     def text_settings(self):
         text_settings = {**THUMBNAIL_TEXT_DEFAULTS, **self.text}
-        if "text" not in text_settings:
+        if self.uses_default_text:
             text_settings["text"] = self.default_text()
         return text_settings
 
