@@ -89,9 +89,7 @@ class GetOrCreateYoutubeResourceTests(TestCase):
 class YoutubeVideoIdForContentTests(TestCase):
     """Which video an embed shows, when the Content's URL and its Resource disagree.
 
-    They can: only create_content_from_youtube_url ties the two together, and nothing stops a Content's
-    URL being edited afterwards - which keeps the original Resource, and with it the annotation
-    sets authored against the original video.
+    Content.clean() keeps them in step, but rows saved before it did may not be.
     """
 
     def setUp(self):
@@ -114,8 +112,6 @@ class YoutubeVideoIdForContentTests(TestCase):
         )
 
     def test_url_is_used_when_the_resource_is_not_youtube_backed(self):
-        # Covers Content created by any path that did not go through
-        # get_or_create_youtube_resource.
         resource = ResourceFactory()
         content = self._content("https://www.youtube.com/watch?v=abcdefghijk", resource)
 

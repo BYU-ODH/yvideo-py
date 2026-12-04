@@ -56,7 +56,7 @@ def parse_youtube_video_id(url):
 
 def youtube_video_id_for_resource(resource):
     """The video id a Resource is the YouTube-backed record for, or None if it isn't one."""
-    imdb_id = (resource.imdb_id if resource else None) or ""
+    imdb_id = resource.imdb_id or ""
     if not imdb_id.startswith(RESOURCE_ID_PREFIX):
         return None
     video_id = imdb_id[len(RESOURCE_ID_PREFIX) :]
@@ -71,11 +71,9 @@ def youtube_video_id_for_content(content, source_url):
     is readable without any such check, so consulting it first would hand the video id to
     users who are not allowed to view the content.
 
-    Past that gate the Resource wins over the URL. Annotations belong to the Resource's
-    annotation sets, so if the two ever disagree - a Content's URL edited after creation,
-    which keeps the original Resource - the Resource names the video those annotations were
-    actually authored against. Falling back to the URL covers Content created by any path
-    that didn't go through get_or_create_youtube_resource.
+    Past that gate the Resource wins over the URL, because annotations belong to the
+    Resource's annotation sets. Falling back to the URL covers YouTube Content saved on a
+    Resource that isn't the video's own, which older dev databases still have.
     """
     if not source_url:
         return None

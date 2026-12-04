@@ -1104,7 +1104,7 @@ def create_content(request, playlist):
 @playlist_write_required
 def create_content_from_youtube_url(request, playlist):
     """Create URL-only Content from a YouTube URL, self-serve (no lab-assistant/
-    admin gate) - see core/youtube.py for the Resource get-or-create logic."""
+    admin gate) - see core/youtube_utils.py for the Resource get-or-create logic."""
     try:
         parsed_data = json.loads(request.body)
         if "title" not in parsed_data or "url" not in parsed_data:

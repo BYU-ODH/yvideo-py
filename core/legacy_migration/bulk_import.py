@@ -9,7 +9,6 @@ import math
 from pathlib import Path
 import re
 import sqlite3
-from urllib.parse import urlparse
 
 from django.core.exceptions import ValidationError
 from django.db import connection
@@ -33,6 +32,8 @@ from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
 from ..utils import normalize_whitespace
+from ..youtube_utils import get_or_create_youtube_resource
+from ..youtube_utils import parse_youtube_video_id
 from . import LEGACY_USERNAME_PREFIX
 from .annotations import annotation_model_for_type
 from .annotations import import_annotations
@@ -179,6 +180,7 @@ class LegacyBulkImporter:
             for name in REQUIRED_COLUMNS
         }
         self.skipped_users = {}
+        self.unusable_url_contents = []
         self._annotation_set_has_retired_column = None
         self.context = "configuration"
 
@@ -943,11 +945,10 @@ class LegacyBulkImporter:
         resource_id = row["resource_id"]
         file_id = row["file_id"]
         url = (row["url"] or "").strip()
-        host = (urlparse(url).hostname or "").removeprefix("www.").removeprefix("m.")
-        is_youtube_url = host in {"youtube.com", "youtu.be", "youtube-nocookie.com"}
+        video_id = parse_youtube_video_id(url)
         file = None
         resource = self.objects["resources"].get(resource_id)
-        if not is_youtube_url and file_id and file_id != LEGACY_URL_ONLY_RESOURCE_ID:
+        if not video_id and file_id and file_id != LEGACY_URL_ONLY_RESOURCE_ID:
             file = self.objects["files"].get(file_id)
             if file is None:
                 return None, False
@@ -959,16 +960,21 @@ class LegacyBulkImporter:
                 source_file["resource_id"],
             ):
                 return None, False
-        elif not is_youtube_url and resource is not None:
+        elif not video_id and resource is not None:
             candidates = self.source_files_by_version[
                 (resource_id, row["file_version"] or "")
             ]
-            if len(candidates) != 1:
-                return None, False
-            file = self.objects["files"].get(candidates[0]["id"])
-        if file is None and not is_youtube_url:
+            if len(candidates) == 1:
+                file = self.objects["files"].get(candidates[0]["id"])
+        if video_id:
+            # The same video shares one resource across playlists, as in the app.
+            resource = get_or_create_youtube_resource(video_id, playlist.owner.username)
+        elif file is not None:
+            resource = file.resource
+        else:
+            if url:
+                self.unusable_url_contents.append((row["id"], row["title"], url))
             return None, False
-        resource = file.resource if file is not None else resource
         target = self._save(
             Content(
                 playlist=playlist,

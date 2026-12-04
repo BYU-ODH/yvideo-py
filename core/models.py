@@ -916,11 +916,6 @@ class AnnotationSet(SharedOwnedObject):
             with transaction.atomic():
                 resource = content.resource
 
-                if not resource:
-                    raise ValueError(
-                        "Content must be associated with a resource to create an AnnotationSet"
-                    )
-
                 annotation_set_to_copy = None
                 if annotation_set_json is None and annotation_set_id_to_copy:
                     annotation_set_to_copy = cls.objects.get(
@@ -1118,11 +1113,11 @@ class Content(models.Model):
         null=True,
         blank=True,
     )
+    # Blank in forms because save() fills it in from the file or YouTube URL.
     resource = models.ForeignKey(
         Resource,
         on_delete=models.CASCADE,
         related_name="contents",
-        null=True,
         blank=True,
     )
     annotation_set = models.ForeignKey(
@@ -1170,9 +1165,7 @@ class Content(models.Model):
 
     @property
     def extended_display_name(self):
-        resource = self.resource or "unknown resource"
-        imdb_id = self.resource.imdb_id if self.resource else "unknown imdb_id"
-        return f"{self.title}: {resource} | {imdb_id}"
+        return f"{self.title}: {self.resource} | {self.resource.imdb_id}"
 
     def clean(self):
         super().clean()
@@ -1190,6 +1183,21 @@ class Content(models.Model):
             errors["resource_file"] = (
                 "The playlist owner doesn't have access to this file's resource."
             )
+        elif not self.resource_file_id:
+            video_id = parse_youtube_video_id(self.url)
+            if video_id is None:
+                errors["url"] = (
+                    "Content without a resource file needs a YouTube video URL."
+                )
+            elif (
+                self.resource_id
+                and youtube_video_id_for_resource(self.resource) != video_id
+            ):
+                # The same video shares one resource, so its annotation sets are shared too.
+                errors["resource"] = (
+                    "YouTube content must use its video's resource. "
+                    "Leave this blank to fill it in automatically."
+                )
         # save() takes the resource from the file, so check against that.
         resource_id = (
             self.resource_file.resource_id
@@ -1213,6 +1221,12 @@ class Content(models.Model):
     def save(self, *args, **kwargs):
         if self.resource_file:
             self.resource = self.resource_file.resource
+        elif self.resource_id is None and (
+            video_id := parse_youtube_video_id(self.url)
+        ):
+            self.resource = get_or_create_youtube_resource(
+                video_id, self.playlist.owner.username
+            )
         super().save(*args, **kwargs)
 
     def can_be_edited_by(self, user):
@@ -1237,10 +1251,7 @@ class Content(models.Model):
         Includes sets the user cannot edit -- sharing is the point -- so callers
         rendering a chooser must mark those rather than assume they are editable.
         """
-        resource = self.resource
-        if not resource:
-            return AnnotationSet.objects.none()
-        sets = AnnotationSet.objects.filter(resource=resource)
+        sets = AnnotationSet.objects.filter(resource=self.resource)
         if user is None:
             return sets
         return [
@@ -1422,10 +1433,9 @@ class Thumbnail(models.Model):
         if self.playlist_id:
             return self.playlist.name
         # YouTube resources have generated names, so the content's title reads better.
-        resource = self.content.resource
-        if resource is None or self.content.is_url_only():
+        if self.content.is_url_only():
             return self.content.title
-        return resource.name
+        return self.content.resource.name
 
     @property
     def text_settings(self):
@@ -2460,3 +2470,8 @@ class ResourceIntakeRequest(models.Model):
 
 # Django only discovers models that core.models imports.
 from .legacy_migration.models import LegacySourceMap  # noqa: E402, F401
+
+# youtube_utils imports from this module, so it has to come after Resource.
+from .youtube_utils import get_or_create_youtube_resource  # noqa: E402
+from .youtube_utils import parse_youtube_video_id  # noqa: E402
+from .youtube_utils import youtube_video_id_for_resource  # noqa: E402

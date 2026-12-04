@@ -28,7 +28,7 @@ def item_problems(item):
         problems.append(Problem(severity, code, message))
 
     content = item.content
-    if content.is_url_only() or not content.resource_id:
+    if content.is_url_only():
         add(
             ERROR,
             "needs_network",
