@@ -93,7 +93,7 @@
 
     // Capturing, so controls that stop their clicks from bubbling still close the menu.
     document.addEventListener("click", (e) => {
-      if (!sidebar.contains(e.target) && !toggleButton.contains(e.target)) {
+      if (!sidebar.contains(e.target)) {
         sidebar.classList.remove('show');
       }
     }, true);

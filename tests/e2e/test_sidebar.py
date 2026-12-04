@@ -35,3 +35,16 @@ def test_sidebar_close_button_sits_on_the_hamburger(logged_in_page, live_server)
 
     close_button.click()
     expect(page.locator(".sidebar")).not_to_be_in_viewport()
+
+
+def test_sidebar_scrolls_to_its_last_link_in_a_short_window(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    page.set_viewport_size({"width": 1280, "height": 300})
+    page.goto(f"{live_server.url}/playlists/")
+
+    page.get_by_role("button", name="Toggle sidebar").click()
+    last_link = page.locator(".sidebar").get_by_role("link", name="Cookie Preferences")
+    last_link.scroll_into_view_if_needed()
+    expect(last_link).to_be_in_viewport()

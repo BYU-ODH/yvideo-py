@@ -946,8 +946,6 @@ button:hover {
 }
 
 .sidebar-toggle {
-    cursor: pointer;
-
     z-index: 1001;
     right: 0;
 
@@ -955,10 +953,14 @@ button:hover {
     flex-direction: column;
     flex-shrink: 0;
     justify-content: center;
+}
 
+/* Sharing one box keeps the sidebar's X exactly on the hamburger it replaces. */
+.sidebar-toggle,
+#sidebar-close {
+    cursor: pointer;
     padding: 0.5rem 0.15rem 0.5rem 0.65rem;
     border: none;
-
     background: none;
 }
 
@@ -1018,7 +1020,10 @@ button:hover {
     left: calc(100% - var(--side-bar-width));
     transform: translateX(1000%);
 
+    overflow-y: auto;
+
     width: var(--side-bar-width);
+    max-height: 100dvh;
     padding: 1rem;
 
     background-color: white;
@@ -1045,10 +1050,8 @@ button:hover {
     background: none;
 }
 
-/* Same box as .sidebar-toggle, so the X lands exactly on the hamburger it replaces. */
+/* The size of the hamburger's bars, so both icons fill the same box. */
 #sidebar-close {
-    cursor: pointer;
-
     position: absolute;
 
     display: grid;
@@ -1057,10 +1060,6 @@ button:hover {
     box-sizing: content-box;
     width: 25px;
     height: 17px;
-    padding: 0.5rem 0.15rem 0.5rem 0.65rem;
-    border: none;
-
-    background: none;
 }
 
 #sidebar-close::before,
