@@ -2738,6 +2738,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
     align-items: center;
 }
 
+.thumbnail-text-group {
+    padding: 0.75rem;
+    border: 1px solid var(--light-grey);
+    border-radius: 8px;
+    background-color: #f4f5f5;
+}
+
 #thumbnail-text {
     flex: 1;
 
@@ -2749,6 +2756,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     /* Two lines of text plus the padding and border every dialog input gets. */
     min-height: calc(2lh + 20px);
+}
+
+#thumbnail-text:disabled {
+    cursor: not-allowed;
+    border-color: var(--light-grey);
+    color: var(--dark-grey);
+    background-color: transparent;
 }
 
 #thumbnail-video {

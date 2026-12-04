@@ -112,10 +112,21 @@ function setupEditor(dialog) {
   }
   form.addEventListener("input", updateStyles);
 
-  // Saving text that matches the default lets the tile follow later renames again.
-  const resetText = form.querySelector("#thumbnail-text-reset");
-  resetText.addEventListener("click", () => {
-    form.text.value = resetText.dataset.defaultText;
+  const useDefaultText = form.querySelector("#thumbnail-use-default-text");
+  const usingDefaultText = () => useDefaultText.getAttribute("aria-checked") === "true";
+  // Brings back the user's own text if they switch the default on and then off again.
+  let customText = form.text.value;
+  useDefaultText.addEventListener("click", () => {
+    const on = !usingDefaultText();
+    useDefaultText.setAttribute("aria-checked", on);
+    form.text.disabled = on;
+    if (on) {
+      customText = form.text.value;
+      form.text.value = useDefaultText.dataset.defaultText;
+    } else {
+      form.text.value = customText;
+      form.text.focus();
+    }
     updateStyles();
   });
 
@@ -190,6 +201,7 @@ function setupEditor(dialog) {
     const saveButton = event.submitter;
     const data = new FormData(form);
     data.set("image_source", imageSource);
+    data.set("use_default_text", usingDefaultText());
     if (imageBlob) {
       data.set("image", imageBlob, "thumbnail.jpg");
     }
