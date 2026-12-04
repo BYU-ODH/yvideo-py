@@ -1,5 +1,16 @@
 {% extends "core/partials/modals/chooser/base.html" %}
 
+{% block title_end %}
+    <button id="overlay-info-open-button"
+            type="button"
+            class="item-form-icon-button"
+            command="show-modal"
+            commandfor="overlay-info-modal"
+            aria-label="What is an overlay?"
+            title="What is an overlay?">
+        <span aria-hidden="true">ⓘ</span>
+    </button>
+{% endblock %}
 {% block chooser_title %}Choose an overlay for this video{% endblock %}
 {% block options %}
     {% if available_overlays %}

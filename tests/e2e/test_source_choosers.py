@@ -106,3 +106,33 @@ def test_a_rejected_subtitle_import_is_cleared_when_the_chooser_closes(
     page.locator("#subtitle-track-view-import").click()
     expect(page.locator("#subtitle-track-import-name")).to_have_value("")
     expect(import_form.locator(".errorlist")).to_have_count(0)
+
+
+def test_the_overlay_chooser_waits_until_a_tool_is_used(
+    logged_in_page, open_editor, demo_content
+):
+    from core.factories import ContentFactory
+
+    content = ContentFactory(
+        playlist=demo_content.playlist,
+        resource_file=demo_content.resource_file,
+        title="No overlay yet",
+    )
+    page = logged_in_page
+    open_editor(content)
+    chooser = page.locator("#overlay-options-modal")
+    expect(chooser).not_to_be_visible()
+
+    page.locator(".annotation-type-add-button[data-annotation-type='skip']").click()
+    expect(chooser).to_be_visible()
+
+    page.locator("#overlay-info-open-button").click()
+    expect(page.locator("#overlay-info-modal")).to_be_visible()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(chooser).not_to_be_visible()
+
+    # New Track sits in the timeline, so it is reachable from the subtitle editor too.
+    page.locator("#annotation-panel-switch").click()
+    page.locator("#timeline-new-track-button").click()
+    expect(chooser).to_be_visible()

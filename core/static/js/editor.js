@@ -2822,19 +2822,18 @@ export class Editor {
     }
 
     handleNoOverlay() {
-      // This is designed to run only when the editor loads to encourage a user to select,
-      // create, or import an overlay
-      const overlayId = this.timelineWrapper.dataset["overlayId"];
-      if (overlayId === '' || overlayId === undefined) {
-        // prevent user from leaving modal if they need to pick an overlay
-        const optionsModal = document.getElementById("overlay-options-modal");
-        const exitButton = optionsModal.querySelector(".close-dialog-button");
-        exitButton.remove();
-
-        // open the overlay options modal
-        const overlayOptionsButton = document.getElementById("open-overlay-options-modal");
-        overlayOptionsButton.click();
+      if (this.timelineWrapper.dataset["overlayId"]) {
+        return;
       }
+      // Capture phase, so the add-item and new-track handlers never run against a missing overlay.
+      document.getElementById("editor-container").addEventListener("click", (e) => {
+        if (!e.target.closest(".annotation-type-add-button, #timeline-new-track-button")) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        document.getElementById("overlay-options-modal").showModal();
+      }, true);
     }
 
     watchForEditsToSomeoneElsesOverlay() {
@@ -2848,7 +2847,7 @@ export class Editor {
       editorContainer.addEventListener("click", (e) => {
         // Keep the menu and its dialogs usable, along with the copy prompt and playback controls.
         if (e.target.closest(`#overlay-copy-prompt, .overlay-selector-wrapper,
-          #overlay-settings-menu-wrapper, #overlay-options-modal,
+          #overlay-settings-menu-wrapper,
           #export-overlay, #video-section, .editor-panel-switch, #subtitle-editor-panel`)) {
           return;
         }

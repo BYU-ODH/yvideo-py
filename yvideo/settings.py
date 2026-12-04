@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 import os
 from pathlib import Path
+import sys
 
 try:
     from . import secret_settings
@@ -25,6 +26,10 @@ except ImportError:
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Tests must not depend on YouTube being reachable. They run under both
+# `manage.py test` (CI) and pytest (local runs and e2e).
+YOUTUBE_TITLE_LOOKUP = not (sys.argv[1:2] == ["test"] or "pytest" in sys.modules)
 
 
 def _resolve_repo_path(raw_value):

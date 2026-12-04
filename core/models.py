@@ -61,6 +61,8 @@ IC_EDITOR_GROUP_NAME = "IC Editors"
 
 
 YOUTUBE_VIDEO_ID_PATTERN = r"[A-Za-z0-9_-]{11}"
+# A YouTube-backed Resource's imdb_id is this prefix followed by the video id.
+YOUTUBE_RESOURCE_ID_PREFIX = "YT"
 
 
 def validate_imdb_id(value):
@@ -73,7 +75,8 @@ def validate_imdb_id(value):
     YouTube video ID.
     """
     if re.fullmatch(
-        rf"(?:tt\d{{7,}}|BYU\d{{10}}|YT{YOUTUBE_VIDEO_ID_PATTERN})", value or ""
+        rf"(?:tt\d{{7,}}|BYU\d{{10}}|{YOUTUBE_RESOURCE_ID_PREFIX}{YOUTUBE_VIDEO_ID_PATTERN})",
+        value or "",
     ):
         return
     raise ValidationError(
@@ -206,6 +209,11 @@ class Resource(models.Model):
     def belongs_to_byu_library(self):
         """Every instructor may reach a resource BYU itself holds a copy of."""
         return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
+
+    @property
+    def is_open_to_instructors(self):
+        """Library copies, and YouTube videos so instructors can share overlays on them."""
+        return self.belongs_to_byu_library or bool(youtube_video_id_for_resource(self))
 
     def normalize_text_fields(self):
         for field in self._meta.fields:
@@ -349,7 +357,7 @@ class User(AbstractUser):
             return True
         if ResourceAccess.objects.filter(user=self, resource=resource).exists():
             return True
-        if self.is_instructor and resource.belongs_to_byu_library:
+        if self.is_instructor and resource.is_open_to_instructors:
             return True
         # Write access on a playlist inherits that playlist owner's resource access,
         # scoped to the owner rather than the playlist, so a collaborator can reach
@@ -373,8 +381,10 @@ class User(AbstractUser):
         )
         visible = granted | inherited
         if self.is_instructor:
-            visible |= models.Q(checked_out_from_hbll=True) | models.Q(
-                checked_out_from_other_byu_library=True
+            visible |= (
+                models.Q(checked_out_from_hbll=True)
+                | models.Q(checked_out_from_other_byu_library=True)
+                | models.Q(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
             )
         return Resource.objects.filter(visible).distinct()
 
@@ -957,11 +967,6 @@ class Overlay(SharedOwnedObject):
             with transaction.atomic():
                 resource = content.resource
 
-                if not resource:
-                    raise ValueError(
-                        "Content must be associated with a resource to create an Overlay"
-                    )
-
                 overlay_to_copy = None
                 if overlay_json is None and overlay_id_to_copy:
                     overlay_to_copy = cls.objects.get(pk=overlay_id_to_copy)
@@ -1151,11 +1156,11 @@ class Content(models.Model):
         null=True,
         blank=True,
     )
+    # Blank in forms because save() fills it in from the file or YouTube URL.
     resource = models.ForeignKey(
         Resource,
         on_delete=models.CASCADE,
         related_name="contents",
-        null=True,
         blank=True,
     )
     overlay = models.ForeignKey(
@@ -1203,9 +1208,7 @@ class Content(models.Model):
 
     @property
     def extended_display_name(self):
-        resource = self.resource or "unknown resource"
-        imdb_id = self.resource.imdb_id if self.resource else "unknown imdb_id"
-        return f"{self.title}: {resource} | {imdb_id}"
+        return f"{self.title}: {self.resource} | {self.resource.imdb_id}"
 
     def clean(self):
         super().clean()
@@ -1223,6 +1226,21 @@ class Content(models.Model):
             errors["resource_file"] = (
                 "The playlist owner doesn't have access to this file's resource."
             )
+        elif not self.resource_file_id:
+            video_id = parse_youtube_video_id(self.url)
+            if video_id is None:
+                errors["url"] = (
+                    "Content without a resource file needs a YouTube video URL."
+                )
+            elif (
+                self.resource_id
+                and youtube_video_id_for_resource(self.resource) != video_id
+            ):
+                # The same video shares one resource, so its overlays are shared too.
+                errors["resource"] = (
+                    "YouTube content must use its video's resource. "
+                    "Leave this blank to fill it in automatically."
+                )
         # save() takes the resource from the file, so check against that.
         resource_id = (
             self.resource_file.resource_id
@@ -1244,6 +1262,12 @@ class Content(models.Model):
     def save(self, *args, **kwargs):
         if self.resource_file:
             self.resource = self.resource_file.resource
+        elif video_id := parse_youtube_video_id(self.url):
+            self.url = youtube_watch_url(video_id)
+            if self.resource_id is None:
+                self.resource = get_or_create_youtube_resource(
+                    video_id, self.playlist.owner.username
+                )
         super().save(*args, **kwargs)
 
     def can_be_edited_by(self, user):
@@ -1268,10 +1292,7 @@ class Content(models.Model):
         Includes overlays the user cannot edit -- sharing is the point -- so callers
         rendering a chooser must mark those rather than assume they are editable.
         """
-        resource = self.resource
-        if not resource:
-            return Overlay.objects.none()
-        overlays = Overlay.objects.filter(resource=resource)
+        overlays = Overlay.objects.filter(resource=self.resource)
         if user is None:
             return overlays
         return [overlay for overlay in overlays if overlay.can_be_read_by(user)]
@@ -1448,11 +1469,10 @@ class Thumbnail(models.Model):
     def default_text(self):
         if self.playlist_id:
             return self.playlist.name
-        # YouTube resources have generated names, so the content's title reads better.
-        resource = self.content.resource
-        if resource is None or self.content.is_url_only():
+        # The instructor's title for a YouTube video reads better than the video's own.
+        if self.content.is_url_only():
             return self.content.title
-        return resource.name
+        return self.content.resource.name
 
     @property
     def text_settings(self):
@@ -2520,3 +2540,9 @@ class ResourceIntakeRequest(ReviewedRequest):
 
 # Django only discovers models that core.models imports.
 from .legacy_migration.models import LegacySourceMap  # noqa: E402, F401
+
+# youtube_utils imports from this module, so it has to come after Resource.
+from .youtube_utils import get_or_create_youtube_resource  # noqa: E402
+from .youtube_utils import parse_youtube_video_id  # noqa: E402
+from .youtube_utils import youtube_video_id_for_resource  # noqa: E402
+from .youtube_utils import youtube_watch_url  # noqa: E402
