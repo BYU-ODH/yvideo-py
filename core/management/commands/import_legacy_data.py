@@ -74,6 +74,7 @@ class Command(BaseCommand):
         )
         self._warn_users_without_netid()
         self._warn_unusable_url_contents(importer.unusable_url_contents)
+        self._warn_untitled_youtube_videos(importer.untitled_youtube_videos)
         self.stdout.write(
             self.style.SUCCESS(
                 "Import committed. Run import_legacy_media to transfer files and subtitles."
@@ -110,5 +111,15 @@ class Command(BaseCommand):
                         f"  {legacy_id} {title!r}: {url}"
                         for legacy_id, title, url in contents
                     )
+                )
+            )
+
+    def _warn_untitled_youtube_videos(self, video_ids):
+        if video_ids:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(video_ids)} YouTube video(s) are named 'Untitled' because "
+                    "YouTube didn't return their title (unreachable, private, or "
+                    "removed): " + ", ".join(sorted(video_ids))
                 )
             )

@@ -53,6 +53,16 @@ class LegacyContentImportTests(TransactionTestCase):
         self.assertEqual(len(resources), 1)
         self.assertEqual(resources.pop().imdb_id, "YTeHEsJyVQn3w")
 
+    def test_videos_youtube_has_no_title_for_are_reported(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            add_url_content(db, "k1", "c1", "https://youtu.be/eHEsJyVQn3w")
+
+        output = self.import_source(source)
+
+        self.assertIn("named 'Untitled'", output)
+        self.assertIn("eHEsJyVQn3w", output)
+
     def test_url_content_without_a_youtube_video_is_reported_and_left_out(self):
         source = make_legacy_source(self)
         with sqlite3.connect(source) as db:

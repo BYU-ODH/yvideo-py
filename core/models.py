@@ -1221,12 +1221,12 @@ class Content(models.Model):
     def save(self, *args, **kwargs):
         if self.resource_file:
             self.resource = self.resource_file.resource
-        elif self.resource_id is None and (
-            video_id := parse_youtube_video_id(self.url)
-        ):
-            self.resource = get_or_create_youtube_resource(
-                video_id, self.playlist.owner.username
-            )
+        elif video_id := parse_youtube_video_id(self.url):
+            self.url = youtube_watch_url(video_id)
+            if self.resource_id is None:
+                self.resource = get_or_create_youtube_resource(
+                    video_id, self.playlist.owner.username
+                )
         super().save(*args, **kwargs)
 
     def can_be_edited_by(self, user):
@@ -1432,7 +1432,7 @@ class Thumbnail(models.Model):
     def default_text(self):
         if self.playlist_id:
             return self.playlist.name
-        # YouTube resources have generated names, so the content's title reads better.
+        # The instructor's title for a YouTube video reads better than the video's own.
         if self.content.is_url_only():
             return self.content.title
         return self.content.resource.name
@@ -2475,3 +2475,4 @@ from .legacy_migration.models import LegacySourceMap  # noqa: E402, F401
 from .youtube_utils import get_or_create_youtube_resource  # noqa: E402
 from .youtube_utils import parse_youtube_video_id  # noqa: E402
 from .youtube_utils import youtube_video_id_for_resource  # noqa: E402
+from .youtube_utils import youtube_watch_url  # noqa: E402

@@ -17,7 +17,8 @@ def give_contents_a_resource(apps, schema_editor):
             content.resource, _ = Resource.objects.get_or_create(
                 imdb_id=f"YT{video_id}",
                 defaults={
-                    "name": f"YouTube: {video_id}",
+                    "name": "Untitled",
+                    "name_disambiguator": f"YouTube {video_id}",
                     "media_type": "www",
                     "requester_username": content.playlist.owner.username,
                 },

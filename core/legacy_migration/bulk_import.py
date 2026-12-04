@@ -32,6 +32,7 @@ from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
 from ..utils import normalize_whitespace
+from ..youtube_utils import UNTITLED_NAME
 from ..youtube_utils import get_or_create_youtube_resource
 from ..youtube_utils import parse_youtube_video_id
 from . import LEGACY_USERNAME_PREFIX
@@ -181,6 +182,7 @@ class LegacyBulkImporter:
         }
         self.skipped_users = {}
         self.unusable_url_contents = []
+        self.untitled_youtube_videos = set()
         self._annotation_set_has_retired_column = None
         self.context = "configuration"
 
@@ -969,6 +971,8 @@ class LegacyBulkImporter:
         if video_id:
             # The same video shares one resource across playlists, as in the app.
             resource = get_or_create_youtube_resource(video_id, playlist.owner.username)
+            if resource.name == UNTITLED_NAME:
+                self.untitled_youtube_videos.add(video_id)
         elif file is not None:
             resource = file.resource
         else:

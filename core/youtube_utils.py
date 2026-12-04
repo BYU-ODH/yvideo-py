@@ -1,16 +1,24 @@
 """Helpers for detecting and provisioning YouTube-backed Content."""
 
+import logging
 import re
 from urllib.parse import parse_qs
 from urllib.parse import urlparse
 
+import requests
+
 from .models import YOUTUBE_VIDEO_ID_PATTERN
 from .models import Resource
+
+logger = logging.getLogger(__name__)
 
 _ID_RE = re.compile(YOUTUBE_VIDEO_ID_PATTERN)
 
 # The prefix a YouTube-backed Resource's imdb_id carries, ahead of the video id itself.
 RESOURCE_ID_PREFIX = "YT"
+
+# A YouTube Resource's name when YouTube couldn't tell us the video's title.
+UNTITLED_NAME = "Untitled"
 
 
 def parse_youtube_video_id(url):
@@ -54,6 +62,25 @@ def parse_youtube_video_id(url):
     return None
 
 
+def youtube_watch_url(video_id):
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def fetch_youtube_title(video_id):
+    """The video's title on YouTube, or None if YouTube can't be reached or won't say."""
+    try:
+        response = requests.get(
+            "https://www.youtube.com/oembed",
+            params={"url": youtube_watch_url(video_id), "format": "json"},
+            timeout=5,
+        )
+        response.raise_for_status()
+        return response.json().get("title")
+    except requests.RequestException as e:
+        logger.warning(f"Could not fetch YouTube title for {video_id}: {e}")
+        return None
+
+
 def youtube_video_id_for_resource(resource):
     """The video id a Resource is the YouTube-backed record for, or None if it isn't one."""
     imdb_id = resource.imdb_id or ""
@@ -90,12 +117,18 @@ def get_or_create_youtube_resource(video_id, requester_username):
     across multiple playlists shares one Resource - and therefore one
     annotation-set pool - while different videos never share.
     """
-    resource, _ = Resource.objects.get_or_create(
-        imdb_id=f"{RESOURCE_ID_PREFIX}{video_id}",
-        defaults={
-            "name": f"YouTube: {video_id}",
-            "media_type": Resource.MediaType.WEB,
-            "requester_username": requester_username,
-        },
-    )
+    imdb_id = f"{RESOURCE_ID_PREFIX}{video_id}"
+    resource = Resource.objects.filter(imdb_id=imdb_id).first()
+    if resource is None:
+        title = fetch_youtube_title(video_id)
+        resource, _ = Resource.objects.get_or_create(
+            imdb_id=imdb_id,
+            defaults={
+                "name": (title or "").strip()[:255] or UNTITLED_NAME,
+                # Video titles aren't unique, so the id keeps the name unique.
+                "name_disambiguator": f"YouTube {video_id}",
+                "media_type": Resource.MediaType.WEB,
+                "requester_username": requester_username,
+            },
+        )
     return resource

@@ -1,4 +1,5 @@
 import json
+from unittest import mock
 
 from django.test import TestCase
 from django.test import modify_settings
@@ -62,22 +63,29 @@ class ParseYoutubeVideoIdTests(TestCase):
 
 
 class GetOrCreateYoutubeResourceTests(TestCase):
-    def test_creates_resource_with_correct_fields(self):
-        resource = get_or_create_youtube_resource("abcdefghijk", "123456789")
+    def test_creates_resource_named_after_the_video(self):
+        with mock.patch(
+            "core.youtube_utils.fetch_youtube_title",
+            return_value="Deaf Community Divided",
+        ):
+            resource = get_or_create_youtube_resource("abcdefghijk", "123456789")
 
-        self.assertEqual(resource.name, "YouTube: abcdefghijk")
+        self.assertEqual(str(resource), "Deaf Community Divided (YouTube abcdefghijk)")
         self.assertEqual(resource.media_type, Resource.MediaType.WEB)
         self.assertEqual(resource.requester_username, "123456789")
         self.assertEqual(resource.imdb_id, "YTabcdefghijk")
+
+    def test_an_unreachable_youtube_still_creates_the_resource(self):
+        with mock.patch("core.youtube_utils.fetch_youtube_title", return_value=None):
+            resource = get_or_create_youtube_resource("abcdefghijk", "123456789")
+
+        self.assertEqual(str(resource), "Untitled (YouTube abcdefghijk)")
 
     def test_same_video_id_dedupes_to_one_resource(self):
         first = get_or_create_youtube_resource("abcdefghijk", "123456789")
         second = get_or_create_youtube_resource("abcdefghijk", "987654321")
 
         self.assertEqual(first.pk, second.pk)
-        self.assertEqual(
-            Resource.objects.filter(name="YouTube: abcdefghijk").count(), 1
-        )
 
     def test_different_video_ids_get_different_resources(self):
         first = get_or_create_youtube_resource("abcdefghijk", "123456789")
@@ -173,13 +181,13 @@ class CreateContentFromUrlViewTests(TestCase):
 
     def test_owner_can_create_youtube_content(self):
         self.client.force_login(self.owner)
-        response = self._post()
+        response = self._post(url="https://youtu.be/eHEsJyVQn3w?si=abc123")
 
         self.assertEqual(response.status_code, 200)
         content = Content.objects.get(playlist=self.playlist, title="A YouTube Video")
         self.assertTrue(content.is_url_only())
         self.assertEqual(content.url, "https://www.youtube.com/watch?v=eHEsJyVQn3w")
-        self.assertEqual(content.resource.name, "YouTube: eHEsJyVQn3w")
+        self.assertEqual(content.resource.imdb_id, "YTeHEsJyVQn3w")
 
     def test_non_owner_non_admin_is_rejected(self):
         other_user = UserFactory()
@@ -229,8 +237,7 @@ class CreateContentFromUrlViewTests(TestCase):
         self._post(title="First")
         self._post(playlist_id=other_playlist.pk, title="Second")
 
-        resources = Resource.objects.filter(name="YouTube: eHEsJyVQn3w")
-        self.assertEqual(resources.count(), 1)
+        self.assertEqual(Resource.objects.filter(imdb_id="YTeHEsJyVQn3w").count(), 1)
         first_content = Content.objects.get(playlist=self.playlist, title="First")
         second_content = Content.objects.get(playlist=other_playlist, title="Second")
         self.assertEqual(first_content.resource, second_content.resource)

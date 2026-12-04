@@ -1142,17 +1142,9 @@ def create_content_from_youtube_url(request, playlist):
         logger.error("Failed to create new content due to missing Playlist")
         return HttpResponseBadRequest()
     except IntegrityError as e:
-        # Resource.name is unique, and the get-or-create above keys on imdb_id, so a Resource
-        # that already carries this video's generated name under a *different* id lands here.
-        # Reported rather than swallowed as a 500: it is fixable (rename the other Resource),
-        # and only an admin can fix it, so the message has to reach someone.
-        logger.error(
-            f"Could not provision a Resource for YouTube video {video_id}: {e}"
-        )
+        logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "A resource already exists under the name this video would use. An "
-            "administrator needs to rename it before this video can be added.",
-            status=409,
+            "This playlist already has content with that title.", status=409
         )
     except Exception as e:
         logger.error(
