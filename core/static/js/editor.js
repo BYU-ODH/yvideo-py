@@ -2895,12 +2895,6 @@ export class Editor {
       const subtitlesPanel = document.getElementById("subtitle-editor-panel");
       const annotationPanelSwitchButton = document.getElementById("annotation-panel-switch");
       const subtitlePanelSwitchButton = document.getElementById("subtitle-panel-switch");
-      // All four are absent for YouTube-backed content, which has no subtitle editor to switch
-      // to - see annotation_panel.html. Returning rather than throwing matters: this runs during
-      // editor init, so a missing button here would take the whole editor down with it.
-      if (!annotationPanel || !subtitlesPanel || !annotationPanelSwitchButton || !subtitlePanelSwitchButton) {
-        return;
-      }
       const togglePanelVisiblity = () => {
         annotationPanel.classList.toggle("editor-annotation-panel-hidden");
         annotationPanel.classList.toggle("editor-annotation-panel-visible");
