@@ -1,0 +1,15 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Copy an existing overlay{% endblock %}
+{% block pane_body %}
+    <div class="column-flex">
+        {% include 'core/partials/overlay_selector.html' with selector_id="copy-from-overlay-selector" %}
+
+        <div class="column-flex-half-gap">
+            <label for="copy-from-overlay-name">Overlay name:</label>
+            <input type="text" id="copy-from-overlay-name">
+        </div>
+    </div>
+    <button id="overlay-copy-from-button"
+            class="blue-button chooser-submit-button">Create</button>
+{% endblock %}

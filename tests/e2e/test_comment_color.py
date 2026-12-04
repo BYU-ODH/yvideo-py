@@ -18,7 +18,7 @@ def _open_comment(page, open_editor):
     content = open_editor()
     annotation = CommentAnnotation.objects.get(
         name=SEEDED_COMMENT,
-        track__annotation_set=content.annotation_set,
+        track__overlay=content.overlay,
         active=True,
     )
     page.locator(f"#comment-{annotation.id} .track-item-content").click()
@@ -37,7 +37,7 @@ def _wait_for_saved_color(page, content, expected):
         try:
             return set(
                 CommentAnnotation.objects.filter(
-                    track__annotation_set=content.annotation_set,
+                    track__overlay=content.overlay,
                     name=SEEDED_COMMENT,
                     active=True,
                 ).values_list("font_color", flat=True)

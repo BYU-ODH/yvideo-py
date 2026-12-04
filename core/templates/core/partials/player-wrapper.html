@@ -9,7 +9,7 @@
     {% else %}
         {% comment %}
         playsinline (+ the legacy webkit- spelling) keeps iOS from handing playback to the OS
-        fullscreen player, where our #annotation-box overlay is not composited and blurs would
+        fullscreen player, where our #annotation-box is not composited and blurs would
         silently not apply. disableRemotePlayback does the same for AirPlay/Cast.
         {% endcomment %}
         <video id="video-player"

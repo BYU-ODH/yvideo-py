@@ -1,4 +1,4 @@
-"""Subtitle tracks are shared the way annotation sets are (#502).
+"""Subtitle tracks are shared the way overlays are (#502).
 
 A content shows only the tracks its editors attached. Any instructor with access to the
 resource may attach another instructor's track, copy it into their own editable version,

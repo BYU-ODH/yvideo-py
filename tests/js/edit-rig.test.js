@@ -10,7 +10,7 @@ import {
   movedRect,
   nudgeDelta,
   pointWithin,
-} from "../../core/static/js/overlay-rig.js";
+} from "../../core/static/js/edit-rig.js";
 
 const FRAME = { x: 100, y: 50, width: 400, height: 200 };
 

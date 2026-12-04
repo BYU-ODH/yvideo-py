@@ -20,7 +20,7 @@ def _enable_clips_only_on_birds_overview():
 
 def _enable_clips_only_on_content_with_no_clips():
     # "Birds Draft Discussion" shares the real birds.mp4 file but has no
-    # annotation_set at all, so it has zero clips.
+    # overlay at all, so it has zero clips.
     content = Content.objects.get(title="Birds Draft Discussion")
     content.clips_only = True
     content.save()

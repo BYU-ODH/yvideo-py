@@ -9,11 +9,11 @@ from django.urls import reverse
 
 from core.dev_features import DEMO_ADMIN_USERNAME
 from core.dev_seed import seed_demo_data
-from core.models import AnnotationSet
 from core.models import BlurAnnotation
 from core.models import CommentAnnotation
 from core.models import Content
 from core.models import MuteAnnotation
+from core.models import Overlay
 from core.models import Playlist
 from core.models import PlaylistRole
 from core.models import PlaylistUserAccess
@@ -87,21 +87,15 @@ class DemoSeedDataTests(TestCase):
 
     def test_seed_creates_track_based_editor_data_for_fixture_covered_models(self):
         admin_user = User.objects.get(username=DEMO_ADMIN_USERNAME)
-        birds_annotation_set = AnnotationSet.objects.get(
-            name="Professor Ada Birds Annotations"
-        )
-        grid_annotation_set = AnnotationSet.objects.get(
-            name="Professor Ben Grid Annotations"
-        )
+        birds_overlay = Overlay.objects.get(name="Professor Ada Birds Overlay")
+        grid_overlay = Overlay.objects.get(name="Professor Ben Grid Overlay")
         birds_track = Track.objects.get(
-            annotation_set=birds_annotation_set,
+            overlay=birds_overlay,
             name="Track 1",
         )
-        grid_track = Track.objects.get(
-            annotation_set=grid_annotation_set, name="Track 1"
-        )
+        grid_track = Track.objects.get(overlay=grid_overlay, name="Track 1")
 
-        self.assertEqual(AnnotationSet.objects.count(), 2)
+        self.assertEqual(Overlay.objects.count(), 2)
         self.assertEqual(Track.objects.count(), 2)
         self.assertEqual(MuteAnnotation.objects.filter(active=True).count(), 2)
         self.assertEqual(
@@ -118,10 +112,10 @@ class DemoSeedDataTests(TestCase):
             CommentAnnotation.objects.filter(active=True, track=grid_track).count(), 1
         )
         # Edit rights are derived, not stored: the seeded TA holds PlaylistRole.COLLABORATOR
-        # on a playlist Professor Ada owns, which is what makes this set editable for them.
+        # on a playlist Professor Ada owns, which is what makes this overlay editable for them.
         teaching_assistant = User.objects.get(username="111225555")
-        self.assertTrue(birds_annotation_set.can_be_edited_by(teaching_assistant))
-        self.assertTrue(birds_annotation_set.can_be_edited_by(admin_user))
+        self.assertTrue(birds_overlay.can_be_edited_by(teaching_assistant))
+        self.assertTrue(birds_overlay.can_be_edited_by(admin_user))
         # The two seeded blurs are the fixture the blur geometry and editing work is verified
         # against, so assert their shape here: one stationary, one moving.
         watermark_blur = BlurAnnotation.objects.get(
@@ -174,11 +168,11 @@ class DemoSeedDataTests(TestCase):
                         blur_anchor_point.y + blur_anchor_point.height, 100
                     )
         self.assertFalse(
-            grid_annotation_set.can_be_edited_by(User.objects.get(username="111227777"))
+            grid_overlay.can_be_edited_by(User.objects.get(username="111227777"))
         )
         self.assertTrue(
             ResourceFile.objects.filter(
-                resource__name="Grid Overlay",
+                resource__name="Grid Border",
                 burned_in_subtitles_language__bcp47="es",
             ).exists()
         )
