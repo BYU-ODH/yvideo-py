@@ -254,10 +254,12 @@ document.addEventListener("DOMContentLoaded", function () {
 {% endblock %}
 {% block submit_buttons_bottom %}
     {{ block.super }}
-    <div class="submit-row">
-        <input type="submit"
-               value="{% translate 'Approve request' %}"
-               name="_approve_request"
-               class="default">
-    </div>
+    {% if original.status != "approved" %}
+        <div class="submit-row">
+            <input type="submit"
+                   value="{% translate 'Approve request' %}"
+                   name="_approve_request"
+                   class="default">
+        </div>
+    {% endif %}
 {% endblock %}
