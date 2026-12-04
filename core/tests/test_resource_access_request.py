@@ -147,7 +147,6 @@ class ResourceAccessRequestTests(TestCase):
         agreement = Version.objects.get_for_model(ResourceAccessRequest).get(
             revision__user=self.instructor
         )
-        self.assertEqual(agreement.revision.user, self.instructor)
         self.assertTrue(agreement.field_dict["acknowledged_compliance"])
         self.assertTrue(agreement.field_dict["acknowledged_fair_use_limitation"])
         self.client.force_login(self.instructor)

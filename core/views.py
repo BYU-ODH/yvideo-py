@@ -1565,21 +1565,21 @@ def request_resource(request):
                 NON_FIELD_ERRORS, code="unique_together"
             )
 
-        for field_name in form.errors:
-            if field_name in form.fields:
-                widget = form.fields[field_name].widget
-                widget.attrs["class"] = (
-                    f"{widget.attrs.get('class', '')} invalid-input".strip()
-                )
+        invalid_fields = [name for name in form.errors if name in form.fields]
         if title_collision_error:
-            for field_name in ("resource_title", "resource_name_disambiguator"):
-                widget = form.fields[field_name].widget
-                widget.attrs["class"] = (
-                    f"{widget.attrs.get('class', '')} invalid-input".strip()
+            title_fields = ["resource_title", "resource_name_disambiguator"]
+            invalid_fields += title_fields
+            for field_name in title_fields:
+                form.fields[field_name].widget.attrs["aria-describedby"] = (
+                    "title-collision-error"
                 )
-                widget.attrs["aria-describedby"] = "title-collision-error"
             # The page reloads at the top, far from the form.
             form.fields["resource_title"].widget.attrs["autofocus"] = True
+        for field_name in invalid_fields:
+            widget = form.fields[field_name].widget
+            widget.attrs["class"] = (
+                f"{widget.attrs.get('class', '')} invalid-input".strip()
+            )
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
 

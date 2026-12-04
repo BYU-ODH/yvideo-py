@@ -12,9 +12,6 @@ if (form) {
     }
   };
   form.addEventListener("submit", (event) => {
-    for (const group of form.querySelectorAll(groupSelector)) {
-      group.classList.remove("resource-intake-field-error");
-    }
     const fields = [...form.elements].filter((field) => field.willValidate);
     for (const field of fields) {
       flag(field, !field.checkValidity());
