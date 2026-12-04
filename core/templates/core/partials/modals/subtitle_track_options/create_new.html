@@ -1,0 +1,26 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Create new subtitles{% endblock %}
+{% block pane_body %}
+    <form id="subtitle-track-create-form"
+          class="subtitle-track-creation-form column-flex"
+          action="{% url 'create_subtitle_track' content_id %}"
+          method="post">
+        {% csrf_token %}
+        <input type="hidden" name="create_mode" value="empty">
+        {{ create_form.non_field_errors }}
+        <div class="column-flex-half-gap">
+            {{ create_form.name.label_tag }}
+            {{ create_form.name }}
+            {{ create_form.name.errors }}
+        </div>
+        <div class="column-flex-half-gap">
+            {{ create_form.language.label_tag }}
+            {{ create_form.language }}
+            {{ create_form.language.errors }}
+        </div>
+        <button id="subtitle-track-create-button"
+                type="submit"
+                class="blue-button chooser-submit-button">Create</button>
+    </form>
+{% endblock %}

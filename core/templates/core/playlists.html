@@ -12,16 +12,7 @@
                  class="landing-page-playlist-list column-flex">
                 <header class="playlists-header row-flex flex-apart-aligned">
                     <h2>My Playlists</h2>
-                    <div class="search-wrapper">
-                        <input type="text"
-                               id="playlists-search"
-                               class="list-search-input"
-                               placeholder="Search my playlists"
-                               aria-label="Search my playlists">
-                        <img src="{% static 'img/search-icon.svg' %}"
-                             class="search-icon"
-                             alt="search">
-                    </div>
+                    {% include "core/partials/search_wrapper.html" with input_id="playlists-search" aria_label="Search my playlists" placeholder="Search my playlists" only %}
                 </header>
                 {% include "core/partials/modals/add_new_playlist.html" with dialog_id="add-new-playlist-dialog" %}
 
@@ -44,16 +35,7 @@
                  class="landing-page-playlist-list column-flex">
                 <header class="playlists-header row-flex flex-apart-aligned">
                     <h2>Playlists I'm a collaborator on</h2>
-                    <div class="search-wrapper">
-                        <input type="text"
-                               id="collaborator-playlists-search-input"
-                               class="list-search-input"
-                               placeholder="Search collaborator playlists"
-                               aria-label="Search collaborator playlists">
-                        <img src="{% static 'img/search-icon.svg' %}"
-                             class="search-icon"
-                             alt="search">
-                    </div>
+                    {% include "core/partials/search_wrapper.html" with input_id="collaborator-playlists-search-input" aria_label="Search collaborator playlists" placeholder="Search collaborator playlists" only %}
                 </header>
                 <div class="playlists-list-content">
                     {% for playlist in collaborator_playlists %}

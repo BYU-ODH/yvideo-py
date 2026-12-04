@@ -91,7 +91,7 @@ export class PendingNudge {
 export function createRig({ id, label, title, keyShortcuts, handles, handleClass }) {
   const rig = document.createElement("div");
   rig.id = id;
-  rig.className = "overlay-rig";
+  rig.className = "edit-rig";
   rig.tabIndex = 0;
   rig.hidden = true;
   rig.setAttribute("role", "group");
@@ -100,7 +100,7 @@ export function createRig({ id, label, title, keyShortcuts, handles, handleClass
   rig.title = title;
   for (const name of handles) {
     const handle = document.createElement("div");
-    handle.className = `overlay-resize-handle ${handleClass}`;
+    handle.className = `rig-resize-handle ${handleClass}`;
     handle.dataset["handle"] = name;
     rig.appendChild(handle);
   }

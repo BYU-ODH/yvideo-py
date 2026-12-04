@@ -1,0 +1,9 @@
+<div id="{{ pane_id }}" class="chooser-pane hidden">
+    <button type="button" class="chooser-back cancel-button">Back</button>
+    <h3>
+        {% block pane_title %}{% endblock %}
+    </h3>
+    <div class="chooser-pane-body column-flex">
+        {% block pane_body %}{% endblock %}
+    </div>
+</div>

@@ -10,6 +10,7 @@ from core.factories import ContentFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import UserFactory
+from core.models import Playlist
 from core.models import Thumbnail
 from core.youtube_utils import get_or_create_youtube_resource
 
@@ -42,14 +43,15 @@ class ThumbnailTests(TestCase):
             thumbnail_form(**overrides),
         )
 
-    def test_creating_a_playlist_points_to_its_thumbnail_editor(self):
-        response = self.client.post(
+    def test_new_playlist_thumbnail_editor_prefills_its_name(self):
+        self.client.post(
             reverse("create_playlist"),
             json.dumps({"name": "New playlist"}),
             content_type="application/json",
         )
 
-        editor_url = response.json()["thumbnail_editor_url"]
+        playlist = Playlist.objects.get(name="New playlist", owner=self.owner)
+        editor_url = reverse("playlist_thumbnail_editor", args=[playlist.pk])
         editor = self.client.get(editor_url)
         self.assertContains(editor, ">New playlist</textarea>")
 

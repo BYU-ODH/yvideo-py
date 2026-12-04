@@ -138,7 +138,7 @@ class Command(BaseCommand):
         )
         if existing and existing.resource_id != resource_file.resource_id:
             # Repointing would move the content to another resource and
-            # detach it from its subtitles and annotation sets.
+            # detach it from its subtitles and overlays.
             raise SkipItem(
                 f"Same bytes as ResourceFile {existing.pk} in another "
                 "resource; needs manual review."

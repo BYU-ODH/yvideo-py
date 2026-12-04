@@ -11,7 +11,6 @@ from django.test import override_settings
 from django.utils import timezone
 import xxhash
 
-from core.factories import AnnotationSetFactory
 from core.factories import BlankAnnotationFactory
 from core.factories import BlurAnchorPointFactory
 from core.factories import BlurAnnotationFactory
@@ -19,6 +18,7 @@ from core.factories import ClipFactory
 from core.factories import CommentAnnotationFactory
 from core.factories import ContentFactory
 from core.factories import MuteAnnotationFactory
+from core.factories import OverlayFactory
 from core.factories import PlaylistFactory
 from core.factories import ResourceFactory
 from core.factories import SubtitleFactory
@@ -151,13 +151,11 @@ def make_film(editor, playlist, title, *, with_annotations=True, with_subtitles=
         ResourceAccess.objects.get_or_create(user=user, resource=resource)
     master = make_master(resource)
     sd = make_sd_file(master)
-    annotation_set = None
+    overlay = None
     if with_annotations:
-        annotation_set = AnnotationSetFactory(resource=resource, owner=playlist.owner)
-        track = TrackFactory(annotation_set=annotation_set, name="Track 1")
-        second = TrackFactory(
-            annotation_set=annotation_set, name="Track 2", stack_position=1
-        )
+        overlay = OverlayFactory(resource=resource, owner=playlist.owner)
+        track = TrackFactory(overlay=overlay, name="Track 1")
+        second = TrackFactory(overlay=overlay, name="Track 2", stack_position=1)
         skip = SkipAnnotation.objects.create(
             track=track, name="Logo", start_time=1, end_time=3
         )
@@ -178,13 +176,14 @@ def make_film(editor, playlist, title, *, with_annotations=True, with_subtitles=
         title=title,
         playlist=playlist,
         resource_file=sd,
-        annotation_set=annotation_set,
+        overlay=overlay,
         grant_owner_resource_access=False,
     )
     if with_subtitles:
         subtitle = SubtitleFactory(
             resource=resource, owner=playlist.owner, name=f"{title} English"
         )
+        content.subtitle_tracks.add(subtitle)
         content.default_subtitle_track = subtitle
         content.save()
     return content

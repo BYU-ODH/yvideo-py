@@ -116,7 +116,7 @@ class ICProgramItem(models.Model):
     timing_verified = models.BooleanField(
         default=False,
         help_text=(
-            "An IC editor checked that the annotations line up with the projection "
+            "An IC editor checked that the overlay lines up with the projection "
             "master, even though the editing file was not transcoded from it."
         ),
     )

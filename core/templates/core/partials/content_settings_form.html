@@ -1,32 +1,51 @@
 {% load static %}
 
-<div id="content-settings-form" class="column-flex">
-    <input id="content-id-input" hidden disabled value="{{ content.id }}">
+{% url 'update_content' content.id as toggle_update_url %}
+<div id="content-settings-form"
+     class="column-flex"
+     data-update-url="{{ toggle_update_url }}"
+     data-content-has-clips="{{ content_has_clips|yesno:'true,false' }}">
+    <input id="content-id-input"
+           type="hidden"
+           hidden
+           disabled
+           value="{{ content.id }}">
     <input id="playlist-id-input"
+           type="hidden"
            hidden
            disabled
            value="{{ content.playlist_id }}">
     <div class="column-flex">
-        <div class="content-settings-form-group">
-            <label for="content-title">Title:</label>
-            <input id="content-title" type="text" value="{{ content.title }}">
+        <div id="content-settings-description-wrapper"
+             class="content-settings-form-group column-flex">
+            <label for="content-description">Description:</label>
+            <textarea id="content-description" rows="4">{{ content.description }}</textarea>
         </div>
-        <div class="content-settings-form-group">
-            <label for="published">Published:</label>
-            <input id="published"
-                   type="checkbox"
-                   {% if content.published %}checked{% endif %}>
+        <div class="content-settings-form-group row-flex">
+            <label id="content-default-sub-track-label"
+                   for="content-default-subtitle-track">Default subtitle track:</label>
+            {% if subtitle_options %}
+                <select id="content-default-subtitle-track"
+                        data-saved-value="{{ content.default_subtitle_track_id|default_if_none:'' }}">
+                    <option value=""
+                            {% if not content.default_subtitle_track_id %} selected{% endif %}>Select a subtitle track</option>
+                    {% for subtitle in subtitle_options %}
+                        <option value="{{ subtitle.id }}"
+                                {% if subtitle.id == content.default_subtitle_track_id %} selected{% endif %}>{{ subtitle.name }}</option>
+                    {% endfor %}
+                </select>
+            {% else %}
+                <p>No subtitle tracks are available for this content. Please create one in the content editor.</p>
+            {% endif %}
         </div>
-        <div class="content-settings-options">
-            <div class="content-settings-form-group">
-                <label for="allow-definitions">Allow definitions:</label>
-                <input id="allow-definitions"
-                       type="checkbox"
-                       {% if content.allow_definitions %}checked{% endif %}>
+        <div class="content-setting-toggles">
+            <div class="content-setting-group">
+                <label for="content-allow-defs-setting">Allow definitions:</label>
+                {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-defs-setting" field="allow_definitions" update_url=toggle_update_url checked=content.allow_definitions aria_label="Allow definitions" only %}
             </div>
-            <div class="content-settings-form-group">
+            <div class="content-setting-group">
                 <div class="label-with-info">
-                    <label for="allow-captions">Allow captions:</label>
+                    <label for="content-allow-captions-setting">Allow captions:</label>
                     <button type="button"
                             id="allow-captions-info-button"
                             class="info-button"
@@ -43,24 +62,14 @@
                         <p>Subtitles are still available in the video editor, where you can keep working on them.</p>
                     </div>
                 </div>
-                <input id="allow-captions"
-                       type="checkbox"
-                       {% if content.allow_captions %}checked{% endif %}>
+                {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-captions-setting" field="allow_captions" update_url=toggle_update_url checked=content.allow_captions aria_label="Allow captions" only %}
             </div>
-            <div class="content-settings-form-group">
-                <label for="allow-fast-playback">Allow fast playback:</label>
-                <input id="allow-fast-playback"
-                       type="checkbox"
-                       {% if content.allow_fast_playback %}checked{% endif %}>
+            <div class="content-setting-group">
+                <label for="content-allow-fast-playback-setting">Allow fast playback:</label>
+                {% include "core/partials/setting_toggle.html" with toggle_id="content-allow-fast-playback-setting" field="allow_fast_playback" update_url=toggle_update_url checked=content.allow_fast_playback aria_label="Allow fast playback" only %}
             </div>
-            {% comment %}
-                   "clips_only and not content_has_clips" here mirrors setupClipsOnlyWarning()'s
-                   shouldWarn check in updateContentSettings.js - this is just the correct
-                   initial paint before that script runs; keep both in sync.
-            {% endcomment %}
             <div id="clips-only-form-group"
-                 class="content-settings-form-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
-                {# The info button sits outside the label because a label may not contain another labelable element. #}
+                 class="content-setting-group{% if content.clips_only and not content_has_clips %} clips-only-invalid{% endif %}">
                 <div class="label-with-info">
                     <label for="clips-only">Clips only:</label>
                     <button type="button"
@@ -82,40 +91,15 @@
                         <p>If no clips are defined, turning this setting on will prevent viewers from being able to watch any part of the video.</p>
                     </div>
                 </div>
-                <input id="clips-only"
-                       type="checkbox"
-                       {% if content.clips_only %}checked{% endif %}
-                       data-content-has-clips="{{ content_has_clips|yesno:'true,false' }}">
+                {% include "core/partials/setting_toggle.html" with toggle_id="clips-only" field="clips_only" update_url=toggle_update_url checked=content.clips_only aria_label="Clips only" only %}
+
+                <div id="clips-only-warning"
+                     class="clips-only-warning"
+                     {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
+                    Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
+                </div>
             </div>
         </div>
-        <div id="clips-only-warning"
-             class="clips-only-warning"
-             {% if not content.clips_only or content_has_clips %} hidden{% endif %}>
-            Warning! This video has no clips defined! Turning this setting on blocks the player from showing any part of the video.
-        </div>
-        {% if subtitle_options %}
-            <div class="content-settings-form-group">
-                <label for="default-subtitle-track">Default subtitle track:</label>
-                <select id="default-subtitle-track">
-                    <option value="">None</option>
-                    {% for option in subtitle_options %}
-                        <option value="{{ option.id }}"
-                                {% if content.default_subtitle_track_id == option.id %}selected{% endif %}>
-                            {{ option.name }}
-                        </option>
-                    {% endfor %}
-                </select>
-            </div>
-        {% endif %}
-    </div>
-    <div id="content-settings-description-wrapper"
-         class="content-settings-form-group column-flex">
-        <label for="description">Description:</label>
-        <textarea id="description" rows="4">{{ content.description }}</textarea>
-    </div>
-    <div class="row-flex">
-        <button id="content-settings-submit-button" class="blue-button">Save</button>
-        <button id="content-settings-reset-button" class="cancel-button">Reset</button>
     </div>
 </div>
 <script type="module" src="{% static 'js/updateContentSettings.js' %}"></script>

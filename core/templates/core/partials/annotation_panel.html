@@ -3,56 +3,58 @@
 <div id="editor-annotation-panel"
      class="editor-annotation-panel-visible editor-container-component-dark editor-panel-wrapper">
     <div id="annotation-panel-header" class="row-flex flex-apart-aligned">
-        <div id="annotation-set-heading" class="column-flex-no-gap">
-            <div id="annotation-set-title-wrapper"
+        <div id="overlay-heading" class="column-flex-no-gap">
+            <div id="overlay-title-wrapper"
                  class="row-flex flex-apart-aligned"
-                 data-annotation-set-id="{{ annotation_set.id }}">
-                <span id="annotation-set-title">{{ annotation_set.name }}</span>
+                 data-overlay-id="{{ overlay.id }}">
+                <span id="overlay-title">{{ overlay.name }}</span>
                 {% if can_edit %}
-                    <input id="annotation-set-title-input"
+                    <input id="overlay-title-input"
                            class="hidden"
-                           value="{{ annotation_set.name }}"
-                           aria-label="Input annotation set name">
-                    <button id="annotation-set-edit-button"
+                           value="{{ overlay.name }}"
+                           aria-label="Input overlay name">
+                    <button id="overlay-edit-button"
                             class="item-form-icon-button"
-                            aria-label="Rename this annotation set"
-                            title="Rename this annotation set">
+                            aria-label="Rename this overlay"
+                            title="Rename this overlay">
                         <img src="{% static 'img/edit.svg' %}" alt="" aria-hidden="true">
                     </button>
                 {% endif %}
             </div>
+            {% if overlay %}
+                <span id="overlay-owner">Owner: {{ overlay.owner_label }}</span>
+            {% endif %}
             {% if can_edit %}
                 {% include "core/partials/save_status.html" with status_id="annotation-save-status" %}
             {% endif %}
         </div>
-        <div id="annotation-set-settings-menu-wrapper"
-             class="multi-option-menu-wrapper">
-            <button id="annotation-set-menu-button"
+        <div id="overlay-settings-menu-wrapper" class="multi-option-menu-wrapper">
+            <button id="overlay-menu-button"
                     class="open-multi-option-menu"
-                    aria-label="Annotation set settings">
+                    aria-label="Overlay settings">
                 <img src="{% static 'img/dots_menu_white.svg' %}" alt="">
             </button>
-            <div id="annotation-set-settings-menu" class="multi-option-menu">
-                <button id="annotation-set-export-open-button"
+            <div id="overlay-settings-menu" class="multi-option-menu">
+                <button id="overlay-export-open-button"
                         class="multi-option-menu-button"
                         command="show-modal"
-                        commandfor="export-annotation-set">Export Annotations</button>
-                <button id="open-annotation-set-options-modal"
+                        commandfor="export-overlay">Export Overlay</button>
+                <button id="open-overlay-options-modal"
                         class="multi-option-menu-button"
                         command="show-modal"
-                        commandfor="annotation-set-options-modal">Change Annotation Set</button>
-                {% if can_administer_annotation_set %}
+                        commandfor="overlay-options-modal">Change Overlay</button>
+                {% if can_administer_overlay %}
                     <button class="multi-option-menu-button"
                             command="show-modal"
-                            commandfor="annotation-set-deletion-modal">Delete this Annotation Set</button>
+                            commandfor="delete-overlay">Delete this Overlay</button>
                 {% endif %}
             </div>
         </div>
-        {% include 'core/partials/annotation_set_export_modal.html' %}
-        {% include 'core/partials/modals/annotation_set_options/base_modal.html' %}
+        {% include 'core/partials/overlay_export_modal.html' with dialog_id='export-overlay' %}
+        {% include 'core/partials/modals/overlay_options/base_modal.html' with dialog_id="overlay-options-modal" %}
 
-        {% if can_administer_annotation_set %}
-            {% include 'core/partials/annotation_set_deletion_or_ownership_change_modal.html' %}
+        {% if can_administer_overlay %}
+            {% include 'core/partials/modals/delete_or_transfer.html' with dialog_id="delete-overlay" noun="overlay" object=overlay candidates=overlay_owner_candidates %}
         {% endif %}
     </div>
     <div id="tools-header" class="row-flex flex-apart-aligned">
@@ -88,7 +90,7 @@
                     </div>
                     <button class="annotation-type-add-button annotation-type-header-add-button"
                             data-annotation-type="{{ group.type }}"
-                            aria-label="Add new {{ group.type_display }} annotation">+</button>
+                            aria-label="Add new {{ group.type_display }} item">+</button>
                 </div>
                 <div id="{{ group.type }}-annotation-type-list"
                      class="annotation-type-list column-flex">
