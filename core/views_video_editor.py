@@ -34,21 +34,21 @@ from .models import ANNOTATION_CLASSES
 from .models import BLUR_SNAP_SECONDS
 from .models import BLUR_TIME_PRECISION
 from .models import FONT_COLOR_PRESETS
-from .models import AnnotationSet
 from .models import BlurAnchorPoint
 from .models import BlurAnnotation
 from .models import Content
+from .models import Overlay
 from .models import Subtitle
 from .models import Track
 from .models import User
 from .models import validate_font_color
-from .permissions import annotation_set_admin_required
-from .permissions import annotation_set_read_required
-from .permissions import annotation_set_write_required
 from .permissions import checks_permission_inline
 from .permissions import content_read_required
 from .permissions import content_write_required
 from .permissions import forbidden
+from .permissions import overlay_admin_required
+from .permissions import overlay_read_required
+from .permissions import overlay_write_required
 from .permissions import subtitle_admin_required
 from .permissions import subtitle_read_required
 from .permissions import subtitle_write_required
@@ -101,19 +101,19 @@ def get_annotation_groups(annotations):
 
 
 def return_annotation_if_authorized_and_exists(
-    annotation_set, user, annotation_id, annotation_type
+    overlay, user, annotation_id, annotation_type
 ):
-    if not annotation_set:
+    if not overlay:
         return {
             "success": False,
-            "result": HttpResponse("No active annotation set", status=400),
+            "result": HttpResponse("No active overlay", status=400),
         }
 
     # Check edit permissions
-    if not annotation_set.can_be_edited_by(user):
+    if not overlay.can_be_edited_by(user):
         return {
             "success": False,
-            "result": HttpResponse("Cannot edit this AnnotationSet", status=403),
+            "result": HttpResponse("Cannot edit this overlay", status=403),
         }
 
     if not annotation_id or not annotation_type:
@@ -129,9 +129,7 @@ def return_annotation_if_authorized_and_exists(
     if not model_class:
         return {
             "success": False,
-            "result": HttpResponse(
-                f"Unknown annotation type: {annotation_type}", status=400
-            ),
+            "result": HttpResponse(f"Unknown tool type: {annotation_type}", status=400),
         }
 
     try:
@@ -140,20 +138,20 @@ def return_annotation_if_authorized_and_exists(
         # has_select_for_update = False, so this compiles to a plain SELECT and no row is locked.
         # It is here so the intent is recorded and the lookup is already correct if we ever move
         # to a backend that supports it; of=("self",) then keeps the lock off the Track row that
-        # the annotation-set scoping below joins in. Concurrency on SQLite is currently protected
+        # the overlay scoping below joins in. Concurrency on SQLite is currently protected
         # only by its single-writer rule - see issue #181.
         #
-        # The track__annotation_set filter, unlike the lock, is load-bearing today: without it any
+        # The track__overlay filter, unlike the lock, is load-bearing today: without it any
         # valid annotation id could be operated on through content the user can edit.
         annotation = model_class.objects.select_for_update(of=("self",)).get(
             id=annotation_id,
             active=True,
-            track__annotation_set=annotation_set,
+            track__overlay=overlay,
         )
     except model_class.DoesNotExist:
         return {
             "success": False,
-            "result": HttpResponse("Annotation not found or inactive", status=404),
+            "result": HttpResponse("Item not found or inactive", status=404),
         }
 
     return {"success": True, "result": annotation}
@@ -170,35 +168,30 @@ def video_editor(request, content):
 
         subtitle_tracks = subtitle_track_choices(content, request.user)
 
-        available_sets = annotation_set_choices(content, request.user)
+        available_overlay_choices = overlay_choices(content, request.user)
 
-        # Determine if user can edit the active annotation set
-        annotation_set = content.annotation_set
+        # Determine if user can edit the active overlay
+        overlay = content.overlay
 
         can_edit = (
-            annotation_set.can_be_edited_by(request.user)
-            if annotation_set is not None
-            else True
+            overlay.can_be_edited_by(request.user) if overlay is not None else True
         )
 
-        # Renaming and retiring a set are the owner's alone, unlike editing its
-        # contents, which any of that owner's collaborators may do.
-        can_administer_annotation_set = (
-            annotation_set is not None
-            and annotation_set.can_be_administered_by(request.user)
+        # Deleting an overlay is the owner's alone, unlike editing it, which any of the
+        # owner's collaborators may do.
+        can_administer_overlay = overlay is not None and overlay.can_be_administered_by(
+            request.user
         )
 
         # Prepare track data for timeline
-        tracks = annotation_set.get_tracks() if annotation_set is not None else []
+        tracks = overlay.get_tracks() if overlay is not None else []
 
         annotations = (
-            annotation_set.get_active_annotations_from_tracks()
-            if annotation_set is not None
-            else []
+            overlay.get_active_annotations_from_tracks() if overlay is not None else []
         )
 
         annotation_groups = (
-            get_annotation_groups(annotations) if annotation_set is not None else []
+            get_annotation_groups(annotations) if overlay is not None else []
         )
 
         content_source_url = request.user.get_content_source_url(content)
@@ -212,16 +205,14 @@ def video_editor(request, content):
                 content, content_source_url
             ),
             "allow_events": True,
-            "available_annotation_sets": available_sets,
-            "annotation_set": annotation_set,
+            "available_overlays": available_overlay_choices,
+            "overlay": overlay,
             "can_edit": can_edit,
-            "can_administer_annotation_set": can_administer_annotation_set,
-            # can_administer_annotation_set is False if the annotation set is None, so we don't need to do an extra check
-            # to see if the annotation set is none before accessing ownership_candidates
-            "annotation_set_owner_candidates": annotation_set.ownership_candidates(
-                annotation_set.owner
-            )
-            if can_administer_annotation_set
+            "can_administer_overlay": can_administer_overlay,
+            # can_administer_overlay is False if the overlay is None, so we don't need to do an extra check
+            # to see if the overlay is none before accessing ownership_candidates
+            "overlay_owner_candidates": overlay.ownership_candidates(overlay.owner)
+            if can_administer_overlay
             else [],
             "annotation_groups": annotation_groups,
             "tracks": tracks,
@@ -238,26 +229,26 @@ def video_editor(request, content):
         return HttpResponseServerError()
 
 
-def annotation_set_choices(content, user):
-    """Every set on the resource `user` may read, each marked with whether they may edit it.
+def overlay_choices(content, user):
+    """Every overlay on the resource `user` may read, each marked with whether they may edit it.
 
-    Sets the user cannot edit are deliberately included -- sharing is the point of
+    Overlays the user cannot edit are deliberately included -- sharing is the point of
     reference semantics -- so the chooser has to show which are read-only rather than
     hiding them.
     """
     return [
         {
-            "annotation_set": annotation_set,
-            "can_edit": annotation_set.can_be_edited_by(user),
-            "owner_label": annotation_set.owner_label(),
-            "created_at": annotation_set.created_at,
+            "overlay": overlay,
+            "can_edit": overlay.can_be_edited_by(user),
+            "owner_label": overlay.owner_label(),
+            "created_at": overlay.created_at,
         }
-        for annotation_set in content.get_available_annotation_sets(user)
+        for overlay in content.get_available_overlays(user)
     ]
 
 
 def subtitle_track_choices(content, user):
-    """Every subtitle track on the resource `user` may read, marked like annotation_set_choices().
+    """Every subtitle track on the resource `user` may read, marked like overlay_choices().
 
     Tracks the user cannot edit are included because using someone else's track is
     how sharing works.
@@ -317,42 +308,42 @@ def get_player_wrapper_html(request, content):
 
 @require_POST
 @content_write_required
-def select_annotation_set(request, content):
-    """Switch the active AnnotationSet for a content.
+def select_overlay(request, content):
+    """Switch the active Overlay for a content.
 
-    Write access on the content, not read: the active set is what the whole class
+    Write access on the content, not read: the active overlay is what the whole class
     sees, so an enrolled student must not be able to swap it.
     """
-    annotation_set_id = None
+    overlay_id = None
     try:
         body = json.loads(request.body.decode("utf-8"))
-        annotation_set_id = body.get("annotation_set_id")
+        overlay_id = body.get("overlay_id")
 
-        if not annotation_set_id:
-            logger.error(f"Annotation set id was not provided: {annotation_set_id}")
+        if not overlay_id:
+            logger.error(f"Overlay id was not provided: {overlay_id}")
             return HttpResponseBadRequest()
 
-        annotation_set = AnnotationSet.objects.get(pk=annotation_set_id)
-        # Read access is enough to point at a set, which is what makes sharing work.
-        # Editing it afterwards is checked separately, and an orphaned set is frozen.
-        if not annotation_set.can_be_read_by(request.user):
+        overlay = Overlay.objects.get(pk=overlay_id)
+        # Read access is enough to point at an overlay, which is what makes sharing work.
+        # Editing it afterwards is checked separately, and an orphaned overlay is frozen.
+        if not overlay.can_be_read_by(request.user):
             return forbidden()
-        if annotation_set.resource_id != content.resource_id:
+        if overlay.resource_id != content.resource_id:
             return HttpResponseBadRequest(
-                "That annotation set belongs to a different resource."
+                "That overlay belongs to a different resource."
             )
 
-        content.annotation_set = annotation_set
+        content.overlay = overlay
         content.save()
 
         return HttpResponse()
-    except AnnotationSet.DoesNotExist:
+    except Overlay.DoesNotExist:
         logger.error(
-            f"Failed to update selected annotation set becuase AnnotationSet does not exist. AnnotationSet id: {annotation_set_id}"
+            f"Failed to update selected overlay becuase Overlay does not exist. Overlay id: {overlay_id}"
         )
         return HttpResponseBadRequest()
     except Exception as e:
-        logger.error(f"Failed to update selected annotation set. Exception: {e}")
+        logger.error(f"Failed to update selected overlay. Exception: {e}")
         return HttpResponseServerError()
 
 
@@ -376,14 +367,14 @@ def build_annotation_version_response(request, content, annotation):
 @transaction.atomic
 def undo_annotation(request, content):
     """Undo the last annotation edit for a specific annotation."""
-    annotation_set = content.annotation_set
+    overlay = content.overlay
 
     # Get both annotation ID and type from POST data
     annotation_id = request.POST.get("annotation_id")
     annotation_type = request.POST.get("annotation_type")
 
     annotation_response = return_annotation_if_authorized_and_exists(
-        annotation_set, request.user, annotation_id, annotation_type
+        overlay, request.user, annotation_id, annotation_type
     )
     if not annotation_response["success"]:
         return annotation_response["result"]
@@ -392,7 +383,7 @@ def undo_annotation(request, content):
     # Perform undo on this specific annotation
     prev_version = annotation.undo()
     if not prev_version:
-        return HttpResponse("Nothing to undo for this annotation", status=400)
+        return HttpResponse("Nothing to undo for this item", status=400)
 
     return build_annotation_version_response(request, content, prev_version)
 
@@ -402,14 +393,14 @@ def undo_annotation(request, content):
 @transaction.atomic
 def redo_annotation(request, content):
     """Redo the last undone annotation edit for a specific annotation."""
-    annotation_set = content.annotation_set
+    overlay = content.overlay
 
     # Get both annotation ID and type from POST data
     annotation_id = request.POST.get("annotation_id")
     annotation_type = request.POST.get("annotation_type")
 
     annotation_response = return_annotation_if_authorized_and_exists(
-        annotation_set, request.user, annotation_id, annotation_type
+        overlay, request.user, annotation_id, annotation_type
     )
     if not annotation_response["success"]:
         return annotation_response["result"]
@@ -418,7 +409,7 @@ def redo_annotation(request, content):
     # Perform redo on this specific annotation
     next_version = annotation.redo()
     if not next_version:
-        return HttpResponse("Nothing to redo for this annotation", status=400)
+        return HttpResponse("Nothing to redo for this item", status=400)
 
     return build_annotation_version_response(request, content, next_version)
 
@@ -427,10 +418,10 @@ def redo_annotation(request, content):
 @track_write_required
 @transaction.atomic
 def create_annotation(request, track, annotation_type):
-    """Create annotation in the active AnnotationSet."""
+    """Create annotation in the active Overlay."""
     model_class = ANNOTATION_MODELS.get(annotation_type.lower())
     if not model_class:
-        return HttpResponse(f"Unknown annotation type: {annotation_type}", status=400)
+        return HttpResponse(f"Unknown tool type: {annotation_type}", status=400)
 
     parsed_body = json.loads(request.body)
     start_time = float(parsed_body["start_time"])
@@ -484,30 +475,28 @@ def validate_annotation_update_request(user, content, annotation_type, annotatio
     if not model_class:
         return {
             "success": False,
-            "result": HttpResponse(
-                f"Unknown annotation type: {annotation_type}", status=400
-            ),
+            "result": HttpResponse(f"Unknown tool type: {annotation_type}", status=400),
         }
 
     try:
         # Same as in return_annotation_if_authorized_and_exists: the lock is a no-op on SQLite and
-        # is kept for intent and future backends, while the track__annotation_set scoping is what
+        # is kept for intent and future backends, while the track__overlay scoping is what
         # actually protects this lookup today.
         annotation = model_class.objects.select_for_update(of=("self",)).get(
             id=annotation_id,
             active=True,
-            track__annotation_set=content.annotation_set,
+            track__overlay=content.overlay,
         )
     except model_class.DoesNotExist:
         return {
             "success": False,
-            "result": HttpResponse("Annotation not found or inactive", status=404),
+            "result": HttpResponse("Item not found or inactive", status=404),
         }
 
-    if not annotation.track.annotation_set.can_be_edited_by(user):
+    if not annotation.track.overlay.can_be_edited_by(user):
         return {
             "success": False,
-            "result": HttpResponse("Cannot edit this AnnotationSet", status=403),
+            "result": HttpResponse("Cannot edit this overlay", status=403),
         }
 
     return {"success": True, "result": annotation}
@@ -520,7 +509,7 @@ def validate_annotation_update_request(user, content, annotation_type, annotatio
 #
 # 400s deliberately have no body: a malformed request is a bug in the editor, not something the user
 # did, and there is nothing to tell them beyond the generic failure the client falls back to.
-BLUR_ANCHOR_POINT_FORBIDDEN = "You do not have permission to edit this annotation set."
+BLUR_ANCHOR_POINT_FORBIDDEN = "You do not have permission to edit this overlay."
 BLUR_ANCHOR_POINT_TIME_TAKEN = "Another blur anchor point is already at that time."
 BLUR_ANCHOR_POINT_FIRST_UNDELETABLE = (
     "The first anchor point follows the blur's start time and cannot be deleted."
@@ -602,7 +591,7 @@ def blur_anchor_point_snapshot(annotation):
 
 
 @require_POST
-@checks_permission_inline("annotation set of the blur annotation")
+@checks_permission_inline("overlay of the blur annotation")
 @transaction.atomic
 def upsert_blur_anchor_point(request, annotation_id):
     """Write the geometry of one blur anchor point, creating it if there isn't one yet.
@@ -619,7 +608,7 @@ def upsert_blur_anchor_point(request, annotation_id):
     # undo() can bring it back; a write accepted in between would resurrect it carrying points nobody
     # placed deliberately.
     annotation = get_object_or_404(BlurAnnotation, pk=annotation_id, active=True)
-    if not annotation.track.annotation_set.can_be_edited_by(request.user):
+    if not annotation.track.overlay.can_be_edited_by(request.user):
         return HttpResponse(BLUR_ANCHOR_POINT_FORBIDDEN, status=403)
 
     try:
@@ -747,7 +736,7 @@ def upsert_blur_anchor_point(request, annotation_id):
 
 
 @require_http_methods(["DELETE"])
-@checks_permission_inline("annotation set of the blur anchor point's blur annotation")
+@checks_permission_inline("overlay of the blur anchor point's blur annotation")
 @transaction.atomic
 def delete_blur_anchor_point(request, blur_anchor_point_id):
     # Scoped to a live annotation, matching upsert_blur_anchor_point: an inactive blur is deleted as
@@ -756,7 +745,7 @@ def delete_blur_anchor_point(request, blur_anchor_point_id):
         BlurAnchorPoint, pk=blur_anchor_point_id, blur_annotation__active=True
     )
     annotation = blur_anchor_point.blur_annotation
-    if not annotation.track.annotation_set.can_be_edited_by(request.user):
+    if not annotation.track.overlay.can_be_edited_by(request.user):
         return HttpResponse(BLUR_ANCHOR_POINT_FORBIDDEN, status=403)
 
     # A blur with no anchor points has no geometry and cannot render, and the earliest anchor point is the one
@@ -805,7 +794,7 @@ def generate_annotation_updated_html(
             "instance": annotation,
             "item_type_label": annotation_type.title(),
             "content": content,
-            "can_edit": annotation.track.annotation_set.can_be_edited_by(request.user),
+            "can_edit": annotation.track.overlay.can_be_edited_by(request.user),
             "start_seconds": position["start"],
             "end_seconds": position["end"],
             "item_blur_anchor_points": item_blur_anchor_points,
@@ -867,12 +856,12 @@ def update_annotation(request, content, annotation_type, annotation_id):
             try:
                 new_track = Track.objects.get(
                     pk=json_data["track_id"],
-                    annotation_set=annotation.track.annotation_set,
+                    overlay=annotation.track.overlay,
                 )
                 fields_to_update["track"] = new_track
             except Track.DoesNotExist:
                 logger.error(
-                    "Could not transfer annotation to track because it does not exist"
+                    "Could not move the item to that track because it does not exist"
                 )
             except Exception as e:
                 logger.error(
@@ -932,23 +921,23 @@ def update_annotation(request, content, annotation_type, annotation_id):
 
 
 @require_http_methods(["DELETE"])
-@checks_permission_inline("annotation set of the annotation named by annotation_type")
+@checks_permission_inline("overlay of the annotation named by annotation_type")
 @transaction.atomic
 def delete_annotation(request, annotation_type, annotation_id):
     """Delete annotation by marking it inactive."""
     # Use the annotation_type parameter to get the correct model
     model_class = ANNOTATION_MODELS.get(annotation_type.lower())
     if not model_class:
-        return HttpResponse(f"Unknown annotation type: {annotation_type}", status=400)
+        return HttpResponse(f"Unknown tool type: {annotation_type}", status=400)
 
     try:
         annotation = model_class.objects.get(id=annotation_id, active=True)
     except model_class.DoesNotExist:
-        return HttpResponse("Annotation not found or inactive", status=404)
+        return HttpResponse("Item not found or inactive", status=404)
 
     # Check edit permissions
-    if not annotation.track.annotation_set.can_be_edited_by(request.user):
-        return forbidden("Cannot edit this AnnotationSet")
+    if not annotation.track.overlay.can_be_edited_by(request.user):
+        return forbidden("Cannot edit this overlay")
 
     # Use delete_with_history() to preserve undo capability
     try:
@@ -961,34 +950,32 @@ def delete_annotation(request, annotation_type, annotation_id):
 
 
 @require_GET
-@checks_permission_inline("annotation set of the annotation named by annotation_type")
+@checks_permission_inline("overlay of the annotation named by annotation_type")
 def load_annotation_form(request, annotation_type, annotation_id):
     """Load form for editing an annotation."""
     # Use the annotation_type parameter to get the correct model
     model_class = ANNOTATION_MODELS.get(annotation_type.lower())
     if not model_class:
-        return HttpResponse(f"Unknown annotation type: {annotation_type}", status=400)
+        return HttpResponse(f"Unknown tool type: {annotation_type}", status=400)
 
     try:
         annotation = model_class.objects.get(id=annotation_id, active=True)
     except model_class.DoesNotExist:
-        return HttpResponse("Annotation not found or inactive", status=404)
+        return HttpResponse("Item not found or inactive", status=404)
 
     content_id = request.GET.get("content_id")
     content = get_object_or_404(Content, id=content_id)
 
-    if annotation.track.annotation_set_id != content.annotation_set_id:
-        return HttpResponseNotFound("Annotation does not belong to this content")
+    if annotation.track.overlay_id != content.overlay_id:
+        return HttpResponseNotFound("Item does not belong to this video")
 
     # Loading the form is a read; annotation_form.html renders read-only for borrowers.
-    # Editing the content is what opens its editor, which already shows this set.
+    # Editing the content is what opens its editor, which already shows this overlay.
     if not (
         content.can_be_edited_by(request.user)
-        or annotation.track.annotation_set.can_be_read_by(request.user)
+        or annotation.track.overlay.can_be_read_by(request.user)
     ):
-        return HttpResponse(
-            "You don't have permission to view this annotation", status=403
-        )
+        return HttpResponse("You don't have permission to view this item", status=403)
 
     start_seconds = annotation.start_time
     end_seconds = getattr(annotation, "end_time", start_seconds)
@@ -1013,123 +1000,107 @@ def user_error(message, status=400):
     )
 
 
-@require_GET
-@annotation_set_write_required
-def load_annotation_set_settings(request, annotation_set):
-    content_id = request.GET.get("content_id")
-    content = get_object_or_404(Content, id=content_id)
-    return render(
-        request,
-        "core/partials/annotation_set_settings_compact.html",
-        {
-            "annotation_set": annotation_set,
-            "content": content,
-            "can_administer_annotation_set": annotation_set.can_be_administered_by(
-                request.user
-            ),
-        },
-    )
-
-
 @require_POST
-@annotation_set_write_required
-def update_annotation_set_name(request, annotation_set):
+@overlay_write_required
+def update_overlay_name(request, overlay):
     try:
         parsed_body = json.loads(request.body)
         if "name" not in parsed_body:
-            logger.error("Failed to update annotation set name; missing name value.")
+            logger.error("Failed to update overlay name; missing name value.")
             return HttpResponseBadRequest()
 
         name = parsed_body["name"].strip()
         if not name:
-            return user_error("Annotation set names cannot be blank.")
+            return user_error("Overlay names cannot be blank.")
 
-        annotation_set.name = name
-        annotation_set.save()
+        overlay.name = name
+        overlay.save()
         return HttpResponse()
     except IntegrityError:
         # Names are unique per (name, resource, owner), so this is the user picking a
         # name they already used on this resource.
-        return user_error("You already have a set with that name.", status=409)
+        return user_error("You already have an overlay with that name.", status=409)
     except Exception as e:
-        logger.error(f"Failed to update annotation set name. Exception: {e}")
+        logger.error(f"Failed to update overlay name. Exception: {e}")
         return HttpResponseServerError()
 
 
 @require_POST
 @content_write_required
-def create_annotation_set(request, content):
+def create_overlay(request, content):
     try:
         parsed_body = json.loads(request.body)
         name = parsed_body.get("name")
-        annotation_set_json = parsed_body.get("annotation_set_json", None)
-        annotation_set_id_to_copy = parsed_body.get("annotation_set_id_to_copy", None)
+        overlay_json = parsed_body.get("overlay_json", None)
+        overlay_id_to_copy = parsed_body.get("overlay_id_to_copy", None)
 
-        if annotation_set_json is not None:
+        if overlay_json is not None:
             try:
-                json.loads(annotation_set_json)
+                json.loads(overlay_json)
             except (json.JSONDecodeError, TypeError):
                 logger.error(
-                    "Failed to create new annotation set because annotations_json is not valid JSON"
+                    "Failed to create new overlay because overlay_json is not valid JSON"
                 )
                 return HttpResponseBadRequest()
 
-        if annotation_set_id_to_copy is not None:
+        if overlay_id_to_copy is not None:
             # Copying reads every annotation in the source, so read access on the
             # source is required as well as write access on the destination.
-            source = get_object_or_404(AnnotationSet, pk=annotation_set_id_to_copy)
+            source = get_object_or_404(Overlay, pk=overlay_id_to_copy)
             if not source.can_be_read_by(request.user):
-                return forbidden("You do not have access to the set you are copying.")
+                return forbidden(
+                    "You do not have access to the overlay you are copying."
+                )
 
         with transaction.atomic():
-            annotation_set = AnnotationSet.create_for_content(
+            overlay = Overlay.create_for_content(
                 content,
                 request.user,
-                set_name=name,
-                annotation_set_json=annotation_set_json,
-                annotation_set_id_to_copy=annotation_set_id_to_copy,
+                overlay_name=name,
+                overlay_json=overlay_json,
+                overlay_id_to_copy=overlay_id_to_copy,
             )
 
-            if annotation_set is None:
+            if overlay is None:
                 return HttpResponseServerError()
 
-            content.annotation_set = annotation_set
+            content.overlay = overlay
             content.save()
 
         return HttpResponse()
 
     except Exception as e:
-        logger.error(f"Failed to create new annotation set. Exception: {e}")
+        logger.error(f"Failed to create new overlay. Exception: {e}")
         return HttpResponseServerError()
 
 
 @require_GET
-@annotation_set_read_required
-def export_annotation_set(request, annotation_set):
-    """Gets all annotations in the set as a JSON object and allows it to be downloaded
+@overlay_read_required
+def export_overlay(request, overlay):
+    """Gets all annotations in the overlay as a JSON object and allows it to be downloaded
     via the Content-Disposition: attachment HTTP response header. UTF-8 characters are
     allowed in the filename in case non-ASCII/non-english characters are used. Note:
     no file is created from this request, the JSON data is made available as if it was
     a file and is downloaded by the client's browser."""
     try:
-        annotations = annotation_set.to_player_json()
+        annotations = overlay.to_player_json()
         response = HttpResponse(
             json.dumps(annotations, indent=2),
             content_type="application/json",
         )
-        filename = quote(f"{annotation_set.name}.json")
+        filename = quote(f"{overlay.name}.json")
         response["Content-Disposition"] = f"attachment; filename*=UTF-8''{filename}"
         return response
 
     except Exception as e:
-        logger.error(f"Failed to export annotation set. Exception: {e}")
+        logger.error(f"Failed to export overlay. Exception: {e}")
         return HttpResponseServerError()
 
 
 @require_http_methods(["DELETE"])
-@annotation_set_admin_required
-def delete_annotation_set(request, annotation_set):
-    return _delete_or_transfer(request, annotation_set, "annotation set")
+@overlay_admin_required
+def delete_overlay(request, overlay):
+    return _delete_or_transfer(request, overlay, "overlay")
 
 
 @require_POST
@@ -1163,11 +1134,11 @@ def update_track_name(request, track):
     except Exception as e:
         logger.error(f"Failed to update track name. Exception: {e}")
         return HttpResponseServerError()
-    return convertTracksToHTML(track.annotation_set, request)
+    return convertTracksToHTML(track.overlay, request)
 
 
-def convertTracksToHTML(annotation_set, request):
-    tracks = annotation_set.get_tracks()
+def convertTracksToHTML(overlay, request):
+    tracks = overlay.get_tracks()
     tracks_html = []
     for track in tracks:
         tracks_html.append(
@@ -1180,9 +1151,9 @@ def convertTracksToHTML(annotation_set, request):
 
 
 @require_POST
-@annotation_set_write_required
-def update_track_positions_in_set(request, annotation_set):
-    """Update all track stack positions in an annotation set"""
+@overlay_write_required
+def update_track_positions_in_overlay(request, overlay):
+    """Update all track stack positions in an overlay"""
     parsed_data = json.loads(request.body)
     if "track_ids" not in parsed_data:
         logger.error("Failed to update track positions due to invalid input")
@@ -1200,13 +1171,12 @@ def update_track_positions_in_set(request, annotation_set):
     try:
         with transaction.atomic():
             tracks = {
-                track.pk: track
-                for track in Track.objects.filter(annotation_set=annotation_set)
+                track.pk: track for track in Track.objects.filter(overlay=overlay)
             }
             # Every track must appear exactly once, or two tracks could share a position.
             if sorted(track_ids) != sorted(tracks):
                 logger.error(
-                    "Refused to reorder tracks: ids do not match the tracks in this set"
+                    "Refused to reorder tracks: ids do not match the tracks in this overlay"
                 )
                 return HttpResponseBadRequest()
             for index, track_id in enumerate(track_ids):
@@ -1217,23 +1187,23 @@ def update_track_positions_in_set(request, annotation_set):
         logger.error(f"Failed to update track positions. Exception: {e}")
         return HttpResponseServerError()
 
-    return convertTracksToHTML(annotation_set, request)
+    return convertTracksToHTML(overlay, request)
 
 
 @require_POST
-@annotation_set_write_required
-def create_track(request, annotation_set):
+@overlay_write_required
+def create_track(request, overlay):
     try:
         parsed_body = json.loads(request.body)
         name = (parsed_body.get("track_name") or "").strip()
         with transaction.atomic():
             Track.objects.create(
-                annotation_set=annotation_set,
-                name=name or annotation_set.next_default_track_name(),
-                stack_position=annotation_set.get_highest_stack_position() + 1,
+                overlay=overlay,
+                name=name or overlay.next_default_track_name(),
+                stack_position=overlay.get_highest_stack_position() + 1,
             )
 
-        return convertTracksToHTML(annotation_set, request)
+        return convertTracksToHTML(overlay, request)
     except IntegrityError:
         return user_error("A track with that name already exists.", status=409)
     except Exception as e:
@@ -1250,15 +1220,15 @@ def delete_track(request, track):
                 f"Request to delete the only track ignored. Track id: {track.pk}"
             )
             return HttpResponseBadRequest()
-        annotation_set = track.annotation_set
+        overlay = track.overlay
         with transaction.atomic():
             track.delete()
             # The track menus decide Move Up/Down from stack positions, so close the gap.
-            for index, remaining_track in enumerate(annotation_set.get_tracks()):
+            for index, remaining_track in enumerate(overlay.get_tracks()):
                 if remaining_track.stack_position != index:
                     remaining_track.stack_position = index
                     remaining_track.save(update_fields=["stack_position"])
-        return convertTracksToHTML(annotation_set, request)
+        return convertTracksToHTML(overlay, request)
     except Exception as e:
         logger.error(f"Failed to delete track. Exception: {e}")
         return HttpResponseServerError()

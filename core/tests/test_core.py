@@ -12,7 +12,6 @@ from django.test import override_settings
 from django.urls import reverse
 
 from .. import api
-from ..factories import AnnotationSetFactory
 from ..factories import BlankAnnotationFactory
 from ..factories import ClipFactory
 from ..factories import CommentAnnotationFactory
@@ -20,6 +19,7 @@ from ..factories import ContentFactory
 from ..factories import CourseFactory
 from ..factories import LanguageFactory
 from ..factories import MuteAnnotationFactory
+from ..factories import OverlayFactory
 from ..factories import PlaylistFactory
 from ..factories import PlaylistUserAccessFactory
 from ..factories import ResourceFactory
@@ -27,10 +27,10 @@ from ..factories import ResourceFileFactory
 from ..factories import SubtitleFactory
 from ..factories import TrackFactory
 from ..factories import UserFactory
-from ..models import AnnotationSet
 from ..models import BlurAnchorPoint
 from ..models import BlurAnnotation
 from ..models import Content
+from ..models import Overlay
 from ..models import PauseAnnotation
 from ..models import PlaylistRole
 from ..models import Resource
@@ -383,9 +383,9 @@ class FontColorValidationTests(TestCase):
                 self.fail("Failed to validate valid hexcode")
 
 
-# The tests in AnnotationSetCreateForContentTests were created by Claude and reviewed by BDR 4/24/2026
+# The tests in OverlayCreateForContentTests were created by Claude and reviewed by BDR 4/24/2026
 # Except then it I realized the tests were bad and I had to refactor them. AI did write the test setup though. BDR 4/30/2026
-class AnnotationSetCreateForContentTests(TestCase):
+class OverlayCreateForContentTests(TestCase):
     def setUp(self):
         self.owner = UserFactory(instructor=True)
         self.resource = ResourceFactory()
@@ -396,15 +396,15 @@ class AnnotationSetCreateForContentTests(TestCase):
             resource_file=self.resource_file,
         )
 
-        self.original_set = AnnotationSetFactory(
-            name="Original Set",
+        self.original_overlay = OverlayFactory(
+            name="Original Overlay",
             resource=self.resource,
             owner=self.owner,
         )
         # the last track stays empty, so copies and imports must keep empty tracks
         self.tracks = [
             TrackFactory(
-                annotation_set=self.original_set,
+                overlay=self.original_overlay,
                 name=f"Track {i + 1}",
                 stack_position=i,
             )
@@ -542,24 +542,29 @@ class AnnotationSetCreateForContentTests(TestCase):
                 height=50.0,
             )
 
-    def _assert_annotation_set_json_is_correct(self, original_set_json, new_set_json):
-        self.assertTrue("tracks" in original_set_json and "tracks" in new_set_json)
-        self.assertTrue(len(original_set_json["tracks"]) == len(new_set_json["tracks"]))
+    def _assert_overlay_json_is_correct(self, original_overlay_json, new_overlay_json):
+        self.assertTrue(
+            "tracks" in original_overlay_json and "tracks" in new_overlay_json
+        )
+        self.assertTrue(
+            len(original_overlay_json["tracks"]) == len(new_overlay_json["tracks"])
+        )
 
         # check that the tracks are equivalent except for id values, indicating successful copy
-        for i in range(0, len(original_set_json["tracks"])):
-            orig_track = original_set_json["tracks"][i]
-            new_track = new_set_json["tracks"][i]
+        for i in range(0, len(original_overlay_json["tracks"])):
+            orig_track = original_overlay_json["tracks"][i]
+            new_track = new_overlay_json["tracks"][i]
             self.assertTrue(orig_track["name"] == new_track["name"])
             self.assertTrue(orig_track["stack_position"] == new_track["stack_position"])
             self.assertTrue(orig_track["id"] != new_track["id"])
 
         # check that the annotations are equivalent except for ids and each maps to a real track
         self.assertTrue(
-            "annotations" in original_set_json and "annotations" in new_set_json
+            "annotations" in original_overlay_json and "annotations" in new_overlay_json
         )
         self.assertTrue(
-            len(original_set_json["annotations"]) == len(new_set_json["annotations"])
+            len(original_overlay_json["annotations"])
+            == len(new_overlay_json["annotations"])
         )
 
         def sort_annotations(a, b):
@@ -572,9 +577,9 @@ class AnnotationSetCreateForContentTests(TestCase):
             else:
                 return 0
 
-        orig_annotations = original_set_json["annotations"]
+        orig_annotations = original_overlay_json["annotations"]
         orig_annotations.sort(key=cmp_to_key(sort_annotations))
-        new_annotations = new_set_json["annotations"]
+        new_annotations = new_overlay_json["annotations"]
         new_annotations.sort(key=cmp_to_key(sort_annotations))
         for i in range(0, len(orig_annotations)):
             # check inherited BaseAnnotation attributes
@@ -638,38 +643,38 @@ class AnnotationSetCreateForContentTests(TestCase):
                     )
 
     def test_create_for_content_with_annotations_json(self):
-        original_set_json = self.original_set.to_player_json()
-        annotation_set_json = json.dumps(original_set_json)
+        original_overlay_json = self.original_overlay.to_player_json()
+        overlay_json = json.dumps(original_overlay_json)
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            set_name="Copied From JSON",
-            annotation_set_json=annotation_set_json,
+            overlay_name="Copied From JSON",
+            overlay_json=overlay_json,
         )
 
-        self.assertIsNotNone(new_set)
+        self.assertIsNotNone(new_overlay)
 
-        # compare to_player_json output of both sets
-        new_set_json = new_set.to_player_json()
-        self._assert_annotation_set_json_is_correct(original_set_json, new_set_json)
+        # compare to_player_json output of both overlays
+        new_overlay_json = new_overlay.to_player_json()
+        self._assert_overlay_json_is_correct(original_overlay_json, new_overlay_json)
 
-    def test_create_for_content_with_annotation_set_id_to_copy(self):
-        original_json = self.original_set.to_player_json()
+    def test_create_for_content_with_overlay_id_to_copy(self):
+        original_json = self.original_overlay.to_player_json()
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            set_name="Copied From Existing Set",
-            annotation_set_id_to_copy=self.original_set.pk,
+            overlay_name="Copied From Existing Overlay",
+            overlay_id_to_copy=self.original_overlay.pk,
         )
 
-        self.assertIsNotNone(new_set)
-        self.assertEqual(new_set.resource, self.resource)
-        self.assertEqual(new_set.owner, self.owner)
+        self.assertIsNotNone(new_overlay)
+        self.assertEqual(new_overlay.resource, self.resource)
+        self.assertEqual(new_overlay.owner, self.owner)
 
-        self._assert_annotation_set_json_is_correct(
-            original_json, new_set.to_player_json()
+        self._assert_overlay_json_is_correct(
+            original_json, new_overlay.to_player_json()
         )
 
     def test_copy_without_name_is_named_after_source_and_copier(self):
@@ -677,10 +682,10 @@ class AnnotationSetCreateForContentTests(TestCase):
         self.owner.save()
 
         names = [
-            AnnotationSet.create_for_content(
+            Overlay.create_for_content(
                 content=self.content,
                 user=self.owner,
-                annotation_set_id_to_copy=self.original_set.pk,
+                overlay_id_to_copy=self.original_overlay.pk,
             ).name
             for _ in range(2)
         ]
@@ -688,13 +693,13 @@ class AnnotationSetCreateForContentTests(TestCase):
         self.assertEqual(
             names,
             [
-                "Original Set (copied by Ada Lovelace)",
-                "Original Set (copied by Ada Lovelace) (2)",
+                "Original Overlay (copied by Ada Lovelace)",
+                "Original Overlay (copied by Ada Lovelace) (2)",
             ],
         )
 
     def test_import_skips_malformed_annotations_and_keeps_the_rest(self):
-        annotation_set_json = json.dumps(
+        overlay_json = json.dumps(
             {
                 "tracks": [{"name": "Track 1", "stack_position": 0}],
                 "annotations": [
@@ -706,17 +711,17 @@ class AnnotationSetCreateForContentTests(TestCase):
             }
         )
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            annotation_set_json=annotation_set_json,
+            overlay_json=overlay_json,
         )
 
-        self.assertIsNotNone(new_set)
-        self.assertEqual(len(new_set.get_active_annotations_from_tracks()), 1)
+        self.assertIsNotNone(new_overlay)
+        self.assertEqual(len(new_overlay.get_active_annotations_from_tracks()), 1)
 
     def test_import_of_repeated_track_names_keeps_every_track(self):
-        annotation_set_json = json.dumps(
+        overlay_json = json.dumps(
             {
                 "tracks": [
                     {"name": "Track 1", "stack_position": 0},
@@ -726,31 +731,31 @@ class AnnotationSetCreateForContentTests(TestCase):
             }
         )
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            annotation_set_json=annotation_set_json,
+            overlay_json=overlay_json,
         )
 
         self.assertEqual(
-            [track.name for track in new_set.get_tracks()], ["Track 1", "Track 2"]
+            [track.name for track in new_overlay.get_tracks()], ["Track 1", "Track 2"]
         )
 
     def test_import_keeps_annotations_on_a_blank_named_track(self):
-        annotation_set_json = json.dumps(
+        overlay_json = json.dumps(
             {
                 "tracks": [{"name": "  ", "stack_position": 0}],
                 "annotations": [{"class_type": "MuteAnnotation", "track_name": "  "}],
             }
         )
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            annotation_set_json=annotation_set_json,
+            overlay_json=overlay_json,
         )
 
-        [track] = new_set.get_tracks()
+        [track] = new_overlay.get_tracks()
         self.assertEqual(track.name, "Track 1")
         self.assertEqual(len(track.get_active_annotations()), 1)
 
@@ -780,18 +785,18 @@ class ContentClipsOnlyViewTests(TestCase):
             resource_file=self.resource_file,
         )
 
-        # Set up an annotation set with a clip
-        self.annotation_set = AnnotationSetFactory(
+        # Set up an overlay with a clip
+        self.overlay = OverlayFactory(
             resource=self.resource_file.resource,
             owner=self.user,
         )
-        track = TrackFactory(annotation_set=self.annotation_set)
+        track = TrackFactory(overlay=self.overlay)
         ClipFactory(
             track=track,
             start_time=10.0,
             end_time=30.0,
         )
-        self.content_clips_only.annotation_set = self.annotation_set
+        self.content_clips_only.overlay = self.overlay
         self.content_clips_only.save()
 
     def _get_player_data(self, content):
@@ -918,11 +923,11 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.playlist = PlaylistFactory(owner=self.user)
         self.resource_file = ResourceFileFactory()
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             resource=self.resource_file.resource,
             owner=self.user,
         )
-        track = TrackFactory(annotation_set=self.annotation_set)
+        track = TrackFactory(overlay=self.overlay)
         ClipFactory(track=track, start_time=5.0, end_time=15.0)
 
     def _clips_only_warning_is_visible(self, content):
@@ -947,7 +952,7 @@ class ContentHasClipsWarningTests(TestCase):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
-            annotation_set=self.annotation_set,
+            overlay=self.overlay,
             clips_only=True,
         )
         self.assertFalse(self._clips_only_warning_is_visible(content))

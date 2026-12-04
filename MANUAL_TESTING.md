@@ -54,7 +54,7 @@ one point) and **Bird Flight Path** (moving, three points).
 ## 1. Inline playback and blur compositing on iOS
 
 Without `playsinline`, iOS hands playback to the OS fullscreen player, where our
-`#annotation-box` overlay is not composited — **blur annotations silently do not apply.** No
+`#annotation-box` is not composited — **blur annotations silently do not apply.** No
 error, no layout glitch, just no blur. This is the highest-severity untested item in the
 project.
 
@@ -83,7 +83,7 @@ proves nothing about iOS.
 - [ ] Scrub the timeline. The blur keeps up while scrubbing, including while paused.
 - [ ] Tap the fullscreen button. iPhone Safari has no element Fullscreen API, so the player
       instead **fills the browser viewport** (Safari's address bar may stay visible). The
-      blur is **still composited and still aligned** with the video. If the overlay is ever
+      blur is **still composited and still aligned** with the video. If the annotation box is ever
       offset, this transition is where it will show. (iPad uses the real Fullscreen API.)
 - [ ] Leave fullscreen. Still aligned.
 - [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen on its own.
@@ -95,7 +95,7 @@ proves nothing about iOS.
 ## 2. Remote playback is refused (AirPlay / Cast)
 
 `disableRemotePlayback` exists for the same reason as `playsinline`: a video routed to an Apple
-TV or Chromecast is composited by the receiving device, which has never seen our overlay, so
+TV or Chromecast is composited by the receiving device, which has never seen our annotation box, so
 blurs would not apply there either.
 
 **Why it cannot be automated:** it needs a real receiver on the network. Headless browsers
@@ -247,7 +247,7 @@ hand rather than trusting the arithmetic tests alone.
 ## 7. What YouTube itself draws over an embed
 
 A YouTube-backed video is an `<iframe>` this app does not control the inside of. The annotation
-overlay sits *above* that iframe, so blurs still cover the area they are aimed at — but the
+box sits *above* that iframe, so blurs still cover the area they are aimed at — but the
 player paints its own UI **inside** the frame, and everything about it belongs to YouTube:
 
 - a title bar with the video title and a link to the channel, shown while paused
@@ -276,7 +276,7 @@ nothing to do with this code.
 - [ ] Let a video play to the end. The end screen is suggested content chosen by YouTube, not by
       the instructor.
 - [ ] Check whether a blur placed over the top or bottom strip still conceals during playback,
-      when YouTube's chrome is hidden — the overlay is above the iframe, so it should.
+      when YouTube's chrome is hidden — the annotation box is above the iframe, so it should.
 
 **What is guarded automatically:** nothing about the chrome itself.
 [tests/e2e/test_youtube_video_controls.py](tests/e2e/test_youtube_video_controls.py) asserts only

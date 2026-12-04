@@ -2,7 +2,7 @@
 
 None of this worked before Phase 4. `.annotation-box .blur { pointer-events: none }` matched the
 player's blur div, and nothing re-enabled events for the box being edited, so every drag and resize
-handler was unreachable and every click fell through to the overlay and created or retimed a point.
+handler was unreachable and every click fell through to the annotation box and created or retimed a point.
 These tests drive the real mouse against the real seeded blurs, so they fail on any regression that
 puts that blocker back.
 
@@ -105,7 +105,7 @@ def _seek(page, seconds):
 
 
 def _frame_box(page):
-    """The annotation overlay's on-screen box, which Phase 1 made exactly the visible picture."""
+    """The annotation box's on-screen box, which Phase 1 made exactly the visible picture."""
     return page.locator(".annotation-box").bounding_box()
 
 
@@ -812,15 +812,15 @@ def test_dragging_the_left_handle_moves_the_first_point(page, open_editor):
     assert item_box  # the drag started from a laid-out bar, not a zero-size one
 
 
-def test_the_player_overlay_does_not_share_an_id_with_the_timeline_item(
+def test_the_player_blur_mask_does_not_share_an_id_with_the_timeline_item(
     page, open_editor
 ):
     """A duplicate id made dragging a blur item fail roughly one time in ten.
 
     The editor's timeline items are id="<type>-<id>", so naming the player's blur div "blur-<id>"
-    put two elements on the page under one id. getElementById returned the overlay, which carries
+    put two elements on the page under one id. getElementById returned the blur mask, which carries
     no data-annotation-id, and the item drag posted to /annotations/blur/undefined/update/. It
-    looked random because it depended on whether the overlay was painted at that moment.
+    looked random because it depended on whether the blur mask was painted at that moment.
     """
     annotation = open_editor() and _select(page, MOVING_BLUR)
     _seek(page, 5.0)
@@ -829,7 +829,7 @@ def test_the_player_overlay_does_not_share_an_id_with_the_timeline_item(
         """(id) => {
             const sharingTheItemsId = document.querySelectorAll('[id="blur-' + id + '"]');
             return {
-                overlayPresent: !!document.querySelector('#blur-overlay-' + id),
+                blurMaskPresent: !!document.querySelector('#blur-mask-' + id),
                 sharingTheItemsId: [...sharingTheItemsId].map((el) => el.className),
                 // What the drop handler does to find the item it was handed.
                 resolvesTo: document.getElementById('blur-' + id)?.dataset.annotationId,
@@ -837,7 +837,7 @@ def test_the_player_overlay_does_not_share_an_id_with_the_timeline_item(
         }""",
         annotation.pk,
     )
-    assert found["overlayPresent"], "nothing was being overlaid, so nothing was proven"
+    assert found["blurMaskPresent"], "nothing was being overlaid, so nothing was proven"
     assert len(found["sharingTheItemsId"]) == 1, found["sharingTheItemsId"]
     assert found["resolvesTo"] == str(annotation.pk)
 
@@ -927,14 +927,14 @@ def test_a_newly_created_blur_is_drawn_and_survives_its_first_drag(
                     visible: !!rig && !rig.hidden && rig.getBoundingClientRect().width > 0,
                     // The blurred box the player draws. The rig is only an outline, so the rig
                     // being present is not on its own evidence that anything is covered.
-                    overlays: document.querySelectorAll('[id^=blur-overlay-]').length,
+                    masks: document.querySelectorAll('[id^=blur-mask-]').length,
                 };
             }"""
         )
 
     before = state()
     assert before["visible"], "the rig was not showing straight after creation"
-    assert before["overlays"] >= 1, "the new blur was created but nothing was drawn"
+    assert before["masks"] >= 1, "the new blur was created but nothing was drawn"
 
     # Move the default box up and left.
     _move_rig_to(page, 15, 15)
@@ -943,21 +943,21 @@ def test_a_newly_created_blur_is_drawn_and_survives_its_first_drag(
 
     after = state()
     assert after["visible"], "the rig vanished after its first drag"
-    assert after["overlays"] == before["overlays"], (
+    assert after["masks"] == before["masks"], (
         "the blurred box disappeared after the drag"
     )
 
 
-# --- the overlay's place in the stack ----------------------------------------
+# --- the annotation box's place in the stack ---------------------------------
 
 
 def test_the_controls_do_not_cover_the_editable_frame(page, open_editor):
     """The bottom of the picture has to be reachable, because that is where subtitles are.
 
-    .video-controls is z-index 20 against the overlay's 10, so while the controls sat on top of the
+    .video-controls is z-index 20 against the annotation box's 10, so while the controls sat on top of the
     picture they took every pointer event in that strip: the rig's bottom handles could not be
     grabbed and a blur could not be placed over a burned-in caption. In the editor the controls are
-    laid out below the picture instead. Raising the overlay above them would have put the rig's own
+    laid out below the picture instead. Raising the annotation box above them would have put the rig's own
     handles over the scrubber.
     """
     open_editor()
@@ -1016,7 +1016,7 @@ def test_the_scrubber_is_still_clickable_while_a_blur_is_selected(page, open_edi
 def test_a_blur_is_drawn_behind_a_comment(page, open_editor):
     """A comment is text the viewer has to read; a blur exists to conceal. Order matters.
 
-    Both are position:absolute inside the overlay, so before this was stated explicitly the
+    Both are position:absolute inside the annotation box, so before this was stated explicitly the
     winner was whichever annotation applyAnnotations happened to append last.
     """
     open_editor()
@@ -1048,7 +1048,7 @@ def test_deleting_a_blur_removes_it_from_the_player(page, open_editor):
     open_editor()
     annotation = _select(page, MOVING_BLUR)
     _seek(page, 5.0)
-    assert page.locator(f"#blur-overlay-{annotation.pk}").count() == 1
+    assert page.locator(f"#blur-mask-{annotation.pk}").count() == 1
 
     # Deleting asks first - see test_deleting_an_annotation_asks_first in test_editor_history.py.
     page.once("dialog", lambda dialog: dialog.accept())
@@ -1058,7 +1058,7 @@ def test_deleting_a_blur_removes_it_from_the_player(page, open_editor):
     from core.models import BlurAnnotation
 
     assert not BlurAnnotation.objects.filter(pk=annotation.pk, active=True).exists()
-    assert page.locator(f"#blur-overlay-{annotation.pk}").count() == 0, (
+    assert page.locator(f"#blur-mask-{annotation.pk}").count() == 0, (
         "the blurred box outlived the annotation it was drawn for"
     )
     expect(page.locator("#blur-edit-rig")).to_have_count(0)

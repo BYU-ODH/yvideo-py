@@ -1,4 +1,4 @@
-"""The editor for a content whose annotation set belongs to someone else (#391).
+"""The editor for a content whose overlay belongs to someone else (#391).
 
 Selecting an annotation is a read, so it opens the read-only form; trying to change one
 offers to make the user their own copy instead of silently doing nothing.
@@ -16,13 +16,13 @@ pytestmark = [
     pytest.mark.django_db(transaction=True),
 ]
 
-COPY_PROMPT = "#annotation-set-copy-prompt"
+COPY_PROMPT = "#overlay-copy-prompt"
 GRID_CALLOUT = '.track-item[data-annotation-type="comment"]'
 
 
 @pytest.fixture
-def borrowed_editor(logged_in_page, live_server, read_only_annotation_set_content):
-    """The editor on the borrowed set, as Ada: an admin can edit any set, so spoofing is
+def borrowed_editor(logged_in_page, live_server, read_only_overlay_content):
+    """The editor on the borrowed overlay, as Ada: an admin can edit any overlay, so spoofing is
     the only way to reach the read-only branch."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/")
@@ -33,7 +33,7 @@ def borrowed_editor(logged_in_page, live_server, read_only_annotation_set_conten
     page.locator("#spoof-user-submit").click()
     page.wait_for_selector("#spoof-warning")
 
-    page.goto(f"{live_server.url}/video-editor/{read_only_annotation_set_content.pk}/")
+    page.goto(f"{live_server.url}/video-editor/{read_only_overlay_content.pk}/")
     page.wait_for_function(_EDITOR_READY, arg=VIDEO_SELECTOR, timeout=READY_TIMEOUT_MS)
     return page
 

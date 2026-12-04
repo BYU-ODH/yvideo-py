@@ -1,0 +1,12 @@
+{% extends "core/partials/modals/user_view_modal.html" %}
+
+{% block modal_classes %}narrow-modal dark-mode{% endblock %}
+{% block modal_title %}Export overlay{% endblock %}
+{% block modal_body %}
+    <div class="column-flex">
+        {% include 'core/partials/overlay_selector.html' with selector_id="export-overlay-selector" %}
+
+        <button id="overlay-export-button" class="blue-button">Export</button>
+        <a id="export-overlay-link">Export</a>
+    </div>
+{% endblock %}

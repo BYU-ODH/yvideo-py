@@ -31,7 +31,7 @@ def give_contents_a_resource(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0034_subtitle_sharing"),
+        ("core", "0035_rename_annotationset_to_overlay"),
     ]
 
     operations = [

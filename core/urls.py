@@ -240,36 +240,31 @@ urlpatterns = [
         views_video_editor.get_player_wrapper_html,
         name="reload-video-player",
     ),
-    # AnnotationSet management
+    # Overlay management
     path(
-        "content/<int:content_id>/select-annotation-set/",
-        views_video_editor.select_annotation_set,
-        name="select_annotation_set",
+        "content/<int:content_id>/select-overlay/",
+        views_video_editor.select_overlay,
+        name="select_overlay",
     ),
     path(
-        "content/<int:content_id>/annotation-set/create/",
-        views_video_editor.create_annotation_set,
-        name="create_annotation_set",
+        "content/<int:content_id>/overlay/create/",
+        views_video_editor.create_overlay,
+        name="create_overlay",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/settings/",
-        views_video_editor.load_annotation_set_settings,
-        name="load_annotation_set_settings",
+        "overlay/<int:overlay_id>/update-name/",
+        views_video_editor.update_overlay_name,
+        name="update_overlay_name",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/update-name/",
-        views_video_editor.update_annotation_set_name,
-        name="update_annotation_set_name",
+        "overlay/<int:overlay_id>/delete/",
+        views_video_editor.delete_overlay,
+        name="delete_overlay",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/delete/",
-        views_video_editor.delete_annotation_set,
-        name="delete_annotation_set",
-    ),
-    path(
-        "annotation-set/<int:annotation_set_id>/export/",
-        views_video_editor.export_annotation_set,
-        name="export_annotation_set",
+        "overlay/<int:overlay_id>/export/",
+        views_video_editor.export_overlay,
+        name="export_overlay",
     ),
     # Undo/Redo (per-annotation)
     path(
@@ -289,12 +284,12 @@ urlpatterns = [
         name="update_track_name",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/tracks/update_stack_positions/",
-        views_video_editor.update_track_positions_in_set,
+        "overlay/<int:overlay_id>/tracks/update_stack_positions/",
+        views_video_editor.update_track_positions_in_overlay,
         name="update_tracks_stack_positions",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/track/create/",
+        "overlay/<int:overlay_id>/track/create/",
         views_video_editor.create_track,
         name="create_track",
     ),
