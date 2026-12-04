@@ -60,7 +60,22 @@ class ThumbnailTests(TestCase):
 
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
 
-        self.assertContains(response, f"{content.resource.name}</span>")
+        self.assertContains(response, f"{content.title}</span>")
+        self.assertNotContains(response, f"{content.resource.name}</span>")
+
+    def test_unchanged_content_text_follows_later_title_changes(self):
+        content = ContentFactory(playlist=self.playlist, title="Intro ")
+        saved = self.client.post(
+            reverse("save_content_thumbnail", args=[content.pk]),
+            thumbnail_form(text=content.title),
+        )
+        self.assertEqual(saved.status_code, 204)
+        content.title = "Retitled"
+        content.save()
+
+        response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
+
+        self.assertContains(response, "Retitled</span>")
 
     def test_uploaded_image_is_shown_to_viewers(self):
         self.save_playlist_thumbnail(

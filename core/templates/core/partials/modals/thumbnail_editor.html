@@ -117,6 +117,12 @@
                     <div class="row-flex thumbnail-field">
                         <label for="thumbnail-text">Text</label>
                         <textarea id="thumbnail-text" name="text" maxlength="100">{{ settings.text }}</textarea>
+                        <button type="button"
+                                id="thumbnail-text-reset"
+                                class="blue-button"
+                                data-default-text="{{ thumbnail.default_text }}">
+                            {% if thumbnail.playlist_id %}Use name{% else %}Use title{% endif %}
+                        </button>
                     </div>
                     {% include "core/partials/thumbnail_palette.html" with label_id="thumbnail-text-color-label" name="text_color" colors=text_palette current=settings.color %}
 

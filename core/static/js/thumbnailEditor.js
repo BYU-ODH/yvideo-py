@@ -112,6 +112,13 @@ function setupEditor(dialog) {
   }
   form.addEventListener("input", updateStyles);
 
+  // Saving text that matches the default lets the tile follow later renames again.
+  const resetText = form.querySelector("#thumbnail-text-reset");
+  resetText.addEventListener("click", () => {
+    form.text.value = resetText.dataset.defaultText;
+    updateStyles();
+  });
+
   const selectTab = setupTabs(form.querySelector("[role=tablist]"), (tab) => {
     if (tab.id === "thumbnail-tab-color") {
       setImage("none", null);

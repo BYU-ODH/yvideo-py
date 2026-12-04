@@ -154,6 +154,11 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
     start = float(scrubber.input_value())
     thumbnail_editor.get_by_role("button", name="Forward 0.1 second").click()
     assert float(scrubber.input_value()) == pytest.approx(start + 0.1)
+    text = thumbnail_editor.get_by_role("textbox", name="Text")
+    expect(text).to_have_value("Added in modal chain")
+    text.fill("Custom")
+    thumbnail_editor.get_by_role("button", name="Use title").click()
+    expect(text).to_have_value("Added in modal chain")
     with logged_in_page.expect_navigation():
         thumbnail_editor.get_by_role("button", name="Save").click()
 

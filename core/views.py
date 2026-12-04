@@ -1636,7 +1636,7 @@ def _save_thumbnail(request, item):
         "size": text_size,
     }
     # Unchanged default text is left unsaved so the tile keeps following renames.
-    if text != thumbnail.default_text():
+    if text != thumbnail.default_text().strip():
         thumbnail.text["text"] = text
     thumbnail.save()
     return HttpResponse(status=204)
