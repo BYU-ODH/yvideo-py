@@ -35,7 +35,7 @@ FAKE_IFRAME_API_JS = """
   // land, and ~270ms before playback actually starts, because the player buffers first.
   //
   // This is not incidental fidelity. A synchronous fake makes every read-back-immediately bug in
-  // our own code unreproducible: the stale-overlay bug YouTubeVideoElement._beginSeek exists to
+  // our own code unreproducible: the stale-blur bug YouTubeVideoElement._beginSeek exists to
   // fix, and AnnotationPlayer's `toggleMute(); ...this.videoElem.muted` pair, are both invisible
   // against a player that answers instantly. Tests written against one would pass either way.
   const COMMAND_LATENCY_MS = 10;

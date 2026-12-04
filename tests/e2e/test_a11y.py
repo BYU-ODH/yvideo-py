@@ -8,7 +8,7 @@ below exists rather than just a list of URLs:
   Hence the dialog, menu and panel tests: they open the thing first.
 * a template only renders the branches its context data reaches. The annotation form is
   seven different forms depending on the annotation type; the editor draws nothing at all
-  without an annotation set; the clips-only warning needs a content that has no clips. Hence
+  without an overlay; the clips-only warning needs a content that has no clips. Hence
   `content_with_every_annotation_type` and the deliberately awkward contents built alongside it.
 * a rule can only fail against the state that is on screen. Hover backgrounds, the spoofing
   banner and a form's error state are each a different set of colours and elements from the
@@ -110,7 +110,6 @@ def content_with_every_annotation_type(seeded_demo_data):
     templates, so each type needs an instance to be audited. Three tracks because a single
     track hides every "is this the first/last track" branch in the track menu.
     """
-    from core.factories import AnnotationSetFactory
     from core.factories import BlankAnnotationFactory
     from core.factories import BlurAnchorPointFactory
     from core.factories import BlurAnnotationFactory
@@ -118,6 +117,7 @@ def content_with_every_annotation_type(seeded_demo_data):
     from core.factories import CommentAnnotationFactory
     from core.factories import ContentFactory
     from core.factories import MuteAnnotationFactory
+    from core.factories import OverlayFactory
     from core.factories import TrackFactory
     from core.models import PauseAnnotation
     from core.models import SkipAnnotation
@@ -125,20 +125,14 @@ def content_with_every_annotation_type(seeded_demo_data):
     playlist = Playlist.objects.get(name="Demo Review Shelf")
     birds = Content.objects.get(title="Birds Overview")
 
-    annotation_set = AnnotationSetFactory(
+    overlay = OverlayFactory(
         name="A11y Every Annotation Type",
         resource=birds.resource_file.resource,
         owner=playlist.owner,
     )
-    first = TrackFactory(
-        annotation_set=annotation_set, name="Track 1", stack_position=0
-    )
-    second = TrackFactory(
-        annotation_set=annotation_set, name="Track 2", stack_position=1
-    )
-    third = TrackFactory(
-        annotation_set=annotation_set, name="Track 3", stack_position=2
-    )
+    first = TrackFactory(overlay=overlay, name="Track 1", stack_position=0)
+    second = TrackFactory(overlay=overlay, name="Track 2", stack_position=1)
+    third = TrackFactory(overlay=overlay, name="Track 3", stack_position=2)
 
     ClipFactory(track=first, name="A11y Clip", start_time=1.0, end_time=8.0)
     MuteAnnotationFactory(track=first, name="A11y Mute", start_time=2.0, end_time=4.0)
@@ -179,7 +173,7 @@ def content_with_every_annotation_type(seeded_demo_data):
     content = ContentFactory(
         playlist=playlist,
         resource_file=birds.resource_file,
-        annotation_set=annotation_set,
+        overlay=overlay,
         title="A11y Everything",
         description="Carries one of every annotation type.",
         published=True,
@@ -193,7 +187,7 @@ def awkward_data(seeded_demo_data):
     """The states the demo seed has no reason to contain, keyed for the page sweep.
 
     Empty and missing things are their own templates - "no videos here", the editor's
-    no-annotation-set path, the clips-only warning that only paints when a content has no
+    no-overlay path, the clips-only warning that only paints when a content has no
     clips - and none of them render on the seeded happy path.
     """
     from types import SimpleNamespace
@@ -213,10 +207,10 @@ def awkward_data(seeded_demo_data):
         empty_playlist=PlaylistFactory(
             owner=playlist.owner, name="Empty Shelf", published=False
         ),
-        content_without_annotation_set=ContentFactory(
+        content_without_overlay=ContentFactory(
             playlist=playlist,
             resource_file=birds.resource_file,
-            title="A11y No Annotation Set",
+            title="A11y No Overlay",
             published=True,
         ),
         clips_only_content_without_clips=ContentFactory(
@@ -273,8 +267,8 @@ FULL_PAGE_VIEWS = {
         f"/player/{d.clips_only_content_without_clips.id}/"
     ),
     "video_editor": lambda d, everything: f"/video-editor/{everything.pk}/",
-    "video_editor_without_an_annotation_set": lambda d, everything: (
-        f"/video-editor/{d.content_without_annotation_set.pk}/"
+    "video_editor_without_an_overlay": lambda d, everything: (
+        f"/video-editor/{d.content_without_overlay.pk}/"
     ),
     "invalid_login": lambda d, everything: "/invalid-login",
     "request_resource": lambda d, everything: "/resource-intake-request/?q=Grid",
@@ -601,7 +595,7 @@ def test_the_player_controls_and_menus_have_no_a11y_violations(
     assert_no_violations(page, "the subtitle sidebar")
 
 
-def test_the_player_message_overlays_have_no_a11y_violations(
+def test_the_player_messages_over_the_video_have_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data, content_with_every_annotation_type
 ):
     """The text the player draws over the video when it stops for something.
@@ -667,37 +661,37 @@ def _spoof_as_ada(page):
     page.wait_for_selector("#spoof-warning")
 
 
-def test_a_read_only_annotation_set_has_no_a11y_violations(
-    logged_in_page: Page, live_server, read_only_annotation_set_content
+def test_a_read_only_overlay_has_no_a11y_violations(
+    logged_in_page: Page, live_server, read_only_overlay_content
 ):
     """The editor for someone who may edit the video but not the annotations on it.
 
-    The set picker renders `disabled` here, and every control in the editor is intercepted
+    The overlay picker renders `disabled` here, and every control in the editor is intercepted
     by the offer to make your own copy - a dialog built in JS that exists in no template and
     appears on no other page.
     """
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/")
 
-    # Spoofing is the only way to be a non-superuser here: an admin can edit any set, so
+    # Spoofing is the only way to be a non-superuser here: an admin can edit any overlay, so
     # the read-only branch never renders for the account the other tests use.
     _spoof_as_ada(page)
 
-    page.goto(f"{live_server.url}/video-editor/{read_only_annotation_set_content.pk}/")
+    page.goto(f"{live_server.url}/video-editor/{read_only_overlay_content.pk}/")
     page.wait_for_function(EDITOR_READY, timeout=READY_TIMEOUT_MS)
-    assert_no_violations(page, "the editor with a read-only annotation set")
+    assert_no_violations(page, "the editor with a read-only overlay")
 
     page.locator("#timeline-new-track-button").click()
-    page.wait_for_selector("#annotation-set-copy-prompt", state="visible")
+    page.wait_for_selector("#overlay-copy-prompt", state="visible")
     assert_no_violations(
-        page, "the offer to copy someone else's set", include=["dialog[open]"]
+        page, "the offer to copy someone else's overlay", include=["dialog[open]"]
     )
 
 
 def test_the_player_has_no_a11y_violations_while_annotations_are_on_screen(
     logged_in_page: Page, live_server, content_with_every_annotation_type
 ):
-    """A comment box and a blur overlay drawn over the video.
+    """A comment box and a blur drawn over the video.
 
     Both are appended to the annotation box while their annotation is active and removed
     when it is not, so they only exist at the right playhead position.
@@ -779,7 +773,7 @@ def test_the_blur_editing_ui_has_no_a11y_violations(page: Page, open_editor):
 
 
 def test_the_save_status_has_no_a11y_violations(page: Page, open_editor):
-    """The autosave line under the annotation set title, in each state, and its help dialog.
+    """The autosave line under the overlay title, in each state, and its help dialog.
 
     The line is empty until something is saved, and its failed state and help button only
     exist after a save is refused, so neither is reached by the panel audits above.
@@ -788,7 +782,7 @@ def test_the_save_status_has_no_a11y_violations(page: Page, open_editor):
 
     content = open_editor()
     mute = MuteAnnotation.objects.filter(
-        track__annotation_set=content.annotation_set, active=True
+        track__overlay=content.overlay, active=True
     ).first()
     page.locator(f"#mute-{mute.pk} .track-item-content").click()
     status = page.locator("#annotation-save-status")
@@ -811,10 +805,10 @@ def test_the_save_status_has_no_a11y_violations(page: Page, open_editor):
     )
 
 
-def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
+def test_the_editor_overlay_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, content_with_every_annotation_type
 ):
-    """The annotation-set menu and every dialog it opens, including all four option views.
+    """The overlay menu and every dialog it opens, including all four option views.
 
     The options modal shows one pane at a time, so each has to be opened in turn.
     """
@@ -824,43 +818,33 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
     )
     page.wait_for_function(EDITOR_READY, timeout=READY_TIMEOUT_MS)
 
-    page.locator("#annotation-set-menu-button").click()
-    page.wait_for_selector("#annotation-set-settings-menu", state="visible")
-    assert_no_violations(
-        page, "the annotation set menu", include=["#annotation-panel-header"]
-    )
+    page.locator("#overlay-menu-button").click()
+    page.wait_for_selector("#overlay-settings-menu", state="visible")
+    assert_no_violations(page, "the overlay menu", include=["#annotation-panel-header"])
 
     # Clicked through JS rather than Playwright: the menu that holds these buttons overlaps
     # the button that opened it, so a real click lands on the wrong element.
-    page.evaluate(
-        "() => document.getElementById('annotation-set-export-open-button').click()"
-    )
+    page.evaluate("() => document.getElementById('overlay-export-open-button').click()")
     assert_no_violations(page, "the export dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    page.evaluate(
-        "() => document.getElementById('open-annotation-set-options-modal').click()"
-    )
-    page.wait_for_selector(
-        "#annotation-set-options-modal .chooser-options", state="visible"
-    )
-    assert_no_violations(
-        page, "the annotation set options dialog", include=["dialog[open]"]
-    )
+    page.evaluate("() => document.getElementById('open-overlay-options-modal').click()")
+    page.wait_for_selector("#overlay-options-modal .chooser-options", state="visible")
+    assert_no_violations(page, "the overlay options dialog", include=["dialog[open]"])
 
     for button_id, description in (
-        ("#annotation-set-view-existing", "use an existing set"),
-        ("#annotation-set-view-copy", "copy from a set"),
-        ("#annotation-set-view-import", "import from a file"),
-        ("#annotation-set-view-create", "create a new set"),
+        ("#overlay-view-existing", "use an existing overlay"),
+        ("#overlay-view-copy", "copy from an overlay"),
+        ("#overlay-view-import", "import from a file"),
+        ("#overlay-view-create", "create a new overlay"),
     ):
         page.locator(button_id).click()
         page.wait_for_selector(
-            "#annotation-set-options-modal .chooser-pane:not(.hidden)", state="visible"
+            "#overlay-options-modal .chooser-pane:not(.hidden)", state="visible"
         )
         assert_no_violations(page, f"the {description} view", include=["dialog[open]"])
         page.locator(
-            "#annotation-set-options-modal .chooser-pane:not(.hidden) .chooser-back"
+            "#overlay-options-modal .chooser-pane:not(.hidden) .chooser-back"
         ).click()
 
 
@@ -1268,13 +1252,13 @@ AUDITED_TEMPLATES = {
     "core/partials/annotation_form.html",
     "core/partials/annotation_list_item.html",
     "core/partials/annotation_panel.html",
-    "core/partials/annotation_set_export_modal.html",
-    "core/partials/modals/annotation_set_options/base_modal.html",
-    "core/partials/modals/annotation_set_options/copy_from_set.html",
-    "core/partials/modals/annotation_set_options/create_new.html",
-    "core/partials/modals/annotation_set_options/import_from_file.html",
-    "core/partials/modals/annotation_set_options/use_existing_set.html",
-    "core/partials/annotation_set_selector.html",
+    "core/partials/overlay_export_modal.html",
+    "core/partials/modals/overlay_options/base_modal.html",
+    "core/partials/modals/overlay_options/copy_from_overlay.html",
+    "core/partials/modals/overlay_options/create_new.html",
+    "core/partials/modals/overlay_options/import_from_file.html",
+    "core/partials/modals/overlay_options/use_existing_overlay.html",
+    "core/partials/overlay_selector.html",
     "core/partials/blur_anchor_points.html",
     "core/partials/modals/save_failed_help.html",
     "core/partials/save_status.html",

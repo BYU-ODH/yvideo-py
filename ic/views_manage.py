@@ -370,7 +370,7 @@ def resource_use_sd(request, resource):
     messages.success(
         request,
         f"{count} IC content(s) now use the SD file made from the master. Check that "
-        "existing annotations still line up if the old file came from a different source.",
+        "existing overlays still line up if the old file came from a different source.",
     )
     return redirect("ic_manage_resources")
 

@@ -37,7 +37,7 @@ const ALL_CONTROLS = [
 const container = document.getElementById("annotation-player-container");
 const video = document.getElementById("video-player");
 const idle = document.getElementById("ic-idle");
-const blankOverlay = document.getElementById("ic-blank");
+const blankScreen = document.getElementById("ic-blank");
 const hint = document.getElementById("ic-fullscreen-hint");
 
 const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -127,7 +127,7 @@ function play() {
 
 function setBlank(on) {
   state.blanked = Boolean(on);
-  blankOverlay.hidden = !state.blanked;
+  blankScreen.hidden = !state.blanked;
 }
 
 function setMute(on) {

@@ -331,7 +331,7 @@ test("resizeRect does not mutate its input", () => {
   assert.deepEqual(origin, ORIGIN);
 });
 
-// The handle table is shared by every resizable overlay - the blur rig builds its grips from it and
+// The handle table is shared by every resize rig - the blur rig builds its grips from it and
 // both it and the comment box resize through it - so a gap here is a gap in both at once.
 test("RESIZE_HANDLES names all eight grips of a box", () => {
   assert.deepEqual(

@@ -20,9 +20,9 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from core.factories import AnnotationSetFactory
 from core.factories import BlurAnchorPointFactory
 from core.factories import BlurAnnotationFactory
+from core.factories import OverlayFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import TrackFactory
@@ -40,8 +40,8 @@ class BlurAnchorPointEndpointTests(TestCase):
     def setUp(self):
         self.owner = UserFactory(instructor=True)
         self.stranger = UserFactory(instructor=True)
-        self.annotation_set = AnnotationSetFactory(owner=self.owner)
-        self.track = TrackFactory(annotation_set=self.annotation_set)
+        self.overlay = OverlayFactory(owner=self.owner)
+        self.track = TrackFactory(overlay=self.overlay)
         self.blur = BlurAnnotationFactory(
             track=self.track, start_time=5.0, end_time=12.0
         )
@@ -110,7 +110,7 @@ class BlurAnchorPointEndpointTests(TestCase):
     def test_a_blur_anchor_point_id_from_another_blur_is_not_a_way_in(self):
         """The id is scoped to the annotation in the URL, which is the one authorized above."""
         other_blur = BlurAnnotationFactory(
-            track=TrackFactory(annotation_set=AnnotationSetFactory()),
+            track=TrackFactory(overlay=OverlayFactory()),
             start_time=0.0,
             end_time=4.0,
         )

@@ -1,9 +1,0 @@
-{% extends "core/partials/modals/chooser/pane.html" %}
-
-{% block pane_title %}Use an existing set of annotations{% endblock %}
-{% block pane_body %}
-    {% include 'core/partials/annotation_set_selector.html' with selector_id="use-existing-annotation-set-selector" %}
-
-    <button id="annotation-set-use-existing-button"
-            class="blue-button chooser-submit-button">Confirm</button>
-{% endblock %}
