@@ -71,6 +71,7 @@
                     <th scope="col">Title</th>
                     <th scope="col">Needed by</th>
                     <th scope="col">Requested</th>
+                    <th scope="col">Special requests</th>
                     <th scope="col">Action</th>
                 </tr>
             </thead>
@@ -86,6 +87,7 @@
                         </td>
                         <td>{{ intake_request.date_needed|date }}</td>
                         <td>{{ intake_request.created_at|date }}</td>
+                        <td>{{ intake_request.special_requests|linebreaksbr }}</td>
                         <td>
                             <div class="row-flex">
                                 <a class="blue-button"
@@ -105,7 +107,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="5">No pending new resource requests.</td>
+                        <td colspan="6">No pending new resource requests.</td>
                     </tr>
                 {% endfor %}
             </tbody>

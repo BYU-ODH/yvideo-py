@@ -240,6 +240,14 @@ class IntakeRequestTests(TestCase):
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
 
+    def test_a_request_records_special_requests(self):
+        self.submit(special_requests="Only disc 2 of the box set")
+
+        self.assertEqual(
+            ResourceIntakeRequest.objects.get().special_requests,
+            "Only disc 2 of the box set",
+        )
+
     def test_a_library_copy_can_be_requested_before_staff_add_its_call_number(self):
         self.submit(checked_out_from_hbll="on")
 

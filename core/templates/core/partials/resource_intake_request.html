@@ -92,62 +92,62 @@
                         </div>
                         <div>
                             <h3>Request information</h3>
-                            <div class="row-flex resource-intake-group-set">
-                                <div class="column-flex">
-                                    <div class="resource-intake-form-group{% if form.resource_title.errors or title_collision_error %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
-                                        {{ form.resource_title }}
-                                        {% if title_collision_error %}
-                                            <p id="title-collision-error" class="resource-intake-error-message">
-                                                Someone has already requested a resource with this title. If yours is a different
-                                                resource, add a title disambiguator, such as the release year or director.
-                                            </p>
-                                        {% endif %}
-                                    </div>
-                                    <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or title_collision_error %} resource-intake-field-error{% endif %}">
-                                        <div class="label-with-info">
-                                            <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
-                                            <button type="button"
-                                                    class="info-button"
-                                                    popovertarget="title-disambiguator-info"
-                                                    aria-label="About title disambiguator"
-                                                    title="About title disambiguator">
-                                                <span aria-hidden="true">ⓘ</span>
-                                            </button>
-                                            <div id="title-disambiguator-info" class="info-popover" popover>
-                                                <p>
-                                                    The disambiguator is shown in parentheses after the title to tell this resource apart from others with the same or a similar name.
-                                                    For example: <i>Hamlet (1996, Kenneth Branagh)</i>.
-                                                </p>
-                                                <p>Useful details include the release year, director, a starring actor or actress, studio, publisher, or country.</p>
-                                            </div>
-                                        </div>
-                                        {{ form.resource_name_disambiguator }}
-                                    </div>
-                                    <div class="resource-intake-form-group">
-                                        <label for="{{ form.imdb_link.id_for_label }}">IMDb Link (optional)</label>
-                                        {{ form.imdb_link }}
-                                    </div>
-                                    <div class="resource-intake-form-group">
-                                        <label for="{{ form.date_needed.id_for_label }}">Date Needed (min. 5 days required)</label>
-                                        {{ form.date_needed }}
-                                    </div>
+                            <div class="resource-intake-group-set">
+                                <div class="resource-intake-form-group{% if form.resource_title.errors or title_collision_error %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
+                                    {{ form.resource_title }}
+                                    {% if title_collision_error %}
+                                        <p id="title-collision-error" class="resource-intake-error-message">
+                                            Someone has already requested a resource with this title. If yours is a different
+                                            resource, add a title disambiguator, such as the release year or director.
+                                        </p>
+                                    {% endif %}
                                 </div>
-                                <div class="column-flex">
-                                    <div class="resource-intake-form-group{% if form.audio_language.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
-                                        {{ form.audio_language }}
+                                <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or title_collision_error %} resource-intake-field-error{% endif %}">
+                                    <div class="label-with-info">
+                                        <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
+                                        <button type="button"
+                                                class="info-button"
+                                                popovertarget="title-disambiguator-info"
+                                                aria-label="About title disambiguator"
+                                                title="About title disambiguator">
+                                            <span aria-hidden="true">ⓘ</span>
+                                        </button>
+                                        <div id="title-disambiguator-info" class="info-popover" popover>
+                                            <p>
+                                                The disambiguator is shown in parentheses after the title to tell this resource apart from others with the same or a similar name.
+                                                For example: <i>Hamlet (1996, Kenneth Branagh)</i>.
+                                            </p>
+                                            <p>Useful details include the release year, director, a starring actor or actress, studio, publisher, or country.</p>
+                                        </div>
                                     </div>
-                                    <div class="resource-intake-form-group">
-                                        <label for="{{ form.subtitle_language.id_for_label }}">Subtitle Language (optional)</label>
-                                        {{ form.subtitle_language }}
-                                    </div>
-                                    <div class="resource-intake-form-group{% if form.language_notes.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.language_notes.id_for_label }}">Other Language (required if "Other" is chosen)</label>
-                                        {{ form.language_notes }}
-                                    </div>
+                                    {{ form.resource_name_disambiguator }}
+                                </div>
+                                <div class="resource-intake-form-group">
+                                    <label for="{{ form.imdb_link.id_for_label }}">IMDb Link (optional)</label>
+                                    {{ form.imdb_link }}
+                                </div>
+                                <div class="resource-intake-form-group">
+                                    <label for="{{ form.date_needed.id_for_label }}">Date Needed (min. 5 days required)</label>
+                                    {{ form.date_needed }}
+                                </div>
+                                <div class="resource-intake-form-group{% if form.audio_language.errors %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
+                                    {{ form.audio_language }}
+                                </div>
+                                <div class="resource-intake-form-group">
+                                    <label for="{{ form.subtitle_language.id_for_label }}">Subtitle Language (optional)</label>
+                                    {{ form.subtitle_language }}
+                                </div>
+                                <div class="resource-intake-form-group{% if form.language_notes.errors %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.language_notes.id_for_label }}">Other Language (required if "Other" is chosen)</label>
+                                    {{ form.language_notes }}
                                 </div>
                             </div>
+                        </div>
+                        <div class="resource-intake-form-group{% if form.special_requests.errors %} resource-intake-field-error{% endif %}">
+                            <label for="{{ form.special_requests.id_for_label }}">Special Requests (optional)</label>
+                            {{ form.special_requests }}
                         </div>
                         <div id="resource-intake-request-checks-wrapper">
                             <h3>Check all that apply</h3>

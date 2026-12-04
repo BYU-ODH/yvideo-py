@@ -1908,24 +1908,45 @@ dialog .assignment-search-input {
 }
 
 .resource-intake-form-group input,
+.resource-intake-form-group select,
 #resource-search-input {
-    width: 100%;
     max-width: 320px;
     height: 36px;
     padding: 0 10px;
+}
+
+.resource-intake-form-group input,
+.resource-intake-form-group select,
+.resource-intake-form-group textarea,
+#resource-search-input {
+    width: 100%;
     border: 1px solid #00000075;
     border-radius: 4px;
-
     font-size: 1rem;
+}
+
+.resource-intake-form-group textarea {
+    max-width: 660px;
+    padding: 8px 10px;
 }
 
 .resource-intake-form-group input[type="date"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
 }
 
+/* Filling column by column keeps tab order down the left column first,
+   while shared rows keep the two columns' fields lined up. */
 .resource-intake-group-set {
-    flex-wrap: wrap;
-    gap: 1.5rem 60px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    gap: 1rem 60px;
+}
+
+/* Matches the info button's height so every label in the grid is the same
+   height and the inputs line up across columns. */
+.resource-intake-group-set .resource-intake-form-group > label {
+    line-height: 24px;
 }
 
 .resource-intake-choice-set {
@@ -2503,6 +2524,11 @@ dialog .assignment-search-input {
 }
 
 @media (width <= 640px) {
+    .resource-intake-group-set {
+        grid-auto-flow: row;
+        grid-template-rows: none;
+    }
+
     .add-video-modal-columns {
         flex-direction: column;
         row-gap: 1.5rem;

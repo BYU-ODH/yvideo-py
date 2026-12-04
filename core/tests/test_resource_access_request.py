@@ -284,7 +284,10 @@ class ResourceAccessRequestTests(TestCase):
             "acknowledged_fair_use_limitation": True,
         }
         ResourceIntakeRequest.objects.create(
-            owner=self.instructor, resource_title="Delicatessen", **acknowledged
+            owner=self.instructor,
+            resource_title="Delicatessen",
+            special_requests="Dropping it off Friday",
+            **acknowledged,
         )
         ResourceIntakeRequest.objects.create(
             owner=self.instructor,
@@ -298,6 +301,7 @@ class ResourceAccessRequestTests(TestCase):
         response = self.client.get(reverse("resource_access_requests"))
 
         self.assertContains(response, "Delicatessen")
+        self.assertContains(response, "Dropping it off Friday")
         self.assertNotContains(response, "Already processed")
         self.assertContains(response, "Process request for Delicatessen")
 
