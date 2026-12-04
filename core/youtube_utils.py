@@ -5,6 +5,7 @@ import re
 from urllib.parse import parse_qs
 from urllib.parse import urlparse
 
+from django.conf import settings
 import requests
 
 from .models import YOUTUBE_VIDEO_ID_PATTERN
@@ -68,6 +69,8 @@ def youtube_watch_url(video_id):
 
 def fetch_youtube_title(video_id):
     """The video's title on YouTube, or None if YouTube can't be reached or won't say."""
+    if not settings.YOUTUBE_TITLE_LOOKUP:
+        return None
     try:
         response = requests.get(
             "https://www.youtube.com/oembed",
