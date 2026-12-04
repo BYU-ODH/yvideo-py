@@ -1,0 +1,90 @@
+from playwright.sync_api import expect
+import pytest
+
+from core.dev_features import DEMO_ADMIN_USERNAME
+from core.models import ResourceIntakeRequest
+from core.models import User
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.django_db(transaction=True),
+]
+
+
+def test_missing_agreements_are_flagged_without_leaving_the_users_place(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("Resource Title").fill("No such film")
+    form.get_by_label("Audio Language").select_option(index=1)
+    submit = form.get_by_role("button", name="Submit")
+    submit.scroll_into_view_if_needed()
+    scroll_before = page.evaluate("window.scrollY")
+
+    submit.click()
+
+    flagged = form.locator(".resource-intake-choice-group.resource-intake-field-error")
+    expect(flagged).to_have_count(2)
+    checkboxes = form.locator("input[type=checkbox][name^=acknowledged]")
+    for checkbox in checkboxes.all():
+        expect(checkbox).to_have_attribute("aria-invalid", "true")
+    expect(form.get_by_label("Resource Title")).to_have_value("No such film")
+    assert page.evaluate("window.scrollY") == scroll_before
+
+    checkboxes.first.check()
+
+    expect(flagged).to_have_count(1)
+    expect(checkboxes.first).not_to_have_attribute("aria-invalid", "true")
+
+
+def test_pending_requests_explain_how_to_get_them_approved(logged_in_page, live_server):
+    owner = User.objects.get(username=DEMO_ADMIN_USERNAME)
+    for title in ["Pending one", "Pending two"]:
+        ResourceIntakeRequest.objects.create(
+            owner=owner,
+            resource_title=title,
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/")
+    popover = page.locator("#pending-request-info")
+
+    for button in page.get_by_role("button", name="About pending requests").all():
+        button.click()
+
+        expect(popover).to_contain_text("1141 JFSB")
+        button_box = button.bounding_box()
+        popover_box = popover.bounding_box()
+        below = popover_box["y"] - (button_box["y"] + button_box["height"])
+        above = button_box["y"] - (popover_box["y"] + popover_box["height"])
+        assert 0 <= below < 20 or 0 <= above < 20
+        page.keyboard.press("Escape")
+
+
+def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_server):
+    ResourceIntakeRequest.objects.create(
+        resource_title="Duplicate film",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=Duplicate film")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("Resource Title").fill("Duplicate film")
+    form.get_by_label("Audio Language").select_option(index=1)
+    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
+        checkbox.check()
+
+    form.get_by_role("button", name="Submit").click()
+
+    title = page.locator("#resource-intake-form").get_by_label("Resource Title")
+    expect(title).to_be_focused()
+    expect(title).to_have_accessible_description(
+        "Someone has already requested a resource with this title. If yours is a "
+        "different resource, add a title disambiguator, such as the release year or "
+        "director."
+    )
+    expect(page.locator("#title-collision-error")).to_be_in_viewport()

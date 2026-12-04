@@ -93,6 +93,38 @@ def acknowledgements_constraint(model_name):
     )
 
 
+class ReviewedRequest(models.Model):
+    """A request that HLC staff approve or deny.
+
+    Decided requests are kept so the instructor can see the outcome.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        DENIED = "denied", "Denied"
+
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    denial_reason = models.TextField(
+        blank=True, default="", help_text="Shown to the instructor."
+    )
+
+    class Meta:
+        abstract = True
+
+    def record_review(self, status, denial_reason=""):
+        self.status = status
+        self.denial_reason = denial_reason
+        self.reviewed_at = timezone.now()
+        self.save(update_fields=["status", "denial_reason", "reviewed_at"])
+
+    def deny(self, reason=""):
+        self.record_review(self.Status.DENIED, reason)
+
+
 class Resource(models.Model):
     class MediaType(models.TextChoices):
         TEXT = ("txt", "Text")
@@ -396,12 +428,13 @@ class ResourceAccess(models.Model):  # "through" model
         )
 
 
-class ResourceAccessRequest(models.Model):
-    """A pending request for access to a Resource already in the library.
+class ResourceAccessRequest(ReviewedRequest):
+    """A request for access to a Resource already in the library.
 
-    Staff grant it once the instructor has shown proof of owning a physical copy,
-    which creates a ResourceAccess and deletes this request.
+    Staff approve it once the instructor has shown proof of owning a physical copy.
     """
+
+    kind = "Access"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE)
@@ -419,6 +452,14 @@ class ResourceAccessRequest(models.Model):
 
     def __str__(self):
         return f"{self.user.netid} {self.user.username} | {self.resource}"
+
+    def approve(self):
+        ResourceAccess.objects.update_or_create(
+            user_id=self.user_id,
+            resource_id=self.resource_id,
+            defaults={"last_verified": timezone.now()},
+        )
+        self.record_review(self.Status.APPROVED)
 
 
 class Playlist(models.Model):
@@ -2367,12 +2408,20 @@ def get_date_5_days_from_now():
     return timezone.localdate() + timedelta(days=5)
 
 
-class ResourceIntakeRequest(models.Model):
+class ResourceIntakeRequest(ReviewedRequest):
+    kind = "New resource"
+
     class Meta:
         constraints = [
+            # A denied request does not stop anyone from requesting the title again.
             models.UniqueConstraint(
                 fields=["resource_title", "resource_name_disambiguator"],
+                condition=~models.Q(status=ReviewedRequest.Status.DENIED),
                 name="unique_resource_title_and_disambiguator",
+                violation_error_code="unique_together",
+                violation_error_message=(
+                    "A request for this title and disambiguator already exists."
+                ),
             ),
             acknowledgements_constraint("resource_intake_request"),
         ]
@@ -2463,6 +2512,10 @@ class ResourceIntakeRequest(models.Model):
     def save(self, *args, **kwargs):
         self._normalize_title()
         super().save(*args, **kwargs)
+
+    def validate_constraints(self, exclude=None):
+        # Forms leave status out, but title uniqueness depends on it.
+        super().validate_constraints(exclude=set(exclude or ()) - {"status"})
 
 
 # Django only discovers models that core.models imports.
