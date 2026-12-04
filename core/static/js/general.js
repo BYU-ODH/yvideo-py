@@ -101,3 +101,17 @@ function openPreviousUserViewModal(event) {
 }
 
 document.addEventListener("click", openPreviousUserViewModal);
+
+function clearSearch(event) {
+  const clearButton = event.target.closest(".search-wrapper .search-clear-button");
+  if (!clearButton) {
+    return;
+  }
+
+  const searchInput = clearButton.closest(".search-wrapper").querySelector(".list-search-input");
+  searchInput.value = "";
+  searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+  searchInput.focus();
+}
+
+document.addEventListener("click", clearSearch);

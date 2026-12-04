@@ -19,10 +19,10 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from ..models import AnnotationSet
 from ..models import Content
 from ..models import Course
 from ..models import Language
+from ..models import Overlay
 from ..models import Playlist
 from ..models import PlaylistRole
 from ..models import PlaylistUserAccess
@@ -179,7 +179,7 @@ class LegacyBulkImporter:
             for name in REQUIRED_COLUMNS
         }
         self.skipped_users = {}
-        self._annotation_set_has_retired_column = None
+        self._overlay_has_retired_column = None
         self.context = "configuration"
 
     def run(self):
@@ -553,9 +553,9 @@ class LegacyBulkImporter:
                     if table == "contents":
                         events = self._events(row["annotations"], annotations=True)
                         clips = self._events(row["clips"])
-                        if (events or clips) and target.annotation_set_id is None:
+                        if (events or clips) and target.overlay_id is None:
                             raise BulkImportError(
-                                "Mapped content has legacy annotations/clips but no annotation set. "
+                                "Mapped content has legacy tool items/clips but no overlay. "
                                 "Review the incomplete prior import before rerunning."
                             )
                     self.counts[table]["reused"] += 1
@@ -738,34 +738,33 @@ class LegacyBulkImporter:
         user.set_unusable_password()
         return self._save(user), True
 
-    def _create_annotation_set(self, *, name, resource, owner):
+    def _create_overlay(self, *, name, resource, owner):
         values = {"name": name, "resource": resource, "owner": owner}
         if any(
-            field.name == "retired"
-            for field in AnnotationSet._meta.local_concrete_fields
+            field.name == "retired" for field in Overlay._meta.local_concrete_fields
         ):
-            return AnnotationSet.objects.create(**values, retired=False)
+            return Overlay.objects.create(**values, retired=False)
 
-        table = AnnotationSet._meta.db_table
-        if self._annotation_set_has_retired_column is None:
+        table = Overlay._meta.db_table
+        if self._overlay_has_retired_column is None:
             with connection.cursor() as cursor:
                 columns = connection.introspection.get_table_description(cursor, table)
-            self._annotation_set_has_retired_column = any(
+            self._overlay_has_retired_column = any(
                 column.name == "retired" for column in columns
             )
-        if not self._annotation_set_has_retired_column:
-            return AnnotationSet.objects.create(**values)
+        if not self._overlay_has_retired_column:
+            return Overlay.objects.create(**values)
 
         # Some target databases retain this required column after the model has
         # dropped it. Supply False without changing model or migration state.
-        annotation_set = AnnotationSet(**values)
+        overlay = Overlay(**values)
         fields = [
             field
-            for field in AnnotationSet._meta.local_concrete_fields
+            for field in Overlay._meta.local_concrete_fields
             if not field.primary_key
         ]
         params = [
-            field.get_db_prep_save(field.pre_save(annotation_set, add=True), connection)
+            field.get_db_prep_save(field.pre_save(overlay, add=True), connection)
             for field in fields
         ] + [False]
         quote = connection.ops.quote_name
@@ -777,7 +776,7 @@ class LegacyBulkImporter:
                 f"VALUES ({placeholders})",
                 params,
             )
-        return AnnotationSet.objects.get(**values)
+        return Overlay.objects.get(**values)
 
     def _course(self, row):
         department = (row["department"] or "").strip().upper()
@@ -891,9 +890,7 @@ class LegacyBulkImporter:
             copyrighted=self._boolean(row["copyrighted"], default=True),
             physical_copy_exists=self._boolean(row["physical_copy_exists"]),
             views=int(row["views"] or 0),
-            notes=json.dumps(
-                {"legacy_resource_id": row["id"], "legacy": row}, sort_keys=True
-            ),
+            notes="",
         )
         return self._save(resource), True
 
@@ -936,9 +933,7 @@ class LegacyBulkImporter:
             checksum=None,
             checksum_at=None,
             full_video=self._boolean(source_resource["full_video"], default=True),
-            notes=json.dumps(
-                {"legacy_file_id": row["id"], "legacy": row}, sort_keys=True
-            ),
+            notes="",
         )
         return self._save(target), True
 
@@ -999,7 +994,7 @@ class LegacyBulkImporter:
             for event in annotations:
                 if annotation_model_for_type(event.get("type")) is None:
                     raise BulkImportError(
-                        f"Unsupported annotation type: {event.get('type')!r}"
+                        f"Unsupported tool type: {event.get('type')!r}"
                     )
             for event in annotations:
                 label = (
@@ -1013,22 +1008,22 @@ class LegacyBulkImporter:
                     or f"{target.title} Clip {index + 1}"
                 )
                 clip["title"] = str(label)[:255]
-            # Annotation names are unique per resource/owner, not per playlist.
-            annotation_set = self._create_annotation_set(
+            # Overlay names are unique per resource/owner, not per playlist.
+            overlay = self._create_overlay(
                 name=self._name(
-                    AnnotationSet.objects.filter(
+                    Overlay.objects.filter(
                         resource=target.resource, owner=playlist.owner
                     ),
                     "name",
-                    f"Imported {target.title} Annotations",
+                    f"Imported {target.title} Overlay",
                     row["id"],
                     255,
                 ),
                 resource=target.resource,
                 owner=playlist.owner,
             )
-            self.record("annotation_set", str(target.pk), annotation_set, {})
-            import_annotations(annotation_set, target, annotations, clips)
+            self.record("overlay", str(target.pk), overlay, {})
+            import_annotations(overlay, target, annotations, clips)
         return target, True
 
     @staticmethod
@@ -1052,7 +1047,7 @@ class LegacyBulkImporter:
                 if remaining:
                     if not remaining.startswith(";"):
                         raise BulkImportError(
-                            "Expected ';' between legacy annotation objects."
+                            "Expected ';' between legacy tool item objects."
                         )
                     remaining = remaining[1:].lstrip()
         if events is None:
@@ -1063,7 +1058,7 @@ class LegacyBulkImporter:
             not isinstance(event, dict) for event in events
         ):
             raise BulkImportError(
-                "Annotations/clips must be an object, a list of objects, or null."
+                "Tool items/clips must be an object, a list of objects, or null."
             )
         for event in events:
             start = float(event.get("start", 0) or 0)
@@ -1075,7 +1070,7 @@ class LegacyBulkImporter:
                 or end < start
             ):
                 raise BulkImportError(
-                    "Annotation/clip times must be finite, nonnegative, and end >= start."
+                    "Tool item/clip times must be finite, nonnegative, and end >= start."
                 )
         return events
 
@@ -1111,7 +1106,9 @@ class LegacyBulkImporter:
         )
         # Inline legacy cues remain in the source mapping until media is migrated.
         target.subtitles_file.name = ""
-        return self._save(target), True
+        subtitle = self._save(target)
+        content.subtitle_tracks.add(subtitle)
+        return subtitle, True
 
     def _collection_access(self, row):
         user = self._user_by_netid(row["username"])

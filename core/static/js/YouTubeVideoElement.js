@@ -382,7 +382,7 @@ export class YouTubeVideoElement extends HTMLElement {
     const poll = () => {
       this._state.currentTime = this._player.getCurrentTime();
       // Every poll, not just the last one, so a slow seek still repaints within ~50ms instead of
-      // holding the old frame's overlays until the whole seek settles.
+      // holding the old frame's blurs and comments until the whole seek settles.
       this.dispatchEvent(new Event("timeupdate"));
 
       const arrived =
@@ -488,11 +488,11 @@ export class YouTubeVideoElement extends HTMLElement {
 
   // AnnotationPlayer treats these as a real <video>'s intrinsic size: it feeds
   // them to contentRect() to find where the picture sits inside this element's
-  // box and pins the annotation overlay there. The IFrame Player API exposes no
+  // box and pins the annotation box there. The IFrame Player API exposes no
   // getter for the underlying video's resolution, so report a constant 16:9 -
   // the shape of a standard YouTube upload - which is also how the YouTube
-  // player itself fits the picture into the iframe, so the overlay lands on it.
-  // A non-16:9 video (a Short, say) gets an overlay aligned to a 16:9 frame
+  // player itself fits the picture into the iframe, so the annotation box lands on it.
+  // A non-16:9 video (a Short, say) gets an annotation box aligned to a 16:9 frame
   // instead of its real one.
   get videoWidth() {
     return DEFAULT_WIDTH;

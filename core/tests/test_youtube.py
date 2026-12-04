@@ -31,7 +31,7 @@ class ParseYoutubeVideoIdTests(TestCase):
 
     def test_shorts_url_is_rejected(self):
         # Not an oversight: a Short is vertical, and the player reports a constant 16:9 as its
-        # intrinsic size, so contentRect() would place the annotation overlay on a rectangle
+        # intrinsic size, so contentRect() would place the annotation box on a rectangle
         # roughly three times wider than the picture. Blurs would be stored and drawn against
         # a frame the video does not occupy. See parse_youtube_video_id's docstring.
         self.assertIsNone(
@@ -104,7 +104,7 @@ class YoutubeVideoIdForContentTests(TestCase):
         )
 
     def test_resource_wins_when_the_url_points_somewhere_else(self):
-        # The annotations belong to the Resource's sets, so the Resource names the video they
+        # The annotations belong to the Resource's overlays, so the Resource names the video they
         # were actually authored against.
         resource = get_or_create_youtube_resource("eHEsJyVQn3w", self.owner.username)
         content = self._content("https://www.youtube.com/watch?v=abcdefghijk", resource)

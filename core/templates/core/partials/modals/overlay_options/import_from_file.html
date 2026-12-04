@@ -1,0 +1,16 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Import an overlay{% endblock %}
+{% block pane_body %}
+    <div class="column-flex-half-gap">
+        <label for="new-overlay-name">Name:</label>
+        <input type="text" id="new-overlay-name">
+    </div>
+    <input id="overlay-import-file-input"
+           type="file"
+           accept=".json"
+           name="annotations_json"
+           aria-label="overlay json file import">
+    <button id="create-overlay-from-import-button"
+            class="blue-button chooser-submit-button">Create from import</button>
+{% endblock %}

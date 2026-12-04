@@ -1,7 +1,7 @@
 """The model-layer permission rules from issue #111 that no inverted exploit covers.
 
 These are the places where the work adds or expires access rather than removing it: the
-term window that governs course-derived reads, ownerless annotation sets, resource-access
+term window that governs course-derived reads, ownerless overlays, resource-access
 inheritance, and file-key expiry.
 """
 
@@ -13,9 +13,9 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from core.factories import AnnotationSetFactory
 from core.factories import ContentFactory
 from core.factories import CourseFactory
+from core.factories import OverlayFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import ResourceAccessFactory
@@ -247,51 +247,49 @@ class ResourceAccessTests(TestCase):
         self.assertEqual(visible, {self.granted_resource, self.library_resource})
 
 
-class AnnotationSetSharingTests(TestCase):
+class OverlaySharingTests(TestCase):
     def setUp(self):
         self.owner = UserFactory(instructor=True)
         self.resource = ResourceFactory()
         ResourceAccessFactory(user=self.owner, resource=self.resource)
-        self.annotation_set = AnnotationSetFactory(
-            owner=self.owner, resource=self.resource
-        )
+        self.overlay = OverlayFactory(owner=self.owner, resource=self.resource)
 
     def test_an_instructor_with_resource_access_may_read_but_not_edit(self):
         borrower = UserFactory(instructor=True)
         ResourceAccessFactory(user=borrower, resource=self.resource)
 
-        self.assertTrue(self.annotation_set.can_be_read_by(borrower))
-        self.assertFalse(self.annotation_set.can_be_edited_by(borrower))
+        self.assertTrue(self.overlay.can_be_read_by(borrower))
+        self.assertFalse(self.overlay.can_be_edited_by(borrower))
 
     def test_an_instructor_without_resource_access_may_not_read(self):
         stranger = UserFactory(instructor=True)
 
-        self.assertFalse(self.annotation_set.can_be_read_by(stranger))
+        self.assertFalse(self.overlay.can_be_read_by(stranger))
 
-    def test_a_student_may_not_read_annotation_sets(self):
+    def test_a_student_may_not_read_overlays(self):
         """D6 falls out of D1: can_access_resource is False for every plain student."""
         student = UserFactory(student=True)
 
-        self.assertFalse(self.annotation_set.can_be_read_by(student))
+        self.assertFalse(self.overlay.can_be_read_by(student))
 
-    def test_the_chooser_lists_readable_sets_and_marks_the_read_only_ones(self):
-        from core.views_video_editor import annotation_set_choices
+    def test_the_chooser_lists_readable_overlays_and_marks_the_read_only_ones(self):
+        from core.views_video_editor import overlay_choices
 
         borrower = UserFactory(instructor=True)
         ResourceAccessFactory(user=borrower, resource=self.resource)
-        own_set = AnnotationSetFactory(owner=borrower, resource=self.resource)
+        own_overlay = OverlayFactory(owner=borrower, resource=self.resource)
         content = ContentFactory(
             playlist=PlaylistFactory(owner=borrower),
             resource_file=ResourceFileFactory(resource=self.resource),
         )
 
         choices = {
-            choice["annotation_set"].pk: choice["can_edit"]
-            for choice in annotation_set_choices(content, borrower)
+            choice["overlay"].pk: choice["can_edit"]
+            for choice in overlay_choices(content, borrower)
         }
 
-        self.assertTrue(choices[own_set.pk])
-        self.assertFalse(choices[self.annotation_set.pk])
+        self.assertTrue(choices[own_overlay.pk])
+        self.assertFalse(choices[self.overlay.pk])
 
 
 class SubtitlePermissionTests(TestCase):
@@ -412,6 +410,7 @@ class SpoofingCarriesWriteAccessTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"name": "Renamed while spoofing"})
         self.playlist.refresh_from_db()
         self.assertEqual(self.playlist.name, "Renamed while spoofing")
 

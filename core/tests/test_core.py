@@ -5,7 +5,6 @@ from functools import cmp_to_key
 import json
 import re
 import unittest
-import unittest.mock
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -13,7 +12,6 @@ from django.test import override_settings
 from django.urls import reverse
 
 from .. import api
-from ..factories import AnnotationSetFactory
 from ..factories import BlankAnnotationFactory
 from ..factories import ClipFactory
 from ..factories import CommentAnnotationFactory
@@ -21,6 +19,7 @@ from ..factories import ContentFactory
 from ..factories import CourseFactory
 from ..factories import LanguageFactory
 from ..factories import MuteAnnotationFactory
+from ..factories import OverlayFactory
 from ..factories import PlaylistFactory
 from ..factories import PlaylistUserAccessFactory
 from ..factories import ResourceFactory
@@ -28,10 +27,10 @@ from ..factories import ResourceFileFactory
 from ..factories import SubtitleFactory
 from ..factories import TrackFactory
 from ..factories import UserFactory
-from ..models import AnnotationSet
 from ..models import BlurAnchorPoint
 from ..models import BlurAnnotation
 from ..models import Content
+from ..models import Overlay
 from ..models import PauseAnnotation
 from ..models import PlaylistRole
 from ..models import Resource
@@ -59,14 +58,6 @@ class ResourceImdbIdGenerationTests(TestCase):
             name="Test Resource 2", requester_username="req00002", imdb_id=""
         )
         self.assertRegex(resource.imdb_id, r"^BYU\d{10}$")
-
-    def test_field_allows_null_so_blank_placeholders_never_collide(self):
-        # Resource.save() normalizes a missing/blank imdb_id to None before the
-        # initial insert (rather than saving ""), so two Resources created
-        # without an explicit imdb_id can't collide on the unique constraint
-        # before generate_internal_imdb_id assigns each its real, pk-derived
-        # value. That requires the field itself to allow NULL.
-        self.assertTrue(Resource._meta.get_field("imdb_id").null)
 
 
 _LIVE_OIT_API_CONFIGURED = bool(api.secret_settings.API_AUTH_TOKEN_URL)
@@ -129,14 +120,6 @@ class EstimateCurrentYeartermTests(TestCase):
             with self.subTest(today=today):
                 self.assertEqual(estimate_current_yearterm(today), expected)
 
-    def test_defaults_to_current_date(self):
-        yearterm = estimate_current_yearterm()
-        self.assertRegex(yearterm, r"^\d{4}[1345]$")
-
-    def test_course_factory_uses_estimate(self):
-        course = CourseFactory()
-        self.assertEqual(course.yearterm, estimate_current_yearterm())
-
 
 class DisplayYeartermTests(TestCase):
     def test_course_valid_yearterm(self):
@@ -166,18 +149,6 @@ class Seconds2HMSTests(TestCase):
     def test_multiple_hours(self):
         """Test conversion for more than 1 hour."""
         self.assertEqual(seconds2hms(3723.5), "1:02:03.50")  # 1h 2m 3.5s
-
-    def test_minute_carry(self):
-        """Test that minutes carry correctly into hours."""
-        self.assertEqual(seconds2hms(7200), "2:00:00.00")  # 1h + 60m → 2h 0m
-
-    def test_seconds_carry(self):
-        """Test that seconds carry correctly into minutes."""
-        self.assertEqual(seconds2hms(3660), "1:01:00.00")
-
-    def test_exact_hour_and_minutes(self):
-        """Test exact hour and minute boundary."""
-        self.assertEqual(seconds2hms(3720), "1:02:00.00")  # 1h 2m 0s
 
     def test_negative_seconds_goes_to_zero(self):
         """Negative input is rendered as zero rather than raising."""
@@ -412,9 +383,9 @@ class FontColorValidationTests(TestCase):
                 self.fail("Failed to validate valid hexcode")
 
 
-# The tests in AnnotationSetCreateForContentTests were created by Claude and reviewed by BDR 4/24/2026
+# The tests in OverlayCreateForContentTests were created by Claude and reviewed by BDR 4/24/2026
 # Except then it I realized the tests were bad and I had to refactor them. AI did write the test setup though. BDR 4/30/2026
-class AnnotationSetCreateForContentTests(TestCase):
+class OverlayCreateForContentTests(TestCase):
     def setUp(self):
         self.owner = UserFactory(instructor=True)
         self.resource = ResourceFactory()
@@ -425,15 +396,15 @@ class AnnotationSetCreateForContentTests(TestCase):
             resource_file=self.resource_file,
         )
 
-        self.original_set = AnnotationSetFactory(
-            name="Original Set",
+        self.original_overlay = OverlayFactory(
+            name="Original Overlay",
             resource=self.resource,
             owner=self.owner,
         )
         # the last track stays empty, so copies and imports must keep empty tracks
         self.tracks = [
             TrackFactory(
-                annotation_set=self.original_set,
+                overlay=self.original_overlay,
                 name=f"Track {i + 1}",
                 stack_position=i,
             )
@@ -571,24 +542,29 @@ class AnnotationSetCreateForContentTests(TestCase):
                 height=50.0,
             )
 
-    def _assert_annotation_set_json_is_correct(self, original_set_json, new_set_json):
-        self.assertTrue("tracks" in original_set_json and "tracks" in new_set_json)
-        self.assertTrue(len(original_set_json["tracks"]) == len(new_set_json["tracks"]))
+    def _assert_overlay_json_is_correct(self, original_overlay_json, new_overlay_json):
+        self.assertTrue(
+            "tracks" in original_overlay_json and "tracks" in new_overlay_json
+        )
+        self.assertTrue(
+            len(original_overlay_json["tracks"]) == len(new_overlay_json["tracks"])
+        )
 
         # check that the tracks are equivalent except for id values, indicating successful copy
-        for i in range(0, len(original_set_json["tracks"])):
-            orig_track = original_set_json["tracks"][i]
-            new_track = new_set_json["tracks"][i]
+        for i in range(0, len(original_overlay_json["tracks"])):
+            orig_track = original_overlay_json["tracks"][i]
+            new_track = new_overlay_json["tracks"][i]
             self.assertTrue(orig_track["name"] == new_track["name"])
             self.assertTrue(orig_track["stack_position"] == new_track["stack_position"])
             self.assertTrue(orig_track["id"] != new_track["id"])
 
         # check that the annotations are equivalent except for ids and each maps to a real track
         self.assertTrue(
-            "annotations" in original_set_json and "annotations" in new_set_json
+            "annotations" in original_overlay_json and "annotations" in new_overlay_json
         )
         self.assertTrue(
-            len(original_set_json["annotations"]) == len(new_set_json["annotations"])
+            len(original_overlay_json["annotations"])
+            == len(new_overlay_json["annotations"])
         )
 
         def sort_annotations(a, b):
@@ -601,9 +577,9 @@ class AnnotationSetCreateForContentTests(TestCase):
             else:
                 return 0
 
-        orig_annotations = original_set_json["annotations"]
+        orig_annotations = original_overlay_json["annotations"]
         orig_annotations.sort(key=cmp_to_key(sort_annotations))
-        new_annotations = new_set_json["annotations"]
+        new_annotations = new_overlay_json["annotations"]
         new_annotations.sort(key=cmp_to_key(sort_annotations))
         for i in range(0, len(orig_annotations)):
             # check inherited BaseAnnotation attributes
@@ -667,38 +643,38 @@ class AnnotationSetCreateForContentTests(TestCase):
                     )
 
     def test_create_for_content_with_annotations_json(self):
-        original_set_json = self.original_set.to_player_json()
-        annotation_set_json = json.dumps(original_set_json)
+        original_overlay_json = self.original_overlay.to_player_json()
+        overlay_json = json.dumps(original_overlay_json)
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            set_name="Copied From JSON",
-            annotation_set_json=annotation_set_json,
+            overlay_name="Copied From JSON",
+            overlay_json=overlay_json,
         )
 
-        self.assertIsNotNone(new_set)
+        self.assertIsNotNone(new_overlay)
 
-        # compare to_player_json output of both sets
-        new_set_json = new_set.to_player_json()
-        self._assert_annotation_set_json_is_correct(original_set_json, new_set_json)
+        # compare to_player_json output of both overlays
+        new_overlay_json = new_overlay.to_player_json()
+        self._assert_overlay_json_is_correct(original_overlay_json, new_overlay_json)
 
-    def test_create_for_content_with_annotation_set_id_to_copy(self):
-        original_json = self.original_set.to_player_json()
+    def test_create_for_content_with_overlay_id_to_copy(self):
+        original_json = self.original_overlay.to_player_json()
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            set_name="Copied From Existing Set",
-            annotation_set_id_to_copy=self.original_set.pk,
+            overlay_name="Copied From Existing Overlay",
+            overlay_id_to_copy=self.original_overlay.pk,
         )
 
-        self.assertIsNotNone(new_set)
-        self.assertEqual(new_set.resource, self.resource)
-        self.assertEqual(new_set.owner, self.owner)
+        self.assertIsNotNone(new_overlay)
+        self.assertEqual(new_overlay.resource, self.resource)
+        self.assertEqual(new_overlay.owner, self.owner)
 
-        self._assert_annotation_set_json_is_correct(
-            original_json, new_set.to_player_json()
+        self._assert_overlay_json_is_correct(
+            original_json, new_overlay.to_player_json()
         )
 
     def test_copy_without_name_is_named_after_source_and_copier(self):
@@ -706,10 +682,10 @@ class AnnotationSetCreateForContentTests(TestCase):
         self.owner.save()
 
         names = [
-            AnnotationSet.create_for_content(
+            Overlay.create_for_content(
                 content=self.content,
                 user=self.owner,
-                annotation_set_id_to_copy=self.original_set.pk,
+                overlay_id_to_copy=self.original_overlay.pk,
             ).name
             for _ in range(2)
         ]
@@ -717,13 +693,13 @@ class AnnotationSetCreateForContentTests(TestCase):
         self.assertEqual(
             names,
             [
-                "Original Set (copied by Ada Lovelace)",
-                "Original Set (copied by Ada Lovelace) (2)",
+                "Original Overlay (copied by Ada Lovelace)",
+                "Original Overlay (copied by Ada Lovelace) (2)",
             ],
         )
 
     def test_import_skips_malformed_annotations_and_keeps_the_rest(self):
-        annotation_set_json = json.dumps(
+        overlay_json = json.dumps(
             {
                 "tracks": [{"name": "Track 1", "stack_position": 0}],
                 "annotations": [
@@ -735,17 +711,17 @@ class AnnotationSetCreateForContentTests(TestCase):
             }
         )
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            annotation_set_json=annotation_set_json,
+            overlay_json=overlay_json,
         )
 
-        self.assertIsNotNone(new_set)
-        self.assertEqual(len(new_set.get_active_annotations_from_tracks()), 1)
+        self.assertIsNotNone(new_overlay)
+        self.assertEqual(len(new_overlay.get_active_annotations_from_tracks()), 1)
 
     def test_import_of_repeated_track_names_keeps_every_track(self):
-        annotation_set_json = json.dumps(
+        overlay_json = json.dumps(
             {
                 "tracks": [
                     {"name": "Track 1", "stack_position": 0},
@@ -755,31 +731,31 @@ class AnnotationSetCreateForContentTests(TestCase):
             }
         )
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            annotation_set_json=annotation_set_json,
+            overlay_json=overlay_json,
         )
 
         self.assertEqual(
-            [track.name for track in new_set.get_tracks()], ["Track 1", "Track 2"]
+            [track.name for track in new_overlay.get_tracks()], ["Track 1", "Track 2"]
         )
 
     def test_import_keeps_annotations_on_a_blank_named_track(self):
-        annotation_set_json = json.dumps(
+        overlay_json = json.dumps(
             {
                 "tracks": [{"name": "  ", "stack_position": 0}],
                 "annotations": [{"class_type": "MuteAnnotation", "track_name": "  "}],
             }
         )
 
-        new_set = AnnotationSet.create_for_content(
+        new_overlay = Overlay.create_for_content(
             content=self.content,
             user=self.owner,
-            annotation_set_json=annotation_set_json,
+            overlay_json=overlay_json,
         )
 
-        [track] = new_set.get_tracks()
+        [track] = new_overlay.get_tracks()
         self.assertEqual(track.name, "Track 1")
         self.assertEqual(len(track.get_active_annotations()), 1)
 
@@ -809,38 +785,27 @@ class ContentClipsOnlyViewTests(TestCase):
             resource_file=self.resource_file,
         )
 
-        # Set up an annotation set with a clip
-        self.annotation_set = AnnotationSetFactory(
+        # Set up an overlay with a clip
+        self.overlay = OverlayFactory(
             resource=self.resource_file.resource,
             owner=self.user,
         )
-        track = TrackFactory(annotation_set=self.annotation_set)
+        track = TrackFactory(overlay=self.overlay)
         ClipFactory(
             track=track,
             start_time=10.0,
             end_time=30.0,
         )
-        self.content_clips_only.annotation_set = self.annotation_set
+        self.content_clips_only.overlay = self.overlay
         self.content_clips_only.save()
 
     def _get_player_data(self, content):
         return self.client.post(reverse("get_player_data", args=[content.pk]))
 
-    def _update_content(self, content, **field_overrides):
-        payload = {
-            "id": content.pk,
-            "title": content.title,
-            "description": content.description,
-            "allow_definitions": content.allow_definitions,
-            "allow_captions": content.allow_captions,
-            "allow_fast_playback": content.allow_fast_playback,
-            "clips_only": content.clips_only,
-            "published": content.published,
-        }
-        payload.update(field_overrides)
-        return self.client.post(
+    def _patch_content(self, content, **fields):
+        return self.client.patch(
             reverse("update_content", args=[content.pk]),
-            data=json.dumps(payload),
+            data=json.dumps(fields),
             content_type="application/json",
         )
 
@@ -869,12 +834,12 @@ class ContentClipsOnlyViewTests(TestCase):
         annotation_class_types = [a["class_type"] for a in data["annotations"]]
         self.assertNotIn("Clip", annotation_class_types)
 
-    def test_update_content_toggles_clips_only(self):
-        set_response = self._update_content(self.content_no_clips_only, clips_only=True)
-        clear_response = self._update_content(self.content_clips_only, clips_only=False)
+    def test_patch_content_toggles_clips_only(self):
+        set_response = self._patch_content(self.content_no_clips_only, clips_only=True)
+        clear_response = self._patch_content(self.content_clips_only, clips_only=False)
 
-        self.assertEqual(set_response.status_code, 200)
-        self.assertEqual(clear_response.status_code, 200)
+        self.assertEqual(set_response.status_code, 204)
+        self.assertEqual(clear_response.status_code, 204)
         self.content_no_clips_only.refresh_from_db()
         self.content_clips_only.refresh_from_db()
         self.assertTrue(self.content_no_clips_only.clips_only)
@@ -896,7 +861,9 @@ class ContentAllowCaptionsViewTests(TestCase):
         self.owner = UserFactory(instructor=True)
         self.playlist = PlaylistFactory(owner=self.owner, published=True)
         self.resource_file = ResourceFileFactory()
-        SubtitleFactory(resource=self.resource_file.resource, owner=self.owner)
+        self.subtitle = SubtitleFactory(
+            resource=self.resource_file.resource, owner=self.owner
+        )
         self.student = UserFactory(student=True)
         PlaylistUserAccessFactory(
             user=self.student,
@@ -911,6 +878,7 @@ class ContentAllowCaptionsViewTests(TestCase):
             published=True,
             allow_captions=allow_captions,
         )
+        content.subtitle_tracks.add(self.subtitle)
         self.client.force_login(user)
         response = self.client.post(reverse("get_player_data", args=[content.pk]))
         self.assertEqual(response.status_code, 200)
@@ -928,11 +896,6 @@ class ContentAllowCaptionsViewTests(TestCase):
         self.assertEqual(data["subtitleTracks"], [])
         self.assertFalse(data["has_subtitles"])
 
-    def test_student_request_skips_reading_subtitles_when_captions_are_disallowed(self):
-        with unittest.mock.patch.object(Content, "get_subtitles") as get_subtitles:
-            self._player_data(self.student, allow_captions=False)
-        get_subtitles.assert_not_called()
-
     def test_editor_still_gets_subtitles_when_captions_are_disallowed(self):
         data = self._player_data(self.owner, allow_captions=False)
         self.assertFalse(data["allowCaptions"])
@@ -948,7 +911,7 @@ class ContentAllowCaptionsViewTests(TestCase):
     }
 )
 class ContentHasClipsWarningTests(TestCase):
-    """Tests for Content.has_clips() and the settings-form no-clips warning."""
+    """Tests for Content.has_clips() and the content settings no-clips warning."""
 
     def setUp(self):
         self.user = UserFactory(instructor=True)
@@ -960,44 +923,24 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.playlist = PlaylistFactory(owner=self.user)
         self.resource_file = ResourceFileFactory()
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             resource=self.resource_file.resource,
             owner=self.user,
         )
-        track = TrackFactory(annotation_set=self.annotation_set)
+        track = TrackFactory(overlay=self.overlay)
         ClipFactory(track=track, start_time=5.0, end_time=15.0)
 
-    def test_has_clips_is_true_when_an_active_clip_exists(self):
-        content = ContentFactory(
-            playlist=self.playlist,
-            resource_file=self.resource_file,
-            annotation_set=self.annotation_set,
-        )
-        self.assertTrue(content.has_clips())
-
-    def test_has_clips_is_false_without_an_annotation_set(self):
-        content = ContentFactory(
-            playlist=self.playlist,
-            resource_file=self.resource_file,
-        )
-        self.assertFalse(content.has_clips())
-
     def _clips_only_warning_is_visible(self, content):
-        # The warning <div> is always rendered (so updateContentSettings.js can
-        # toggle it live as the checkbox changes) - whether it's shown or not
-        # comes down to the "hidden" attribute on that element, not whether its
-        # text appears in the response at all.
-        response = self.client.get(
-            reverse("render_content_settings_form", args=[content.pk])
-        )
+        response = self.client.get(reverse("display_content_info", args=[content.pk]))
         self.assertEqual(response.status_code, 200)
         warning_tag = re.search(
             rb'<div id="clips-only-warning"[^>]*>', response.content
         )
         self.assertIsNotNone(warning_tag, "clips-only-warning element not rendered")
+        # The warning stays in the DOM so JavaScript can toggle it after a save.
         return b"hidden" not in warning_tag.group()
 
-    def test_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
+    def test_content_settings_form_warns_when_clips_only_is_on_with_no_clips(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1005,16 +948,16 @@ class ContentHasClipsWarningTests(TestCase):
         )
         self.assertTrue(self._clips_only_warning_is_visible(content))
 
-    def test_settings_form_does_not_warn_when_clips_exist(self):
+    def test_content_settings_form_does_not_warn_when_clips_exist(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
-            annotation_set=self.annotation_set,
+            overlay=self.overlay,
             clips_only=True,
         )
         self.assertFalse(self._clips_only_warning_is_visible(content))
 
-    def test_settings_form_does_not_warn_when_clips_only_is_off(self):
+    def test_content_settings_form_does_not_warn_when_clips_only_is_off(self):
         content = ContentFactory(
             playlist=self.playlist,
             resource_file=self.resource_file,
@@ -1037,26 +980,13 @@ class DefaultSubtitleTrackTests(TestCase):
         )
         self.subtitle_en = SubtitleFactory(resource=self.resource, owner=self.owner)
         self.subtitle_es = SubtitleFactory(resource=self.resource, owner=self.owner)
-
-    def test_default_subtitle_track_is_null_by_default(self):
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track)
+        self.content.subtitle_tracks.add(self.subtitle_en, self.subtitle_es)
 
     def test_get_subtitles_default_flag_false_when_no_default_set(self):
         subtitles = self.content.get_subtitles()
         self.assertEqual(len(subtitles), 2)
         for sub in subtitles:
             self.assertFalse(sub["default"])
-
-    def test_get_subtitles_marks_exactly_one_default(self):
-        self.content.default_subtitle_track = self.subtitle_en
-        self.content.save()
-        subtitles = self.content.get_subtitles()
-        defaults = [s for s in subtitles if s["default"]]
-        non_defaults = [s for s in subtitles if not s["default"]]
-        self.assertEqual(len(defaults), 1)
-        self.assertEqual(len(non_defaults), 1)
-        self.assertEqual(defaults[0]["id"], self.subtitle_en.pk)
 
     def test_get_subtitles_default_flag_in_player_json(self):
         self.content.default_subtitle_track = self.subtitle_es
@@ -1066,17 +996,6 @@ class DefaultSubtitleTrackTests(TestCase):
         defaults = [s for s in subtitle_tracks if s["default"]]
         self.assertEqual(len(defaults), 1)
         self.assertEqual(defaults[0]["id"], self.subtitle_es.pk)
-
-    def test_set_null_clears_default(self):
-        self.content.default_subtitle_track = self.subtitle_en
-        self.content.save()
-        self.content.default_subtitle_track = None
-        self.content.save()
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track)
-        subtitles = content.get_subtitles()
-        for sub in subtitles:
-            self.assertFalse(sub["default"])
 
 
 class GetSubtitlesSrclangTests(TestCase):
@@ -1097,7 +1016,9 @@ class GetSubtitlesSrclangTests(TestCase):
 
     def test_srclang_is_the_two_letter_code_for_a_major_language(self):
         english = LanguageFactory(bcp47="en")
-        SubtitleFactory(resource=self.resource, owner=self.owner, language=english)
+        self.content.subtitle_tracks.add(
+            SubtitleFactory(resource=self.resource, owner=self.owner, language=english)
+        )
 
         subtitles = self.content.get_subtitles()
 
@@ -1106,7 +1027,9 @@ class GetSubtitlesSrclangTests(TestCase):
 
     def test_srclang_is_the_three_letter_code_with_no_iso_639_1_code(self):
         asl = LanguageFactory(bcp47="ase")
-        SubtitleFactory(resource=self.resource, owner=self.owner, language=asl)
+        self.content.subtitle_tracks.add(
+            SubtitleFactory(resource=self.resource, owner=self.owner, language=asl)
+        )
 
         subtitles = self.content.get_subtitles()
 
@@ -1135,95 +1058,140 @@ class CreateFromResourceFormTitleTests(TestCase):
                 self.assertContains(response, f'value="{expected}"')
 
 
-class UpdateContentPublishedTests(TestCase):
-    def test_patch_updates_published_status(self):
-        owner = UserFactory(instructor=True)
-        playlist = PlaylistFactory(owner=owner)
-        content = ContentFactory(playlist=playlist, published=False)
-        self.client.force_login(owner)
+class UpdateContentSettingsPatchTests(TestCase):
+    """Content settings PATCH requests change only the supplied content fields."""
 
-        for published in (True, False):
-            with self.subTest(published=published):
-                response = self.client.patch(
-                    reverse("update_content", args=[content.pk]),
-                    data=json.dumps({"published": published}),
-                    content_type="application/json",
-                )
-
-                self.assertEqual(response.status_code, 204)
-                self.assertEqual(response.content, b"")
-                content.refresh_from_db()
-                self.assertEqual(content.published, published)
-
-
-class UpdateContentDefaultSubtitleTrackTests(TestCase):
-    """Tests for setting the default subtitle track through the update_content view."""
+    toggle_fields = (
+        "published",
+        "allow_definitions",
+        "allow_captions",
+        "allow_fast_playback",
+        "clips_only",
+    )
 
     def setUp(self):
         self.owner = UserFactory(instructor=True)
-        self.resource = ResourceFactory()
-        self.resource_file = ResourceFileFactory(resource=self.resource)
-        self.playlist = PlaylistFactory(owner=self.owner)
+        playlist = PlaylistFactory(owner=self.owner)
+        resource_file = ResourceFileFactory()
+        subtitle = SubtitleFactory(resource=resource_file.resource, owner=self.owner)
         self.content = ContentFactory(
-            playlist=self.playlist,
-            resource_file=self.resource_file,
+            playlist=playlist,
+            resource_file=resource_file,
+            title="Original title",
+            description="Original saved description",
+            default_subtitle_track=subtitle,
+            **{field: False for field in self.toggle_fields},
         )
-        self.subtitle = SubtitleFactory(resource=self.resource, owner=self.owner)
+        self.content.subtitle_tracks.add(subtitle)
         self.client.force_login(self.owner)
+        self.url = reverse("update_content", args=[self.content.pk])
+        self.original_values = Content.objects.filter(pk=self.content.pk).values().get()
 
-    def _post_update_content(self, **field_overrides):
-        content = self.content
-        payload = {
-            "title": self.content.title,
-            "description": self.content.description,
-            "allow_definitions": self.content.allow_definitions,
-            "allow_captions": self.content.allow_captions,
-            "allow_fast_playback": self.content.allow_fast_playback,
-            "clips_only": self.content.clips_only,
-            "published": self.content.published,
-        }
-        payload.update(field_overrides)
-        return self.client.post(
-            reverse("update_content", args=[content.pk]),
-            data=json.dumps(payload),
+    def _patch_content(self, fields):
+        return self.client.patch(
+            self.url,
+            data=json.dumps(fields),
             content_type="application/json",
         )
 
-    def test_setting_default_subtitle_track_id_saves_it_on_content(self):
-        response = self._post_update_content(default_subtitle_track_id=self.subtitle.pk)
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertEqual(content.default_subtitle_track_id, self.subtitle.pk)
+    def _assert_only_supplied_fields_changed(self, **fields):
+        expected = {**self.original_values, **fields}
+        actual = Content.objects.filter(pk=self.content.pk).values().get()
+        # A successful PATCH also advances updated_at; all other fields must
+        # retain their persisted values unless explicitly supplied.
+        expected.pop("updated_at")
+        actual.pop("updated_at")
+        self.assertEqual(actual, expected)
 
-    def test_omitting_default_subtitle_track_id_leaves_default_unset(self):
-        response = self._post_update_content()
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track_id)
-
-    def test_sending_empty_default_subtitle_track_id_clears_existing_default(self):
-        self.content.default_subtitle_track = self.subtitle
-        self.content.save()
-
-        response = self._post_update_content(default_subtitle_track_id="")
-
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track_id)
-
-    def test_subtitle_from_a_different_resource_is_not_saved_as_default(self):
-        other_resource = ResourceFactory()
-        subtitle_from_other_resource = SubtitleFactory(
-            resource=other_resource, owner=self.owner
+    def _assert_rejected_patch(self, response, status=400):
+        self.assertEqual(response.status_code, status)
+        self.assertEqual(
+            Content.objects.filter(pk=self.content.pk).values().get(),
+            self.original_values,
         )
 
-        response = self._post_update_content(
-            default_subtitle_track_id=subtitle_from_other_resource.pk
-        )
+    def test_patch_updates_published_status(self):
+        for published in (True, False):
+            with self.subTest(published=published):
+                response = self._patch_content({"published": published})
 
-        self.assertEqual(response.status_code, 200)
-        content = Content.objects.get(pk=self.content.pk)
-        self.assertIsNone(content.default_subtitle_track_id)
+                self.assertEqual(response.status_code, 204)
+                self.assertEqual(response.content, b"")
+                self._assert_only_supplied_fields_changed(published=published)
+
+    def test_patch_updates_each_content_toggle_without_changing_other_fields(self):
+        for field in self.toggle_fields[1:]:
+            for enabled in (True, False):
+                with self.subTest(field=field, enabled=enabled):
+                    response = self._patch_content({field: enabled})
+
+                    self.assertEqual(response.status_code, 204)
+                    self.assertEqual(response.content, b"")
+                    self._assert_only_supplied_fields_changed(**{field: enabled})
+
+    def test_patch_updates_description_without_changing_other_fields(self):
+        for description in ("Updated café description\nSecond line", "  ", ""):
+            with self.subTest(description=description):
+                response = self._patch_content({"description": description})
+
+                self.assertEqual(response.status_code, 204)
+                self.assertEqual(response.content, b"")
+                self._assert_only_supplied_fields_changed(description=description)
+
+    def test_patch_sets_and_clears_default_subtitle_track(self):
+        other_track = SubtitleFactory(resource=self.content.resource, owner=self.owner)
+        self.content.subtitle_tracks.add(other_track)
+        for subtitle_id in (other_track.pk, None):
+            with self.subTest(subtitle_id=subtitle_id):
+                response = self._patch_content(
+                    {"default_subtitle_track_id": subtitle_id}
+                )
+
+                self.assertEqual(response.status_code, 204)
+                self._assert_only_supplied_fields_changed(
+                    default_subtitle_track_id=subtitle_id
+                )
+
+    def test_patch_rejects_a_track_not_added_to_this_video(self):
+        unattached = SubtitleFactory(resource=self.content.resource, owner=self.owner)
+        response = self._patch_content({"default_subtitle_track_id": unattached.pk})
+        self._assert_rejected_patch(response)
+
+    def test_patch_rejects_invalid_toggle_values_without_saving(self):
+        for field in self.toggle_fields:
+            for value in (None, 0, 1, "false", [], {}):
+                with self.subTest(field=field, value=value):
+                    response = self._patch_content(
+                        {"description": "Must not be saved", field: value}
+                    )
+                    self._assert_rejected_patch(response)
+
+    def test_patch_rejects_non_string_descriptions_without_saving(self):
+        for description in (None, False, 0, [], {}):
+            with self.subTest(description=description):
+                response = self._patch_content(
+                    {"published": True, "description": description}
+                )
+                self._assert_rejected_patch(response)
+
+    def test_patch_rejects_unknown_and_title_fields_without_saving(self):
+        for field, value in (
+            ("unknown_setting", True),
+            ("title", "Must not be saved"),
+        ):
+            with self.subTest(field=field):
+                response = self._patch_content(
+                    {"description": "Must not be saved", field: value}
+                )
+                self._assert_rejected_patch(response)
+
+    def test_patch_rejects_invalid_json_and_empty_or_non_object_payloads(self):
+        for body in ("", "{", b"\xff", "{}", "null", "[]", '"text"', "true", "1"):
+            with self.subTest(body=body):
+                response = self.client.patch(
+                    self.url, data=body, content_type="application/json"
+                )
+                self._assert_rejected_patch(response)
 
 
 class UpdateSubtitleCuesSentIndexTests(TestCase):

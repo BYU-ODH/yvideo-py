@@ -14,8 +14,8 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from ..factories import AnnotationSetFactory
 from ..factories import ContentFactory
+from ..factories import OverlayFactory
 from ..factories import PlaylistFactory
 from ..factories import ResourceAccessFactory
 from ..factories import ResourceFactory
@@ -37,12 +37,10 @@ class EditorRuleTests(TestCase):
         self.owner = UserFactory(instructor=True)
         self.content = ContentFactory(playlist=PlaylistFactory(owner=self.owner))
         self.resource = self.content.resource
-        self.annotation_set = AnnotationSetFactory(
-            owner=self.owner, resource=self.resource
-        )
-        self.content.annotation_set = self.annotation_set
+        self.overlay = OverlayFactory(owner=self.owner, resource=self.resource)
+        self.content.overlay = self.overlay
         self.content.save()
-        self.track = TrackFactory(annotation_set=self.annotation_set)
+        self.track = TrackFactory(overlay=self.overlay)
         self.client.force_login(self.owner)
 
     def post_json(self, url, payload):
@@ -50,25 +48,25 @@ class EditorRuleTests(TestCase):
             url, data=json.dumps(payload), content_type="application/json"
         )
 
-    def test_an_annotation_set_for_another_resource_cannot_be_selected(self):
-        other_set = AnnotationSetFactory(owner=self.owner)
+    def test_an_overlay_for_another_resource_cannot_be_selected(self):
+        other_overlay = OverlayFactory(owner=self.owner)
 
         response = self.post_json(
-            reverse("select_annotation_set", args=[self.content.pk]),
-            {"annotation_set_id": other_set.pk},
+            reverse("select_overlay", args=[self.content.pk]),
+            {"overlay_id": other_overlay.pk},
         )
 
         self.assertEqual(response.status_code, 400)
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set, self.annotation_set)
+        self.assertEqual(self.content.overlay, self.overlay)
 
-    def test_moving_content_to_another_resources_file_keeps_its_set_in_check(self):
+    def test_moving_content_to_another_resources_file_keeps_its_overlay_in_check(self):
         self.content.resource_file = ResourceFileFactory()
 
         with self.assertRaises(ValidationError) as raised:
             self.content.full_clean()
 
-        self.assertIn("annotation_set", raised.exception.message_dict)
+        self.assertIn("overlay", raised.exception.message_dict)
 
     def test_an_annotation_cannot_end_before_it_starts(self):
         response = self.post_json(

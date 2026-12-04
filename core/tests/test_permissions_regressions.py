@@ -17,10 +17,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 
-from core.factories import AnnotationSetFactory
 from core.factories import ContentFactory
 from core.factories import CourseFactory
 from core.factories import LanguageFactory
+from core.factories import OverlayFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import ResourceFactory
@@ -30,8 +30,8 @@ from core.factories import SubtitleFactory
 from core.factories import TrackFactory
 from core.factories import UserCourseFactory
 from core.factories import UserFactory
-from core.models import AnnotationSet
 from core.models import Content
+from core.models import Overlay
 from core.models import PlaylistRole
 from core.models import Subtitle
 from core.models import Track
@@ -55,11 +55,9 @@ class StrangerIsRefusedTests(TestCase):
         self.content = ContentFactory(
             playlist=self.playlist, resource_file=self.resource_file, published=True
         )
-        self.annotation_set = AnnotationSetFactory(
-            owner=self.owner, resource=self.resource
-        )
-        self.track = TrackFactory(annotation_set=self.annotation_set)
-        self.content.annotation_set = self.annotation_set
+        self.overlay = OverlayFactory(owner=self.owner, resource=self.resource)
+        self.track = TrackFactory(overlay=self.overlay)
+        self.content.overlay = self.overlay
         self.content.save()
         self.subtitle = SubtitleFactory(resource=self.resource, owner=self.owner)
 
@@ -201,30 +199,16 @@ class StrangerIsRefusedTests(TestCase):
             self.client.get(reverse("display_content_info", args=[self.content.pk]))
         )
 
-    def test_render_content_settings_form_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse("render_content_settings_form", args=[self.content.pk])
-            )
-        )
-
     def test_update_content_refuses_a_stranger(self):
-        response = self.post_json(
+        response = self.client.patch(
             reverse("update_content", args=[self.content.pk]),
-            {
-                "title": "Retitled",
-                "description": "",
-                "allow_definitions": True,
-                "allow_captions": True,
-                "allow_fast_playback": True,
-                "clips_only": False,
-                "published": False,
-            },
+            data=json.dumps({"description": "Rewritten"}),
+            content_type="application/json",
         )
 
         self.assert_refused(response)
         self.content.refresh_from_db()
-        self.assertNotEqual(self.content.title, "Retitled")
+        self.assertNotEqual(self.content.description, "Rewritten")
 
     def test_delete_content_refuses_a_stranger(self):
         response = self.client.delete(reverse("delete_content", args=[self.content.pk]))
@@ -232,84 +216,52 @@ class StrangerIsRefusedTests(TestCase):
         self.assert_refused(response)
         self.assertTrue(Content.objects.filter(pk=self.content.pk).exists())
 
-    # --- annotation sets --------------------------------------------------------
+    # --- overlays --------------------------------------------------------
 
-    def test_build_annotation_panel_refuses_a_stranger(self):
+    def test_export_overlay_refuses_a_stranger(self):
         self.assert_refused(
-            self.client.get(
-                reverse("get_annotation_panel", args=[self.annotation_set.pk])
-            )
+            self.client.get(reverse("export_overlay", args=[self.overlay.pk]))
         )
 
-    def test_export_annotation_set_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse("export_annotation_set", args=[self.annotation_set.pk])
-            )
-        )
-
-    def test_delete_annotation_set_refuses_a_stranger(self):
-        response = self.client.delete(
-            reverse("delete_annotation_set", args=[self.annotation_set.pk])
-        )
+    def test_delete_overlay_refuses_a_stranger(self):
+        response = self.client.delete(reverse("delete_overlay", args=[self.overlay.pk]))
 
         self.assert_refused(response)
-        self.annotation_set.refresh_from_db()
-        self.assertEqual(self.annotation_set.owner_id, self.owner.pk)
+        self.overlay.refresh_from_db()
+        self.assertEqual(self.overlay.owner_id, self.owner.pk)
 
-    def test_delete_annotation_set_is_not_reachable_by_get(self):
+    def test_delete_overlay_is_not_reachable_by_get(self):
         """The hole that made this one-click: no method guard, so a link was enough."""
         login(self.client, self.owner)
 
-        response = self.client.get(
-            reverse("delete_annotation_set", args=[self.annotation_set.pk])
-        )
+        response = self.client.get(reverse("delete_overlay", args=[self.overlay.pk]))
 
         self.assertEqual(response.status_code, 405)
-        self.annotation_set.refresh_from_db()
-        self.assertEqual(self.annotation_set.owner_id, self.owner.pk)
+        self.overlay.refresh_from_db()
+        self.assertEqual(self.overlay.owner_id, self.owner.pk)
 
-    def test_create_annotation_set_refuses_a_stranger(self):
+    def test_create_overlay_refuses_a_stranger(self):
         response = self.post_json(
-            reverse("create_annotation_set", args=[self.content.pk]),
+            reverse("create_overlay", args=[self.content.pk]),
             {"name": "Injected"},
         )
 
         self.assert_refused(response)
-        self.assertFalse(AnnotationSet.objects.filter(name="Injected").exists())
+        self.assertFalse(Overlay.objects.filter(name="Injected").exists())
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set_id, self.annotation_set.pk)
+        self.assertEqual(self.content.overlay_id, self.overlay.pk)
 
-    def test_select_annotation_set_refuses_a_stranger(self):
-        other_set = AnnotationSetFactory(resource=self.resource)
+    def test_select_overlay_refuses_a_stranger(self):
+        other_overlay = OverlayFactory(resource=self.resource)
 
         response = self.post_json(
-            reverse("select_annotation_set", args=[self.content.pk]),
-            {"annotation_set_id": other_set.pk},
+            reverse("select_overlay", args=[self.content.pk]),
+            {"overlay_id": other_overlay.pk},
         )
 
         self.assert_refused(response)
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set_id, self.annotation_set.pk)
-
-    def test_display_copy_from_annotation_set_option_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse(
-                    "display_copy_from_annotation_set_option", args=[self.content.pk]
-                )
-            )
-        )
-
-    def test_display_use_existing_annotation_set_option_refuses_a_stranger(self):
-        self.assert_refused(
-            self.client.get(
-                reverse(
-                    "display_use_existing_annotation_set_option",
-                    args=[self.content.pk],
-                )
-            )
-        )
+        self.assertEqual(self.content.overlay_id, self.overlay.pk)
 
     # --- tracks -----------------------------------------------------------------
 
@@ -325,7 +277,7 @@ class StrangerIsRefusedTests(TestCase):
 
     def test_create_track_refuses_a_stranger(self):
         response = self.post_json(
-            reverse("create_track", args=[self.annotation_set.pk]),
+            reverse("create_track", args=[self.overlay.pk]),
             {"track_name": "Injected"},
         )
 
@@ -333,9 +285,7 @@ class StrangerIsRefusedTests(TestCase):
         self.assertFalse(Track.objects.filter(name="Injected").exists())
 
     def test_delete_track_refuses_a_stranger(self):
-        second_track = TrackFactory(
-            annotation_set=self.annotation_set, stack_position=1
-        )
+        second_track = TrackFactory(overlay=self.overlay, stack_position=1)
 
         response = self.client.delete(reverse("delete_track", args=[second_track.pk]))
 
@@ -343,12 +293,10 @@ class StrangerIsRefusedTests(TestCase):
         self.assertTrue(Track.objects.filter(pk=second_track.pk).exists())
 
     def test_update_track_positions_refuses_a_stranger(self):
-        second_track = TrackFactory(
-            annotation_set=self.annotation_set, stack_position=1
-        )
+        second_track = TrackFactory(overlay=self.overlay, stack_position=1)
 
         response = self.post_json(
-            reverse("update_tracks_stack_positions", args=[self.annotation_set.pk]),
+            reverse("update_tracks_stack_positions", args=[self.overlay.pk]),
             {"track_ids": [second_track.pk, self.track.pk]},
         )
 
@@ -356,15 +304,15 @@ class StrangerIsRefusedTests(TestCase):
         second_track.refresh_from_db()
         self.assertEqual(second_track.stack_position, 1)
 
-    def test_reordering_cannot_reach_across_annotation_sets(self):
-        """A valid track id from another set is not a way in, even for its owner."""
+    def test_reordering_cannot_reach_across_overlays(self):
+        """A valid track id from another overlay is not a way in, even for its owner."""
         foreign_track = TrackFactory(
-            annotation_set=AnnotationSetFactory(owner=self.owner), stack_position=0
+            overlay=OverlayFactory(owner=self.owner), stack_position=0
         )
         login(self.client, self.owner)
 
         response = self.post_json(
-            reverse("update_tracks_stack_positions", args=[self.annotation_set.pk]),
+            reverse("update_tracks_stack_positions", args=[self.overlay.pk]),
             {"track_ids": [foreign_track.pk, self.track.pk]},
         )
 
@@ -421,8 +369,8 @@ class StrangerIsRefusedTests(TestCase):
 class EnrolledStudentTests(TestCase):
     """A student who can legitimately watch the content still cannot author on it.
 
-    select_annotation_set was the sharpest case: gated on view rather than edit, so an
-    enrolled student could swap the active annotation set for the whole class.
+    select_overlay was the sharpest case: gated on view rather than edit, so an
+    enrolled student could swap the active overlay for the whole class.
     """
 
     def setUp(self):
@@ -434,10 +382,10 @@ class EnrolledStudentTests(TestCase):
         self.content = ContentFactory(
             playlist=self.playlist, resource_file=self.resource_file, published=True
         )
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             owner=self.owner, resource=self.resource_file.resource
         )
-        self.content.annotation_set = self.annotation_set
+        self.content.overlay = self.overlay
         self.content.save()
 
         self.student = UserFactory(student=True)
@@ -449,28 +397,26 @@ class EnrolledStudentTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-    def test_an_enrolled_student_cannot_swap_the_active_annotation_set(self):
-        other_set = AnnotationSetFactory(resource=self.resource_file.resource)
+    def test_an_enrolled_student_cannot_swap_the_active_overlay(self):
+        other_overlay = OverlayFactory(resource=self.resource_file.resource)
 
         response = self.client.post(
-            reverse("select_annotation_set", args=[self.content.pk]),
-            data=json.dumps({"annotation_set_id": other_set.pk}),
+            reverse("select_overlay", args=[self.content.pk]),
+            data=json.dumps({"overlay_id": other_overlay.pk}),
             content_type="application/json",
         )
 
         self.assertEqual(response.status_code, 403)
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set_id, self.annotation_set.pk)
+        self.assertEqual(self.content.overlay_id, self.overlay.pk)
 
     def test_an_enrolled_student_cannot_open_the_editor(self):
         response = self.client.get(reverse("video_editor", args=[self.content.pk]))
 
         self.assertEqual(response.status_code, 403)
 
-    def test_an_enrolled_student_cannot_read_the_annotation_set_directly(self):
-        response = self.client.get(
-            reverse("export_annotation_set", args=[self.annotation_set.pk])
-        )
+    def test_an_enrolled_student_cannot_read_the_overlay_directly(self):
+        response = self.client.get(reverse("export_overlay", args=[self.overlay.pk]))
 
         self.assertEqual(response.status_code, 403)
 
@@ -580,10 +526,10 @@ class CollaboratorTests(TestCase):
         self.content = ContentFactory(
             playlist=self.playlist, resource_file=self.resource_file
         )
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             owner=self.owner, resource=self.resource_file.resource
         )
-        self.content.annotation_set = self.annotation_set
+        self.content.overlay = self.overlay
         self.content.save()
 
         self.collaborator = UserFactory(instructor=True)
@@ -599,15 +545,21 @@ class CollaboratorTests(TestCase):
         self.assertTrue(self.playlist.can_be_viewed_by(self.collaborator))
 
     def test_a_collaborator_may_rename_the_playlist(self):
-        response = self.client.post(
-            reverse("update_playlist_name", args=[self.playlist.pk]),
-            data=json.dumps({"new_value": "Renamed by collaborator"}),
-            content_type="application/json",
-        )
+        for value, expected_name in (
+            ("  Renamed by collaborator  ", "Renamed by collaborator"),
+            ("a" * 255, "a" * 255),
+        ):
+            with self.subTest(value=value):
+                response = self.client.post(
+                    reverse("update_playlist_name", args=[self.playlist.pk]),
+                    data=json.dumps({"new_value": value}),
+                    content_type="application/json",
+                )
 
-        self.assertEqual(response.status_code, 200)
-        self.playlist.refresh_from_db()
-        self.assertEqual(self.playlist.name, "Renamed by collaborator")
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {"name": expected_name})
+                self.playlist.refresh_from_db()
+                self.assertEqual(self.playlist.name, expected_name)
 
     def test_a_collaborator_may_assign_a_course(self):
         response = self.client.post(
@@ -635,8 +587,8 @@ class CollaboratorTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-    def test_a_collaborator_may_edit_the_owners_annotation_set(self):
-        self.assertTrue(self.annotation_set.can_be_edited_by(self.collaborator))
+    def test_a_collaborator_may_edit_the_owners_overlay(self):
+        self.assertTrue(self.overlay.can_be_edited_by(self.collaborator))
 
     def test_a_collaborator_may_not_delete_the_playlist(self):
         response = self.client.delete(
@@ -658,14 +610,12 @@ class CollaboratorTests(TestCase):
             self.playlist.can_grant_role(self.collaborator, PlaylistRole.STUDENT)
         )
 
-    def test_a_collaborator_may_not_delete_the_owners_annotation_set(self):
-        response = self.client.delete(
-            reverse("delete_annotation_set", args=[self.annotation_set.pk])
-        )
+    def test_a_collaborator_may_not_delete_the_owners_overlay(self):
+        response = self.client.delete(reverse("delete_overlay", args=[self.overlay.pk]))
 
         self.assertEqual(response.status_code, 403)
-        self.annotation_set.refresh_from_db()
-        self.assertEqual(self.annotation_set.owner_id, self.owner.pk)
+        self.overlay.refresh_from_db()
+        self.assertEqual(self.overlay.owner_id, self.owner.pk)
 
 
 class OwnerHappyPathTests(TestCase):
@@ -679,11 +629,11 @@ class OwnerHappyPathTests(TestCase):
         self.content = ContentFactory(
             playlist=self.playlist, resource_file=self.resource_file
         )
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             owner=self.owner, resource=self.resource, name="Original"
         )
-        TrackFactory(annotation_set=self.annotation_set, name="Track 1")
-        self.content.annotation_set = self.annotation_set
+        TrackFactory(overlay=self.overlay, name="Track 1")
+        self.content.overlay = self.overlay
         self.content.save()
         login(self.client, self.owner)
 
@@ -697,30 +647,30 @@ class OwnerHappyPathTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
 
-    def test_the_owner_may_copy_a_set_they_can_read(self):
-        borrowed = AnnotationSetFactory(resource=self.resource, name="Someone else's")
+    def test_the_owner_may_copy_an_overlay_they_can_read(self):
+        borrowed = OverlayFactory(resource=self.resource, name="Someone else's")
 
         response = self.post_json(
-            reverse("create_annotation_set", args=[self.content.pk]),
-            {"name": "My copy", "annotation_set_id_to_copy": borrowed.pk},
+            reverse("create_overlay", args=[self.content.pk]),
+            {"name": "My copy", "overlay_id_to_copy": borrowed.pk},
         )
 
         self.assertEqual(response.status_code, 200)
-        copy = AnnotationSet.objects.get(name="My copy")
+        copy = Overlay.objects.get(name="My copy")
         self.assertEqual(copy.owner_id, self.owner.pk)
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set_id, copy.pk)
+        self.assertEqual(self.content.overlay_id, copy.pk)
 
-    def test_copying_a_set_the_user_cannot_read_is_refused(self):
-        unreadable = AnnotationSetFactory(resource=ResourceFactory())
+    def test_copying_an_overlay_the_user_cannot_read_is_refused(self):
+        unreadable = OverlayFactory(resource=ResourceFactory())
 
         response = self.post_json(
-            reverse("create_annotation_set", args=[self.content.pk]),
-            {"name": "Stolen copy", "annotation_set_id_to_copy": unreadable.pk},
+            reverse("create_overlay", args=[self.content.pk]),
+            {"name": "Stolen copy", "overlay_id_to_copy": unreadable.pk},
         )
 
         self.assertEqual(response.status_code, 403)
-        self.assertFalse(AnnotationSet.objects.filter(name="Stolen copy").exists())
+        self.assertFalse(Overlay.objects.filter(name="Stolen copy").exists())
 
     def test_the_owner_may_import_an_srt_track_and_export_it_as_vtt(self):
         srt = SimpleUploadedFile(
@@ -747,64 +697,64 @@ class OwnerHappyPathTests(TestCase):
         self.assertTrue(body.startswith("WEBVTT\n\n"))
         self.assertIn("00:00:01.000 --> 00:00:02.500\nHello", body)
 
-    def test_the_owner_may_rename_their_set(self):
+    def test_the_owner_may_rename_their_overlay(self):
         response = self.post_json(
-            reverse("update_annotation_set_name", args=[self.annotation_set.pk]),
+            reverse("update_overlay_name", args=[self.overlay.pk]),
             {"name": "Renamed"},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.annotation_set.refresh_from_db()
-        self.assertEqual(self.annotation_set.name, "Renamed")
+        self.overlay.refresh_from_db()
+        self.assertEqual(self.overlay.name, "Renamed")
 
-    def test_a_blank_set_name_is_refused(self):
+    def test_a_blank_overlay_name_is_refused(self):
         response = self.post_json(
-            reverse("update_annotation_set_name", args=[self.annotation_set.pk]),
+            reverse("update_overlay_name", args=[self.overlay.pk]),
             {"name": "   "},
         )
 
         self.assertEqual(response.status_code, 400)
-        self.annotation_set.refresh_from_db()
-        self.assertEqual(self.annotation_set.name, "Original")
+        self.overlay.refresh_from_db()
+        self.assertEqual(self.overlay.name, "Original")
 
     def test_unnamed_new_tracks_are_numbered_after_the_highest_default_name(self):
-        url = reverse("create_track", args=[self.annotation_set.pk])
+        url = reverse("create_track", args=[self.overlay.pk])
         self.post_json(url, {"track_name": "Track 5"})
         self.post_json(url, {"track_name": "   "})
         self.post_json(url, {})
 
         self.assertEqual(
-            [track.name for track in self.annotation_set.get_tracks()],
+            [track.name for track in self.overlay.get_tracks()],
             ["Track 1", "Track 5", "Track 6", "Track 7"],
         )
 
-    def test_a_track_name_already_in_the_set_is_refused(self):
+    def test_a_track_name_already_in_the_overlay_is_refused(self):
         create = self.post_json(
-            reverse("create_track", args=[self.annotation_set.pk]),
+            reverse("create_track", args=[self.overlay.pk]),
             {"track_name": "Track 1"},
         )
-        other = TrackFactory(annotation_set=self.annotation_set, name="Other")
+        other = TrackFactory(overlay=self.overlay, name="Other")
         rename = self.post_json(
             reverse("update_track_name", args=[other.pk]), {"new_value": "Track 1"}
         )
 
         self.assertEqual((create.status_code, rename.status_code), (409, 409))
         self.assertEqual(
-            [track.name for track in self.annotation_set.get_tracks()],
+            [track.name for track in self.overlay.get_tracks()],
             ["Track 1", "Other"],
         )
 
-    def test_the_owner_may_select_a_readable_set_from_another_owner(self):
-        borrowed = AnnotationSetFactory(resource=self.resource)
+    def test_the_owner_may_select_a_readable_overlay_from_another_owner(self):
+        borrowed = OverlayFactory(resource=self.resource)
 
         response = self.post_json(
-            reverse("select_annotation_set", args=[self.content.pk]),
-            {"annotation_set_id": borrowed.pk},
+            reverse("select_overlay", args=[self.content.pk]),
+            {"overlay_id": borrowed.pk},
         )
 
         self.assertEqual(response.status_code, 200)
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set_id, borrowed.pk)
+        self.assertEqual(self.content.overlay_id, borrowed.pk)
 
     def test_the_owner_may_create_content_from_an_accessible_resource(self):
         response = self.post_json(
@@ -857,7 +807,9 @@ class OwnerHappyPathTests(TestCase):
             reverse("create_playlist"), {"name": "Brand new playlist"}
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(
-            type(self.playlist).objects.filter(name="Brand new playlist").exists()
-        )
+        playlist = type(self.playlist).objects.get(name="Brand new playlist")
+        playlist_url = reverse("playlist_info", args=[playlist.pk])
+        self.assertEqual(response.json()["url"], f"{playlist_url}?new_playlist=true")
+
+        page = self.client.get(response.json()["url"])
+        self.assertContains(page, "Playlist created.")

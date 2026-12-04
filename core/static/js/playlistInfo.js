@@ -35,13 +35,13 @@ function setupVideoEntryControls() {
       return;
     }
 
-    const toggle = event.target.closest(".setting-toggle[data-publish-url]");
+    const toggle = event.target.closest(".setting-toggle[data-update-url]");
     if (!toggle || toggle.disabled) return;
     const published = toggle.getAttribute("aria-checked") !== "true";
     toggle.disabled = true;
     toggle.setAttribute("aria-busy", "true");
     try {
-      const response = await fetch(toggle.dataset.publishUrl, {
+      const response = await fetch(toggle.dataset.updateUrl, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -52,7 +52,9 @@ function setupVideoEntryControls() {
 
       if (!response.ok) throw new Error("Publishing update failed")
       toggle.setAttribute("aria-checked", String(published));
-      toggle.querySelector(".setting-toggle-text").textContent = published ? "Published" : "Unpublished";
+      toggle.querySelector(".setting-toggle-text").textContent = published
+        ? toggle.dataset.checkedWord
+        : toggle.dataset.uncheckedWord;
     } catch {
       displayUserMessage("error", "Could not update the video's published status. Please try again.");
     } finally {
@@ -520,17 +522,33 @@ function initialize() {
   const playlistId = getPlaylistIdValue();
   if (playlistNameWrapper?.querySelector("button") && playlistId !== undefined) {
     setupInPlaceFieldEdit(playlistNameWrapper, `/playlists/${playlistId}/change-name/`, {
-      onSuccess: () => {
+      onSuccess: async (response) => {
+        const data = await response.json();
         const playlistTitle = playlistNameWrapper.querySelector("h3");
         const playlistInput = playlistNameWrapper.querySelector("input");
         if (!playlistTitle || !playlistInput) {
           displayUserMessage("error", "Failed to display updated playlist name. Please refresh the page.");
           return;
         }
-        playlistTitle.textContent = playlistInput.value;
+        playlistTitle.textContent = data.name;
+        playlistInput.value = data.name;
+        playlistInput.placeholder = data.name;
+        const breadcrumb = document.querySelector('.breadcrumbs [aria-current="page"]');
+        if (breadcrumb) breadcrumb.textContent = data.name;
       }
     });
   }
 }
 
 initialize();
+
+// Wait until the thumbnail editor module has registered its click handler.
+document.addEventListener("DOMContentLoaded", () => {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.get("new_playlist")) {
+    return;
+  }
+  url.searchParams.delete("new_playlist");
+  window.history.replaceState(window.history.state, "", url);
+  document.getElementById("playlist-settings-thumbnail")?.click();
+});

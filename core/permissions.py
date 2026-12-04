@@ -16,8 +16,8 @@ from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404
 
-from .models import AnnotationSet
 from .models import Content
+from .models import Overlay
 from .models import Playlist
 from .models import Subtitle
 from .models import Track
@@ -75,11 +75,17 @@ content_write_required = _object_permission_required(
 content_read_required = _object_permission_required(
     Content, "content_id", "can_be_viewed_by", "content_read"
 )
-annotation_set_write_required = _object_permission_required(
-    AnnotationSet, "annotation_set_id", "can_be_edited_by", "annotation_set_write"
+overlay_admin_required = _object_permission_required(
+    Overlay, "overlay_id", "can_be_administered_by", "overlay_admin"
 )
-annotation_set_read_required = _object_permission_required(
-    AnnotationSet, "annotation_set_id", "can_be_read_by", "annotation_set_read"
+overlay_write_required = _object_permission_required(
+    Overlay, "overlay_id", "can_be_edited_by", "overlay_write"
+)
+overlay_read_required = _object_permission_required(
+    Overlay, "overlay_id", "can_be_read_by", "overlay_read"
+)
+subtitle_admin_required = _object_permission_required(
+    Subtitle, "subtitle_id", "can_be_administered_by", "subtitle_admin"
 )
 subtitle_write_required = _object_permission_required(
     Subtitle, "subtitle_id", "can_be_edited_by", "subtitle_write"
@@ -90,12 +96,12 @@ subtitle_read_required = _object_permission_required(
 
 
 def track_write_required(view_func):
-    """A track is editable exactly when its annotation set is."""
+    """A track is editable exactly when its overlay is."""
 
     @wraps(view_func)
     def _wrapped(request, track_id, *args, **kwargs):
         track = get_object_or_404(Track, pk=track_id)
-        if not track.annotation_set.can_be_edited_by(request.user):
+        if not track.overlay.can_be_edited_by(request.user):
             return forbidden()
         return view_func(request, track, *args, **kwargs)
 
@@ -121,7 +127,7 @@ def checks_permission_inline(reason):
 
     The annotation views look their object up through ANNOTATION_MODELS by a type
     string in the URL, so there is no single model for a decorator to fetch. They
-    check the owning annotation set themselves; this records that for the registry
+    check the owning overlay themselves; this records that for the registry
     test rather than letting them look unprotected.
     """
 

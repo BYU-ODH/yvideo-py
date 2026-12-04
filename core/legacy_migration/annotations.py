@@ -91,8 +91,8 @@ def _record(source_type, source_id, target):
 
 
 @transaction.atomic
-def import_annotations(annotation_set, content, legacy_annotations, legacy_clips):
-    """Fill an empty annotation set with a legacy content's annotations and clips."""
+def import_annotations(overlay, content, legacy_annotations, legacy_clips):
+    """Fill an empty overlay with a legacy content's annotations and clips."""
     layer_numbers = [
         int(legacy_event.get("layer", 0) or 0)
         for legacy_event in legacy_annotations
@@ -112,7 +112,7 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
         track = tracks_by_layer.get(layer_number)
         if track is None:
             track = Track.objects.create(
-                annotation_set=annotation_set,
+                overlay=overlay,
                 name=f"Imported Layer {layer_number}",
                 stack_position=stack_positions[layer_number],
             )
@@ -169,7 +169,7 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
 
     if legacy_clips:
         clip_track = Track.objects.create(
-            annotation_set=annotation_set,
+            overlay=overlay,
             name="Imported Clips",
             stack_position=len(stack_positions),
         )
@@ -187,5 +187,5 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
             )
             _record("clip", f"{content.pk}:{clip_index}", clip)
 
-    content.annotation_set = annotation_set
-    content.save(update_fields=["annotation_set", "updated_at"])
+    content.overlay = overlay
+    content.save(update_fields=["overlay", "updated_at"])

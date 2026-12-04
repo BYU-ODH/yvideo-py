@@ -22,8 +22,8 @@ import json
 
 from django.test import TestCase
 
-from core.factories import AnnotationSetFactory
 from core.factories import ContentFactory
+from core.factories import OverlayFactory
 from core.legacy_migration.annotations import import_annotations
 from core.models import BlankAnnotation
 from core.models import BlurAnnotation
@@ -45,9 +45,7 @@ def _censor(position, start=2.0, end=6.0):
 
 class LegacyCensorImportTests(TestCase):
     def _import(self, *legacy_events):
-        import_annotations(
-            AnnotationSetFactory(), ContentFactory(), list(legacy_events), []
-        )
+        import_annotations(OverlayFactory(), ContentFactory(), list(legacy_events), [])
         return BlurAnnotation.objects.get()
 
     def _stored(self, blur):
@@ -224,7 +222,7 @@ class LegacyCensorImportTests(TestCase):
 
 class LegacyAnnotationImportTests(TestCase):
     def test_each_supported_legacy_type_is_imported(self):
-        annotation_set = AnnotationSetFactory()
+        overlay = OverlayFactory()
         legacy_annotations = [
             {"type": "Pause", "layer": 0, "start": 5, "message": "stop here"},
             {"type": "Skip", "layer": 0, "start": 1, "end": 2},
@@ -241,42 +239,37 @@ class LegacyAnnotationImportTests(TestCase):
             {"type": "Mystery", "layer": 9, "start": 0, "end": 1},
         ]
 
-        import_annotations(annotation_set, ContentFactory(), legacy_annotations, [])
+        import_annotations(overlay, ContentFactory(), legacy_annotations, [])
 
-        pause = PauseAnnotation.objects.get(track__annotation_set=annotation_set)
+        pause = PauseAnnotation.objects.get(track__overlay=overlay)
         self.assertEqual(pause.start_time, 5.0)
         self.assertEqual(pause.end_time, 5.0)
         self.assertEqual(pause.message, "stop here")
         for model in (SkipAnnotation, MuteAnnotation, BlankAnnotation):
-            self.assertEqual(
-                model.objects.filter(track__annotation_set=annotation_set).count(), 1
-            )
-        comment = CommentAnnotation.objects.get(track__annotation_set=annotation_set)
+            self.assertEqual(model.objects.filter(track__overlay=overlay).count(), 1)
+        comment = CommentAnnotation.objects.get(track__overlay=overlay)
         self.assertEqual(
             (comment.text, comment.x, comment.y, comment.width),
             ("look here", 30.0, 40.0, 70.0),
         )
         # The unrecognized "Mystery" event must not leave an empty track behind.
-        self.assertEqual(annotation_set.tracks.count(), 2)
+        self.assertEqual(overlay.tracks.count(), 2)
 
     def test_tracks_are_numbered_without_gaps(self):
-        annotation_set = AnnotationSetFactory()
+        overlay = OverlayFactory()
         legacy_annotations = [
             {"type": "Skip", "layer": 5, "start": 1, "end": 2},
             {"type": "Mute", "layer": 2, "start": 3, "end": 4},
         ]
 
         import_annotations(
-            annotation_set,
+            overlay,
             ContentFactory(),
             legacy_annotations,
             [{"title": "Intro", "start": 1, "end": 3}],
         )
 
         self.assertEqual(
-            [
-                (track.name, track.stack_position)
-                for track in annotation_set.get_tracks()
-            ],
+            [(track.name, track.stack_position) for track in overlay.get_tracks()],
             [("Imported Layer 2", 0), ("Imported Layer 5", 1), ("Imported Clips", 2)],
         )

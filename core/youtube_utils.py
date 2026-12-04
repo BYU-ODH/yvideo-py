@@ -72,7 +72,7 @@ def youtube_video_id_for_content(content, source_url):
     users who are not allowed to view the content.
 
     Past that gate the Resource wins over the URL. Annotations belong to the Resource's
-    annotation sets, so if the two ever disagree - a Content's URL edited after creation,
+    overlays, so if the two ever disagree - a Content's URL edited after creation,
     which keeps the original Resource - the Resource names the video those annotations were
     actually authored against. Falling back to the URL covers Content created by any path
     that didn't go through get_or_create_youtube_resource.
@@ -90,7 +90,7 @@ def get_or_create_youtube_resource(video_id, requester_username):
     Deduped by ``imdb_id`` (not ``name``, which is just a human-facing label an
     admin could rename, and not by Content row), so the same video reused
     across multiple playlists shares one Resource - and therefore one
-    annotation-set pool - while different videos never share.
+    overlay pool - while different videos never share.
     """
     resource, _ = Resource.objects.get_or_create(
         imdb_id=f"{RESOURCE_ID_PREFIX}{video_id}",

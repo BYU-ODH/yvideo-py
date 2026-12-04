@@ -29,14 +29,12 @@ PERMISSION_EXEMPT_VIEWS = {
     # Checked inside the view against per-object state a decorator cannot resolve.
     "stream_file": "ResourceFileKey.can_be_used_by: binds the key to its user and expires it",
     "create_playlist": "instructor_required; there is no object yet",
-    "display_annotation_set_create_option": "static form fragment, no object",
-    "display_annotation_set_import_option": "static form fragment, no object",
     # Has complex permissions relevant to only this view.
     "update_playlist_settings": "allows changes to different playlist attributes based on what the user is authorized to edit",
 }
 
 # Methods that change state. A view answering one of these without a method guard also
-# answers GET, which is how delete_annotation_set was exploitable with a bare link.
+# answers GET, which is how delete_overlay was exploitable with a bare link.
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 # Views that render on GET and write on POST -- the standard Django form pattern. The
@@ -182,14 +180,14 @@ def test_object_ids_are_not_taken_from_the_request_body():
         "create_content_from_youtube_url": "playlist_id",
         "update_content": "content_id",
         "delete_content": "content_id",
-        "select_annotation_set": "content_id",
-        "create_annotation_set": "content_id",
-        "update_annotation_set_name": "annotation_set_id",
-        "delete_annotation_set": "annotation_set_id",
-        "export_annotation_set": "annotation_set_id",
+        "select_overlay": "content_id",
+        "create_overlay": "content_id",
+        "update_overlay_name": "overlay_id",
+        "delete_overlay": "overlay_id",
+        "export_overlay": "overlay_id",
         "update_track_name": "track_id",
-        "create_track": "annotation_set_id",
-        "update_tracks_stack_positions": "annotation_set_id",
+        "create_track": "overlay_id",
+        "update_tracks_stack_positions": "overlay_id",
         "delete_track": "track_id",
         "update_subtitle_content": "subtitle_id",
         "get_editable_subtitles": "subtitle_id",

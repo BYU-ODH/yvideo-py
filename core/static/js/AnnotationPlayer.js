@@ -134,7 +134,7 @@ export class AnnotationPlayer {
     }
   };
 
-  _syncOverlayToFrame(elemWidth, elemHeight) {
+  _syncAnnotationBoxToFrame(elemWidth, elemHeight) {
     if (!this.annotationBox) return;
 
     if (elemWidth === undefined || elemHeight === undefined) {
@@ -471,7 +471,7 @@ export class AnnotationPlayer {
         this.annotations = [];
       }
     }
-    this._removeOverlaysForDeletedAnnotations();
+    this._removeDeletedAnnotationElements();
     this._clearAnnotationEffects();
     this.setupVideoElemAnnotations();
     this.renderSkipsOnScrubber();
@@ -818,7 +818,7 @@ export class AnnotationPlayer {
           }
           break;
         case "blur": {
-          const blurId = "blur-overlay-" + a.id;
+          const blurId = "blur-mask-" + a.id;
           const existingBlur = this.annotationBox.querySelector("#" + blurId);
           const isBlurVisible = time >= aStart && time <= aEnd;
           const rect = isBlurVisible ? rectAtTime(blurAnchorPoints, time) : null;
@@ -884,19 +884,19 @@ export class AnnotationPlayer {
     this._applyAnnotationsFrame = requestAnimationFrame(() => this.applyAnnotations());
   }
 
-  static _overlayKey(annotationType, annotationId) {
+  static _renderedKey(annotationType, annotationId) {
     return `${annotationType}:${annotationId}`;
   }
 
-  _removeOverlaysForDeletedAnnotations() {
+  _removeDeletedAnnotationElements() {
     if (!this.annotationBox) return;
     const live = new Set(
       (this.annotations || []).map((a) =>
-        AnnotationPlayer._overlayKey(a["type"], a["id"])
+        AnnotationPlayer._renderedKey(a["type"], a["id"])
       )
     );
     for (const element of this.annotationBox.querySelectorAll("[data-annotation-id]")) {
-      const key = AnnotationPlayer._overlayKey(
+      const key = AnnotationPlayer._renderedKey(
         element.dataset["annotationType"],
         element.dataset["annotationId"]
       );
@@ -1281,7 +1281,7 @@ export class AnnotationPlayer {
 
     if (!this.state.fullscreen) {
       // iPhone Safari can only fullscreen a bare <video> through the system player, which does
-      // not draw our blur overlay, so there we stretch the player over the page instead.
+      // not draw our blurs, so there we stretch the player over the page instead.
       const enabled = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
         document.mozFullScreenEnabled || document.msFullscreenEnabled;
       if (!enabled) {
@@ -1322,7 +1322,7 @@ export class AnnotationPlayer {
       if (this._lockedOrientation === 'portrait') this._ignoreRotationsUntil = performance.now() + 1000;
       this._forgetOrientationLock();
     }
-    this._syncOverlayToFrame();
+    this._syncAnnotationBoxToFrame();
   }
 
   // Only when the phone is held the "wrong" way for the video, since a lock stops the screen
@@ -1376,7 +1376,7 @@ export class AnnotationPlayer {
     this.controls.container.classList.toggle('viewport-fullscreen', on);
     this.state.fullscreen = on;
     this._updateFullscreenIcon();
-    this._syncOverlayToFrame();
+    this._syncAnnotationBoxToFrame();
   }
 
   _updateFullscreenIcon() {
@@ -1758,7 +1758,7 @@ export class AnnotationPlayer {
     this.videoElem.addEventListener('loadedmetadata', () => {
       this.renderSkipsOnScrubber();
       this._conditionallyUpdateControlsIconVisibility();
-      this._syncOverlayToFrame();
+      this._syncAnnotationBoxToFrame();
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
@@ -1900,7 +1900,7 @@ export class AnnotationPlayer {
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         if (entry.target === this.videoElem) {
-          this._syncOverlayToFrame(
+          this._syncAnnotationBoxToFrame(
             entry.contentRect.width,
             entry.contentRect.height,
           );
@@ -1908,7 +1908,7 @@ export class AnnotationPlayer {
       }
     });
     resizeObserver.observe(this.videoElem);
-    this.videoElem.addEventListener('resize', () => this._syncOverlayToFrame());
+    this.videoElem.addEventListener('resize', () => this._syncAnnotationBoxToFrame());
 
     if (this.controls.speedBtn && this.controls.speedMenu) {
       this._renderSpeedMenu();

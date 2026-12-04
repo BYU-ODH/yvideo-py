@@ -11,7 +11,7 @@
 //
 // An unusable intrinsic size -- audio-only media, a 0x0 poster, metadata that has not loaded yet --
 // degrades to the full element box rather than erroring. A NaN in a style is dropped silently, which
-// would leave the overlay wherever it last happened to be; a zero-size rect is at least visibly
+// would leave the annotation box wherever it last happened to be; a zero-size rect is at least visibly
 // wrong.
 export function contentRect(elemWidth, elemHeight, intrinsicWidth, intrinsicHeight) {
   const fullBox = {
