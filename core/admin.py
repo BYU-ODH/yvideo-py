@@ -22,6 +22,7 @@ from reversion.admin import VersionAdmin
 
 from .forms import AddUserLookupForm
 from .forms import ContentAdminForm
+from .forms import FileNameWidget
 from .forms import SubtitleAdminForm
 from .models import AuthToken
 from .models import BlankAnnotation
@@ -938,6 +939,7 @@ class ResourceFileAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
     list_filter = ("full_video", "is_projection_file", "created_at")
     search_fields = ("file", "version", "resource__name")
     autocomplete_fields = ("resource",)
+    formfield_overrides = {models.FileField: {"widget": FileNameWidget}}
     readonly_fields = (
         # Masters and their SD files come only from the IC media pipeline
         # (/ic/manage/), which probes and transcodes them.

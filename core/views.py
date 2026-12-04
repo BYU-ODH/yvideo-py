@@ -3,9 +3,12 @@ import json
 import logging
 import mimetypes
 import os
+from pathlib import Path
 import re
+from urllib.parse import quote
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import redirect_to_login
@@ -382,10 +385,33 @@ def _iter_file(file_path, start=0, length=None, chunk_size=STREAM_CHUNK_BYTES):
             yield chunk
 
 
+# private: the media key is bound to one user (#320), so shared caches must not store
+# the bytes and serve them to anyone else.
+MEDIA_CACHE_CONTROL = "private, max-age=3600"
+
+
+def _xsendfile_path(file_path):
+    """Where Apache finds the file, or None when this server streams it itself."""
+    for root, apache_root in settings.XSENDFILE_ROOTS.items():
+        if Path(file_path).is_relative_to(root):
+            return apache_root / Path(file_path).relative_to(root)
+    return None
+
+
 def _file_response(request, file_obj):
     file_path = file_obj.file.path
-    file_size = os.path.getsize(file_path)
     content_type = _stream_content_type(file_obj, file_path)
+
+    if apache_path := _xsendfile_path(file_path):
+        # Apache answers Range requests and sets Content-Length and ETag itself.
+        response = HttpResponse(content_type=content_type)
+        # mod_xsendfile URL-decodes this header. Encoding it also lets file names with
+        # accents or other non-ASCII characters survive the trip through HTTP headers.
+        response["X-Sendfile"] = quote(str(apache_path))
+        response["Cache-Control"] = MEDIA_CACHE_CONTROL
+        return response
+
+    file_size = os.path.getsize(file_path)
 
     # Parse a Range header like "bytes=0-1023" or "bytes=1024-".
     range_match = re.match(r"bytes=(\d+)-(\d*)", request.META.get("HTTP_RANGE", ""))
@@ -417,9 +443,7 @@ def _file_response(request, file_obj):
         response["Content-Length"] = str(file_size)
 
     response["Accept-Ranges"] = "bytes"
-    # private: the media key is bound to one user (#320), so shared caches must
-    # not store the bytes and serve them to anyone else.
-    response["Cache-Control"] = "private, max-age=3600"
+    response["Cache-Control"] = MEDIA_CACHE_CONTROL
     response["ETag"] = f'"{file_size}-{os.path.getmtime(file_path)}"'
     return response
 

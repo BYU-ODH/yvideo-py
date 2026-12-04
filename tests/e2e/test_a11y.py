@@ -1091,12 +1091,16 @@ def test_the_spoofing_states_have_no_a11y_violations(
 # ----------------------------------------------------------------------- django admin
 
 # Our own admin templates: the branding and spoof bar every admin page inherits from
-# base_site.html, the add-user form, and the two change forms we extend.
+# base_site.html, the add-user form, the two change forms we extend, and the file widget
+# that shows a stored file's name.
 ADMIN_PAGES = {
     "admin_index": lambda d: "/admin/",
     "admin_add_user": lambda d: "/admin/core/user/add/",
     "admin_resource_intake_request": lambda d: (
         f"/admin/core/resourceintakerequest/{d.resource_intake_request.pk}/change/"
+    ),
+    "admin_resource_file": lambda d: (
+        f"/admin/core/resourcefile/{d.birds.resource_file.pk}/change/"
     ),
 }
 
@@ -1275,6 +1279,7 @@ AUDITED_TEMPLATES = {
     "admin/base_site.html",
     "admin/core/resourceintakerequest/change_form.html",
     "admin/core/user/add_form.html",
+    "admin/widgets/file_name_input.html",
 }
 
 
