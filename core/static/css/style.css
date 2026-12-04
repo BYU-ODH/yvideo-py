@@ -1882,14 +1882,23 @@ dialog .assignment-search-input {
 
 .resource-intake-form-group input,
 #resource-search-input {
-    width: 100%;
     max-width: 320px;
     height: 36px;
     padding: 0 10px;
+}
+
+.resource-intake-form-group input,
+.resource-intake-form-group textarea,
+#resource-search-input {
+    width: 100%;
     border: 1px solid #00000075;
     border-radius: 4px;
-
     font-size: 1rem;
+}
+
+.resource-intake-form-group textarea {
+    max-width: 660px;
+    padding: 8px 10px;
 }
 
 .resource-intake-form-group input[type="date"]::-webkit-calendar-picker-indicator {

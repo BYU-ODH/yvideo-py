@@ -797,6 +797,7 @@ class ResourceIntakeRequestAdmin(VersionAdmin):
                         "self_harm_or_suicide",
                         "drug_use",
                     ),
+                    "special_requests",
                     (
                         "acknowledged_compliance",
                         "acknowledged_fair_use_limitation",

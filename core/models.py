@@ -2442,6 +2442,8 @@ class ResourceIntakeRequest(models.Model):
     self_harm_or_suicide = models.BooleanField(default=False)
     drug_use = models.BooleanField(default=False)
 
+    special_requests = models.TextField(max_length=255, blank=True, default="")
+
     # Legal compliance
     acknowledged_compliance = models.BooleanField(default=False)
     acknowledged_fair_use_limitation = models.BooleanField(default=False)

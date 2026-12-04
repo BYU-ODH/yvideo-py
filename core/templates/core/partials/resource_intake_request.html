@@ -171,6 +171,10 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="resource-intake-form-group{% if form.special_requests.errors %} resource-intake-field-error{% endif %}">
+                            <label for="{{ form.special_requests.id_for_label }}">Special Requests (optional)</label>
+                            {{ form.special_requests }}
+                        </div>
                         <div id="resource-intake-legal-compliance-wrapper">
                             <h3>Legal compliance</h3>
                             {% include "core/partials/legal_compliance_checkboxes.html" with form=form %}
