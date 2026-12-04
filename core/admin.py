@@ -23,7 +23,6 @@ from reversion.admin import VersionAdmin
 from .forms import AddUserLookupForm
 from .forms import ContentAdminForm
 from .forms import SubtitleAdminForm
-from .models import AnnotationSet
 from .models import AuthToken
 from .models import BlankAnnotation
 from .models import BlurAnchorPoint
@@ -34,6 +33,7 @@ from .models import Content
 from .models import Course
 from .models import Language
 from .models import MuteAnnotation
+from .models import Overlay
 from .models import PauseAnnotation
 from .models import Playlist
 from .models import PlaylistUserAccess
@@ -599,7 +599,7 @@ class AutocompleteTargetAdmin(VersionAdmin):
     """Admin for a model that other admin pages pick through an autocomplete box.
 
     Each autocomplete result is labeled with __str__, and many __str__ methods read a
-    related row (a playlist's owner, a track's annotation set). Without a JOIN, every
+    related row (a playlist's owner, a track's overlay). Without a JOIN, every
     result costs an extra query for each of those rows. List the relations __str__
     reads in label_related, and they load in the same query as the results.
 
@@ -985,7 +985,7 @@ class ContentAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
     autocomplete_fields = (
         "playlist",
         "resource",
-        "annotation_set",
+        "overlay",
         "default_subtitle_track",
         "subtitle_tracks",
     )
@@ -1032,12 +1032,12 @@ class LanguageAdmin(VersionAdmin):
 
 class AnnotationAdmin(AutocompleteTargetAdmin):
     list_select_related = (
-        "track__annotation_set__owner",
-        "track__annotation_set__resource",
+        "track__overlay__owner",
+        "track__overlay__resource",
     )
-    list_display = ("name", "track__annotation_set", "track", "created_at")
+    list_display = ("name", "track__overlay", "track", "created_at")
     list_filter = ("created_at",)
-    search_fields = ("name", "track__annotation_set__resource__name")
+    search_fields = ("name", "track__overlay__resource__name")
     autocomplete_fields = ("track", "prev", "next")
 
 
@@ -1083,8 +1083,8 @@ class BlurAnchorPointAdmin(VersionAdmin):
     )
     search_fields = (
         "blur_annotation__name",
-        "blur_annotation__track__annotation_set__name",
-        "blur_annotation__track__annotation_set__resource__name",
+        "blur_annotation__track__overlay__name",
+        "blur_annotation__track__overlay__resource__name",
     )
     autocomplete_fields = ("blur_annotation",)
 
@@ -1149,8 +1149,8 @@ class ResourceFileKeyAdmin(VersionAdmin):
     autocomplete_fields = ("user", "resource_file")
 
 
-@admin.register(AnnotationSet)
-class AnnotationSetAdmin(AutocompleteTargetAdmin):
+@admin.register(Overlay)
+class OverlayAdmin(AutocompleteTargetAdmin):
     label_related = ("owner", "resource")
     list_select_related = ("owner", "resource")
     list_display = ("name", "owner_label", "resource", "created_at")
@@ -1161,22 +1161,22 @@ class AnnotationSetAdmin(AutocompleteTargetAdmin):
 
 @admin.register(Track)
 class TrackAdmin(AutocompleteTargetAdmin):
-    label_related = ("annotation_set",)
-    list_select_related = ("annotation_set__resource", "annotation_set__owner")
+    label_related = ("overlay",)
+    list_select_related = ("overlay__resource", "overlay__owner")
     list_display = (
-        "annotation_set__resource__name",
-        "annotation_set__name",
+        "overlay__resource__name",
+        "overlay__name",
         "name",
-        "annotation_set__owner__netid",
-        "annotation_set__owner__username",
+        "overlay__owner__netid",
+        "overlay__owner__username",
     )
     search_fields = (
-        "annotation_set__name",
-        "annotation_set__owner__netid",
-        "annotation_set__owner__username",
-        "annotation_set__resource__name",
+        "overlay__name",
+        "overlay__owner__netid",
+        "overlay__owner__username",
+        "overlay__resource__name",
     )
-    autocomplete_fields = ("annotation_set",)
+    autocomplete_fields = ("overlay",)
 
 
 @admin.register(UserCourses)

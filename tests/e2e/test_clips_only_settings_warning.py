@@ -11,12 +11,12 @@ pytestmark = [
 ]
 
 
-def test_clips_only_button_shows_warning_after_overlay_setting_is_saved(
+def test_clips_only_button_shows_warning_after_video_setting_is_saved(
     logged_in_page, live_server
 ):
     page = logged_in_page
     # "Birds Draft Discussion" shares the real birds.mp4 file but has no
-    # annotation_set at all, so it has zero clips.
+    # overlay at all, so it has zero clips.
     content = Content.objects.get(title="Birds Draft Discussion")
 
     page.goto(f"{live_server.url}/content/{content.pk}/display-settings/")

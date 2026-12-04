@@ -15,7 +15,7 @@ what drifted - more useful than a diff of two nested dicts.
 Deliberately outside the comparison, because the fake is not trying to reproduce them:
 
 - **How long a seek takes.** The fake takes 250ms on purpose (fake_youtube.SEEK_LATENCY_MS): a
-  synchronous fake seek makes the stale-overlay bug `_beginSeek` exists to fix unreproducible. What
+  synchronous fake seek makes the stale-blur bug `_beginSeek` exists to fix unreproducible. What
   is compared is that a seek is asynchronous, settles, and reports `seeking` -> `timeupdate` ->
   `seeked` on the way - the shape our code is written against.
 - **The embed URL and the iframe's geometry.** The fake builds its own about:blank iframe, so its
@@ -139,7 +139,7 @@ async ({videoId, methods}) => {
 
   // The API is handed a <div> and is expected to replace it with an iframe. AnnotationPlayer's CSS
   // sizes `youtube-video > *`, so an extra wrapper or a surviving mount would change the geometry
-  // the annotation overlay is computed from.
+  // the annotation box is computed from.
   report.mountWasReplaced = element.querySelector(":scope > div") === null;
   report.childCount = element.children.length;
   report.childTag = element.children[0]?.tagName.toLowerCase() ?? null;
@@ -237,7 +237,7 @@ EXPECTED_CONTRACT = {
     "seekingBeforePlay": False,
     "endedBeforePlay": False,
     "errorIsNull": True,
-    # The constant 16:9 the overlay geometry is derived from. Not a measurement of the video - see
+    # The constant 16:9 the annotation box geometry is derived from. Not a measurement of the video - see
     # the comment on YouTubeVideoElement's videoWidth.
     "videoWidth": 1280,
     "videoHeight": 720,

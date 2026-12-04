@@ -98,7 +98,7 @@ def item_problems(item):
             add(
                 ERROR,
                 "timing_unverified",
-                "The annotations were made on a file that wasn't transcoded from this "
+                "The overlay was made on a file that wasn't transcoded from this "
                 "master. Switch the content to the SD file made from the master, or check "
                 "the timing and mark it verified.",
             )
@@ -120,10 +120,8 @@ def item_problems(item):
             "Subtitles are set to burned-in, but the master doesn't record a burned-in language.",
         )
     # Loops are announcements and slates, which rarely need editing.
-    if not content.annotation_set_id and item.mode != item.Mode.LOOP:
-        add(
-            WARNING, "no_annotations", "No annotation set is selected for this content."
-        )
+    if not content.overlay_id and item.mode != item.Mode.LOOP:
+        add(WARNING, "no_annotations", "No overlay is selected for this content.")
     return problems
 
 

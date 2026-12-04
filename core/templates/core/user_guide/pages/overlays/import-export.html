@@ -28,7 +28,7 @@
     <h2 id="overlay-settings-menu">Overlay Settings menu</h2>
     <p>
         Clicking the three dots to the right of the overlay name opens a menu that lets you export, change, or
-        retire the overlay you have open.
+        delete the overlay you have open.
     </p>
     <div class="guide-panel">
         <h3>Open the menu</h3>
@@ -49,8 +49,12 @@
         {% include "core/user_guide/partials/screenshot.html" with caption="“Change Overlay” list" %}
     </div>
     <div class="guide-panel">
-        <h3>Retire This Overlay</h3>
-        {% include "core/user_guide/partials/review_note.html" with note="+++THIS DOESN’T SEEM TO DO ANYTHING CURRENTLY+++" %}
-        {% include "core/user_guide/partials/screenshot.html" with caption="“Retire This Overlay” menu item" %}
+        <h3>Delete this Overlay</h3>
+        <p>
+            Only the overlay’s owner sees this option. If other people’s videos use the overlay, ownership passes to
+            one of them instead of deleting it, and you can choose who. Either way, none of your videos will use the
+            overlay afterwards.
+        </p>
+        {% include "core/user_guide/partials/screenshot.html" with caption="“Delete this Overlay” menu item" %}
     </div>
 {% endblock %}

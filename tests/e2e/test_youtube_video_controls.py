@@ -3,7 +3,7 @@
 Every other YouTube test runs against tests/e2e/fake_youtube.py, because what they assert is our
 side of the boundary. These two assert the boundary itself, which a fake cannot: that the real API
 is asked for an embed with its own UI turned off, and that the iframe it injects - sized in pixels
-by the API, independent of the element's box - is forced to fill that box by our CSS. The overlay
+by the API, independent of the element's box - is forced to fill that box by our CSS. The annotation box
 geometry in test_youtube_video_sizing.py rests on that last part being true.
 
 Whether the fake still *behaves* like the real API - which is the other reason to keep talking to
@@ -68,7 +68,7 @@ def test_youtube_player_disables_native_controls(live_youtube_editor, page):
 def test_the_real_embed_fills_the_element_box(live_youtube_editor, page):
     # The API sizes its iframe in pixels of its own choosing; `.annotation-player-container
     # youtube-video > *` overrides that to fill the element box. If it ever stopped working, the
-    # annotation overlay would be computed from a box the picture no longer occupies - and the
+    # annotation box would be computed from a box the picture no longer occupies - and the
     # faked tests could not tell, because the fake builds its own iframe.
     # The fixture already waited for a loaded, un-refused embed; the duration is what it waited on.
     boxes = page.evaluate(

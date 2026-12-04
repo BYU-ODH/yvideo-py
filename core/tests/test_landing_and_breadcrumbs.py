@@ -221,8 +221,8 @@ class BreadcrumbTests(TestCase):
     MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
 )
 @override_settings(DEBUG=True)
-class OverlayBreadcrumbTests(TestCase):
-    """Editors enter overlays through Details; preview and editor sit below it (#467)."""
+class VideoBreadcrumbTests(TestCase):
+    """A video's preview and editor are reached through its Details page (#467)."""
 
     def setUp(self):
         self.instructor = UserFactory(instructor=True, netid="instr4")
