@@ -847,6 +847,12 @@ def test_the_editor_overlay_dialogs_have_no_a11y_violations(
             "#overlay-options-modal .chooser-pane:not(.hidden) .chooser-back"
         ).click()
 
+    page.locator("#overlay-info-open-button").click()
+    page.wait_for_selector("#overlay-info-modal", state="visible")
+    assert_no_violations(
+        page, "the overlay info dialog", include=["#overlay-info-modal"]
+    )
+
 
 def test_the_editor_tools_info_dialog_has_no_a11y_violations(
     logged_in_page: Page, live_server, content_with_every_annotation_type
@@ -1254,6 +1260,7 @@ AUDITED_TEMPLATES = {
     "core/partials/annotation_panel.html",
     "core/partials/overlay_export_modal.html",
     "core/partials/modals/overlay_options/base_modal.html",
+    "core/partials/modals/overlay_info.html",
     "core/partials/modals/overlay_options/copy_from_overlay.html",
     "core/partials/modals/overlay_options/create_new.html",
     "core/partials/modals/overlay_options/import_from_file.html",

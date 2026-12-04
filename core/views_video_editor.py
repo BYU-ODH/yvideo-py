@@ -190,9 +190,9 @@ def video_editor(request, content):
             overlay.get_active_annotations_from_tracks() if overlay is not None else []
         )
 
-        annotation_groups = (
-            get_annotation_groups(annotations) if overlay is not None else []
-        )
+        # Built even without an overlay, so the tools are there to reach for; using one
+        # is what prompts the user to pick an overlay.
+        annotation_groups = get_annotation_groups(annotations)
 
         content_source_url = request.user.get_content_source_url(content)
 

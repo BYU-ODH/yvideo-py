@@ -141,7 +141,8 @@
     font-size: 1.2rem;
 }
 
-#tools-info-open-button {
+#tools-info-open-button,
+#overlay-info-open-button {
     font-size: 1.4rem;
 }
 
