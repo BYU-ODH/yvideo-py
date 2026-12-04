@@ -68,7 +68,9 @@ def test_subtitle_tracks_can_be_created_and_imported_from_the_chooser(
     with page.expect_navigation():
         page.locator("#subtitle-track-create-button").click()
     expect(page.locator("#subtitle-editor-panel")).to_be_visible()
-    assert demo_content.subtitle_tracks.filter(name="Blank track").exists()
+    track = demo_content.subtitle_tracks.get(name="Blank track")
+    # Selecting the new track clicks the player, which would close a menu opened too early.
+    expect(page.locator("#subtitles-track-selector")).to_have_value(str(track.pk))
 
     vtt = tmp_path / "imported.vtt"
     vtt.write_text("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nImported cue\n")
