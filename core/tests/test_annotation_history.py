@@ -4,9 +4,9 @@ from django.test import TestCase
 from django.test import override_settings
 from django.urls import reverse
 
-from ..factories import AnnotationSetFactory
 from ..factories import CommentAnnotationFactory
 from ..factories import ContentFactory
+from ..factories import OverlayFactory
 from ..factories import PlaylistFactory
 from ..factories import ResourceAccessFactory
 from ..factories import ResourceFactory
@@ -143,7 +143,7 @@ class AnnotationHistoryViewTests(TestCase):
         self.resource = ResourceFactory()
         self.playlist = PlaylistFactory(owner=self.owner)
         self.resource_file = ResourceFileFactory(resource=self.resource)
-        self.annotation_set = AnnotationSetFactory(
+        self.overlay = OverlayFactory(
             owner=self.owner,
             resource=self.resource,
         )
@@ -151,9 +151,9 @@ class AnnotationHistoryViewTests(TestCase):
             playlist=self.playlist,
             resource=self.resource,
             resource_file=self.resource_file,
-            annotation_set=self.annotation_set,
+            overlay=self.overlay,
         )
-        self.track = TrackFactory(annotation_set=self.annotation_set)
+        self.track = TrackFactory(overlay=self.overlay)
         self.annotation = CommentAnnotationFactory(
             track=self.track,
             name="Original",
@@ -189,7 +189,7 @@ class AnnotationHistoryViewTests(TestCase):
         )
 
     def test_update_creates_a_version_and_returns_all_synchronized_fragments(self):
-        second_track = TrackFactory(annotation_set=self.annotation_set)
+        second_track = TrackFactory(overlay=self.overlay)
 
         response = self.update_annotation(track_id=second_track.id)
 
@@ -279,10 +279,10 @@ class AnnotationHistoryViewTests(TestCase):
         self.assertFalse(self.annotation.active)
         self.assertTrue(updated.active)
 
-    def test_history_endpoint_rejects_annotation_from_another_set(self):
-        other_set = AnnotationSetFactory(owner=self.owner, resource=self.resource)
+    def test_history_endpoint_rejects_annotation_from_another_overlay(self):
+        other_overlay = OverlayFactory(owner=self.owner, resource=self.resource)
         other_annotation = CommentAnnotationFactory(
-            track=TrackFactory(annotation_set=other_set)
+            track=TrackFactory(overlay=other_overlay)
         )
         other_updated = other_annotation.edit(name="Other update")
 
@@ -295,7 +295,7 @@ class AnnotationHistoryViewTests(TestCase):
         other_updated.refresh_from_db()
         self.assertTrue(other_updated.active)
 
-    def test_history_endpoints_reject_a_user_who_cannot_edit_the_set(self):
+    def test_history_endpoints_reject_a_user_who_cannot_edit_the_overlay(self):
         updated = self.annotation.edit(name="Updated")
         self.annotation.refresh_from_db()
         outsider = UserFactory(instructor=True)
@@ -324,9 +324,9 @@ class AnnotationHistoryViewTests(TestCase):
         self.assertFalse(self.annotation.active)
 
     def test_form_endpoint_rejects_an_annotation_belonging_to_other_content(self):
-        other_set = AnnotationSetFactory(owner=self.owner, resource=self.resource)
+        other_overlay = OverlayFactory(owner=self.owner, resource=self.resource)
         other_annotation = CommentAnnotationFactory(
-            track=TrackFactory(annotation_set=other_set)
+            track=TrackFactory(overlay=other_overlay)
         )
 
         response = self.client.get(
@@ -338,8 +338,8 @@ class AnnotationHistoryViewTests(TestCase):
         # part of the content whose editor is asking for it.
         self.assertEqual(response.status_code, 404)
 
-    def test_form_endpoint_renders_read_only_for_a_borrower_of_the_set(self):
-        # Can read the set (resource access) but not edit it (not owner or collaborator).
+    def test_form_endpoint_renders_read_only_for_a_borrower_of_the_overlay(self):
+        # Can read the overlay (resource access) but not edit it (not owner or collaborator).
         borrower = UserFactory(instructor=True)
         ResourceAccessFactory(user=borrower, resource=self.resource)
         self.client.force_login(
@@ -357,7 +357,7 @@ class AnnotationHistoryViewTests(TestCase):
         self.assertIn("readonly", html)
         self.assertNotIn('id="annotation-form-delete-button"', html)
 
-    def test_form_endpoint_rejects_a_user_who_cannot_read_the_set(self):
+    def test_form_endpoint_rejects_a_user_who_cannot_read_the_overlay(self):
         outsider = UserFactory(instructor=True)
         self.client.force_login(
             outsider, backend="django.contrib.auth.backends.ModelBackend"

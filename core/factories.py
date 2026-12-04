@@ -5,7 +5,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 import factory
 
 from .models import LAB_ASSISTANT_GROUP_NAME
-from .models import AnnotationSet
 from .models import BlankAnnotation
 from .models import BlurAnchorPoint
 from .models import BlurAnnotation
@@ -15,6 +14,7 @@ from .models import Content
 from .models import Course
 from .models import Language
 from .models import MuteAnnotation
+from .models import Overlay
 from .models import Playlist
 from .models import PlaylistRole
 from .models import PlaylistUserAccess
@@ -165,11 +165,11 @@ class PlaylistUserAccessFactory(factory.django.DjangoModelFactory):
     )
 
 
-class AnnotationSetFactory(factory.django.DjangoModelFactory):
+class OverlayFactory(factory.django.DjangoModelFactory):
     class Meta:
-        model = AnnotationSet
+        model = Overlay
 
-    name = factory.Sequence(lambda n: f"Annotation Set {n}")
+    name = factory.Sequence(lambda n: f"Overlay {n}")
     resource = factory.SubFactory(ResourceFactory)
     owner = factory.SubFactory(UserFactory, instructor=True)
 
@@ -178,7 +178,7 @@ class TrackFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Track
 
-    annotation_set = factory.SubFactory(AnnotationSetFactory)
+    overlay = factory.SubFactory(OverlayFactory)
     name = factory.Sequence(lambda n: f"Track {n + 1}")
     stack_position = 0
 
@@ -192,7 +192,7 @@ class ContentFactory(factory.django.DjangoModelFactory):
     playlist = factory.SubFactory(PlaylistFactory)
     resource_file = factory.SubFactory(ResourceFileFactory)
     resource = factory.SelfAttribute("resource_file.resource")
-    annotation_set = None
+    overlay = None
     description = ""
     allow_definitions = True
     allow_captions = True
@@ -273,7 +273,7 @@ class CommentAnnotationFactory(factory.django.DjangoModelFactory):
     name = factory.Sequence(lambda n: f"Comment {n}")
     start_time = 10.0
     end_time = 18.0
-    description = "Comment overlay"
+    description = "Comment"
     text = "Demo comment"
     x = 0.0
     y = 0.0

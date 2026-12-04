@@ -16,8 +16,8 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from core.models import AnnotationSet
 from core.models import Content
+from core.models import Overlay
 from core.models import Playlist
 from core.models import Resource
 from core.models import ResourceAccess
@@ -66,19 +66,19 @@ class Command(BaseCommand):
             program = ICProgram.objects.create(
                 name=PROGRAM_NAME, start_date=today, end_date=today + timedelta(days=7)
             )
-            birds_set = AnnotationSet.objects.filter(
+            birds_overlay = Overlay.objects.filter(
                 resource__name__icontains="birds"
             ).first()
             for position, (title, filename, mode) in enumerate(FILMS):
                 content = self._film(admin, playlist, title, demo_media / filename)
-                if mode == ICProgramItem.Mode.ONCE and birds_set is not None:
-                    copy = AnnotationSet.create_for_content(
+                if mode == ICProgramItem.Mode.ONCE and birds_overlay is not None:
+                    copy = Overlay.create_for_content(
                         content,
                         admin,
-                        set_name="IC demo annotations",
-                        annotation_set_id_to_copy=birds_set.pk,
+                        overlay_name="IC demo overlay",
+                        overlay_id_to_copy=birds_overlay.pk,
                     )
-                    content.annotation_set = copy
+                    content.overlay = copy
                     content.save()
                 ICProgramItem.objects.create(
                     program=program,

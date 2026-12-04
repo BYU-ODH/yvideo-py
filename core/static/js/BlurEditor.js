@@ -21,7 +21,7 @@ import {
   beginRectGesture,
   createRig,
   nudgeDelta,
-} from "./overlay-rig.js";
+} from "./edit-rig.js";
 import { RESIZE_HANDLES, clampRect, rectAtTime } from "./video-geometry.js";
 import {
   animateDuringPlayback,
@@ -369,7 +369,7 @@ export class BlurEditor {
     // Paint the player's blur too, so a drag previews the blurred result instead of an outline the
     // blurred pixels lag behind. The player owns that element the rest of the time and recomputes
     // it from stored data on its next pass, which is also what silently undoes a cancelled gesture.
-    const blur = this.annotationBox.querySelector(`#blur-overlay-${this.annotationId}`);
+    const blur = this.annotationBox.querySelector(`#blur-mask-${this.annotationId}`);
     if (blur) applyRect(blur, rect);
   }
 
