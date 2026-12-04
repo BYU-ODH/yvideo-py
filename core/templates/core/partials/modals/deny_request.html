@@ -1,0 +1,34 @@
+{% extends "core/partials/modals/user_view_modal.html" %}
+
+{% block modal_classes %}request-modal{% endblock %}
+{% block modal_title %}Deny request{% endblock %}
+{% block modal_body_classes %}column-flex{% endblock %}
+{% block modal_body %}
+    <form method="post" class="column-flex">
+        {% csrf_token %}
+        <dl>
+            <dt>Instructor</dt>
+            <dd data-field="instructor">
+            </dd>
+            <dt>Request</dt>
+            <dd data-field="request">
+            </dd>
+            <dt>Requested</dt>
+            <dd data-field="requested">
+            </dd>
+        </dl>
+        <label for="deny-request-reason">Reason (optional)</label>
+        <textarea id="deny-request-reason"
+                  name="denial_reason"
+                  rows="3"
+                  aria-describedby="deny-request-reason-help"></textarea>
+        <p id="deny-request-reason-help">The instructor will see this reason.</p>
+        <div class="row-flex">
+            <button type="submit" class="red-button">Deny</button>
+            <button type="button"
+                    class="cancel-button"
+                    command="close"
+                    commandfor="{{ dialog_id }}">Cancel</button>
+        </div>
+    </form>
+{% endblock %}
