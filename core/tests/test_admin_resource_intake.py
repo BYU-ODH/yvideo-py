@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from core.factories import UserFactory
 from core.models import Language
 from core.models import Resource
 from core.models import ResourceAccess
@@ -271,7 +272,54 @@ class ResourceIntakeRequestAdminTests(TestCase):
         )
         intake_request.refresh_from_db()
         self.assertEqual(intake_request.generated_resource, resource)
+        self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
         self.assertContains(response, "Approved the request")
+
+    def test_an_approved_request_cannot_be_approved_again(self):
+        intake_request = self.create_request()
+        approve_with_new_resource = self.change_payload(
+            intake_request,
+            resource_to_use="create-resource",
+            file_to_use="upload-file",
+            new_resource_file=self.upload("new.mp4"),
+        )
+        self.client.post(self.change_url(intake_request), approve_with_new_resource)
+
+        response = self.client.get(self.change_url(intake_request))
+        self.assertNotContains(response, 'value="Approve request"')
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_file=self.upload("again.mp4"),
+            ),
+        )
+
+        self.assertContains(response, "This request has already been approved.")
+        self.assertEqual(Resource.objects.count(), 1)
+
+    def test_lab_assistant_can_approve_in_the_django_admin(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+        resource_file = self.create_resource_file(resource, "matching")
+        lab_assistant = UserFactory(lab_assistant=True, netid="intake_la")
+        self.client.force_login(lab_assistant)
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use=str(resource.pk),
+                file_to_use=str(resource_file.pk),
+            ),
+        )
+
+        intake_request.refresh_from_db()
+        self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
+        self.assertTrue(self.owner.can_access_resource(resource))
 
     def test_existing_file_must_belong_to_selected_resource(self):
         intake_request = self.create_request()

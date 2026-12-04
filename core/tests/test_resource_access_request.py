@@ -1,5 +1,6 @@
 """Two-step resource request: search the library, then request access or intake (#508)."""
 
+from datetime import timedelta
 import re
 
 from django.contrib.messages import get_messages
@@ -7,11 +8,14 @@ from django.test import TestCase
 from django.test import modify_settings
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.formats import date_format
 from reversion.models import Version
 
 from ..factories import ResourceFactory
 from ..factories import ResourceFileFactory
 from ..factories import UserFactory
+from ..models import Language
 from ..models import Resource
 from ..models import ResourceAccess
 from ..models import ResourceAccessRequest
@@ -109,7 +113,9 @@ class ResourceAccessRequestTests(TestCase):
     def test_search_results_ask_for_legal_compliance_before_requesting(self):
         response = self.client.get(self.url, {"q": "Amelie"})
 
-        self.assertContains(response, "first agree to the following")
+        self.assertContains(response, 'id="request-access-modal"')
+        self.assertContains(response, 'id="access-acknowledged_compliance"')
+        self.assertContains(response, 'id="access-acknowledged_fair_use_limitation"')
 
     def test_requesting_access_is_pending_until_staff_grant_it(self):
         response = self.request_access(self.resource)
@@ -119,7 +125,7 @@ class ResourceAccessRequestTests(TestCase):
         response = self.client.get(self.url, {"q": "Amelie"})
         self.assertContains(response, "Access requested")
         self.assertNotContains(response, "Request access")
-        self.assertNotContains(response, "first agree to the following")
+        self.assertNotContains(response, 'id="request-access-modal"')
 
         lab_assistant = UserFactory(lab_assistant=True, netid="rar_la")
         self.client.force_login(lab_assistant)
@@ -138,13 +144,106 @@ class ResourceAccessRequestTests(TestCase):
         grant = ResourceAccess.objects.get(user=self.instructor, resource=self.resource)
         approval = Version.objects.get_for_object(grant)
         self.assertEqual(approval.first().revision.user, lab_assistant)
-        agreement = Version.objects.get_for_model(ResourceAccessRequest).get()
-        self.assertEqual(agreement.revision.user, self.instructor)
+        agreement = Version.objects.get_for_model(ResourceAccessRequest).get(
+            revision__user=self.instructor
+        )
         self.assertTrue(agreement.field_dict["acknowledged_compliance"])
         self.assertTrue(agreement.field_dict["acknowledged_fair_use_limitation"])
         self.client.force_login(self.instructor)
         response = self.client.get(self.url, {"q": "Amelie"})
         self.assertContains(response, "You already have access")
+        self.assertContains(response, "<td>Approved</td>", html=True)
+        self.assertContains(response, "<td>Access</td>", html=True)
+
+    def test_denied_request_shows_reason_and_can_be_requested_again(self):
+        self.request_access(self.resource)
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+        self.client.post(
+            reverse(
+                "deny_resource_access_request",
+                args=[ResourceAccessRequest.objects.get().pk],
+            ),
+            {"denial_reason": "No proof of ownership shown"},
+        )
+
+        response = self.client.get(reverse("resource_access_requests"))
+        self.assertContains(response, "No pending access requests.")
+        self.assertContains(
+            response,
+            f"Denied {self.instructor.get_full_name()}&#x27;s access to Amelie (2001).",
+        )
+        self.client.force_login(self.instructor)
+        response = self.client.get(self.url, {"q": "Amelie"})
+        self.assertContains(response, "Denied: No proof of ownership shown")
+        self.assertContains(response, "Request access")
+
+        self.request_access(self.resource)
+
+        self.assertEqual(
+            ResourceAccessRequest.objects.get().status,
+            ResourceAccessRequest.Status.PENDING,
+        )
+        self.assertFalse(self.instructor.can_access_resource(self.resource))
+
+    def test_a_decided_request_cannot_be_decided_again(self):
+        self.request_access(self.resource)
+        access_request = ResourceAccessRequest.objects.get()
+        access_request.deny()
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+
+        response = self.client.post(
+            reverse("approve_resource_access_request", args=[access_request.pk])
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(self.instructor.can_access_resource(self.resource))
+
+    def test_admin_can_approve_and_deny_from_the_django_admin(self):
+        other = ResourceFactory(name="Delicatessen")
+        self.request_access(self.resource)
+        self.request_access(other)
+        to_approve = ResourceAccessRequest.objects.get(resource=self.resource)
+        to_deny = ResourceAccessRequest.objects.get(resource=other)
+        self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
+        changelist = reverse("admin:core_resourceaccessrequest_changelist")
+
+        self.client.post(
+            changelist,
+            {"action": "approve_selected", "_selected_action": [to_approve.pk]},
+        )
+        self.client.post(
+            changelist,
+            {"action": "deny_selected", "_selected_action": [to_deny.pk]},
+        )
+
+        self.assertTrue(self.instructor.can_access_resource(self.resource))
+        self.assertFalse(self.instructor.can_access_resource(other))
+        to_deny.refresh_from_db()
+        self.assertEqual(to_deny.status, ResourceAccessRequest.Status.DENIED)
+
+    def test_lab_assistants_review_requests_but_nothing_else_in_the_django_admin(self):
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+
+        for model in ["resourceaccessrequest", "resourceintakerequest"]:
+            response = self.client.get(reverse(f"admin:core_{model}_changelist"))
+            self.assertEqual(response.status_code, 200)
+        response = self.client.get(reverse("admin:core_resource_changelist"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_lab_assistants_cannot_revert_history_from_the_django_admin(self):
+        self.request_access(self.resource)
+        access_request = ResourceAccessRequest.objects.get()
+        version = Version.objects.get_for_object(access_request).get()
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+
+        response = self.client.get(
+            reverse(
+                "admin:core_resourceaccessrequest_revision",
+                args=[access_request.pk, version.pk],
+            )
+        )
+
+        self.assertEqual(response.status_code, 403)
 
     def test_requesting_access_requires_agreeing_to_legal_compliance(self):
         response = self.request_access(
@@ -194,6 +293,7 @@ class ResourceAccessRequestTests(TestCase):
             owner=self.instructor,
             resource_title="Already processed",
             generated_resource=self.resource,
+            status=ResourceIntakeRequest.Status.APPROVED,
             **acknowledged,
         )
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
@@ -203,9 +303,50 @@ class ResourceAccessRequestTests(TestCase):
         self.assertContains(response, "Delicatessen")
         self.assertContains(response, "Dropping it off Friday")
         self.assertNotContains(response, "Already processed")
-        self.assertNotContains(response, "Open in admin")
+        self.assertContains(response, "Process request for Delicatessen")
 
-        self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
+    def test_denied_new_resource_request_shows_reason_to_instructor(self):
+        intake_request = ResourceIntakeRequest.objects.create(
+            owner=self.instructor,
+            resource_title="Delicatessen",
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        )
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+
+        self.client.post(
+            reverse("deny_resource_intake_request", args=[intake_request.pk]),
+            {"denial_reason": "Streaming rights unavailable"},
+        )
+
         response = self.client.get(reverse("resource_access_requests"))
+        self.assertContains(response, "No pending new resource requests.")
+        self.client.force_login(self.instructor)
+        response = self.client.get(self.url)
+        self.assertContains(response, "Denied: Streaming rights unavailable")
+        self.assertContains(response, "<td>New resource</td>", html=True)
+        self.assertContains(
+            response,
+            f"<td>{date_format(timezone.localdate())}</td>",
+            count=2,
+            html=True,
+        )
 
-        self.assertContains(response, "Open in admin")
+        response = self.client.post(
+            self.url,
+            {
+                "resource_title": "Delicatessen",
+                "date_needed": (timezone.localdate() + timedelta(days=7)).isoformat(),
+                "audio_language": Language.objects.get(bcp47="en").pk,
+                "acknowledged_compliance": "on",
+                "acknowledged_fair_use_limitation": "on",
+            },
+        )
+
+        self.assertRedirects(response, self.url)
+        self.assertEqual(
+            ResourceIntakeRequest.objects.get(
+                status=ResourceIntakeRequest.Status.PENDING
+            ).resource_title,
+            "Delicatessen",
+        )

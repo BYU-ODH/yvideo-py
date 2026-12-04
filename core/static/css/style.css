@@ -239,6 +239,12 @@ button:hover {
     color: var(--red);
 }
 
+.resource-intake-error-message {
+    max-width: 320px;
+    margin: 0.25rem 0 0;
+    color: var(--red);
+}
+
 .clips-only-warning {
     padding: 12px 16px;
     border: 1px solid var(--red);
@@ -1830,16 +1836,37 @@ dialog .assignment-search-input {
 
 /* resource content intake styles */
 
+.request-table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.5rem 0 1.5rem;
+}
+
+.request-table th,
+.request-table td {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.request-table th {
+    border-bottom: 2px solid var(--dark-grey);
+}
+
+.request-table tbody tr {
+    background-color: white;
+}
+
+.request-table tbody tr:nth-child(even) {
+    background-color: var(--selectable-grey);
+}
+
 #resource-intake-details > summary {
     cursor: pointer;
 }
 
 #resource-intake-details > summary > h3 {
     display: inline;
-}
-
-#resource-access-form:has(.resource-intake-choice-set input:not(:checked)) #resource-search-results {
-    opacity: 0.6;
 }
 
 #resource-intake-form-wrapper {
@@ -2387,6 +2414,16 @@ dialog .assignment-search-input {
 
     background: white;
     box-shadow: 3px 6px 10px #00000050;
+}
+
+/* Several rows share one popover, so it anchors to whichever button opened it,
+   and these buttons leave the shared anchor name to the page's other info button. */
+.pending-info-button {
+    anchor-name: none;  /* eslint-disable-line css/use-baseline */
+}
+
+.pending-info-popover {
+    position-anchor: auto;  /* eslint-disable-line css/use-baseline */
 }
 
 /* content styles */
