@@ -4,6 +4,7 @@ import re
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 import requests
 
 from .api import Api
@@ -238,6 +239,20 @@ class ClipForm(forms.ModelForm):
                 raise forms.ValidationError("End time must be after start time.")
 
         return cleaned_data
+
+
+class UserAdminForm(forms.ModelForm):
+    def clean_privilege_level_override_expires_at(self):
+        expires_at = self.cleaned_data["privilege_level_override_expires_at"]
+        # Only a newly entered date is checked, so an admin can still edit other
+        # fields of someone whose override has already lapsed.
+        if (
+            "privilege_level_override_expires_at" in self.changed_data
+            and expires_at is not None
+            and expires_at <= timezone.now()
+        ):
+            raise ValidationError("Choose a date in the future.")
+        return expires_at
 
 
 class ContentAdminForm(forms.ModelForm):
@@ -515,8 +530,8 @@ class AddUserLookupForm(forms.Form):
         if created_user is None:
             raise ValidationError(
                 "BYU's directory has no record that qualifies this BYU ID for "
-                "an account (not currently faculty, ODH staff, or an active "
-                "student). Double-check the number, or confirm eligibility "
+                "an account (not currently faculty or an active student). "
+                "Double-check the number, or confirm eligibility "
                 "with BYU IT."
             )
 

@@ -151,8 +151,7 @@ class LegacyUserIdentityTests(TransactionTestCase):
         self.assertEqual(User.objects.get().username, BYU_ID)
 
     def test_staff_owner_is_an_instructor_for_18_months(self):
-        with self.settings(PRIVILEGE_OVERRIDE_LIFETIME_DAYS=548):
-            self._import()
+        self._import()
 
         user = User.objects.get()
         self.assertTrue(user.is_instructor)

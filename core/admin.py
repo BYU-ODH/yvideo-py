@@ -23,6 +23,7 @@ from reversion.admin import VersionAdmin
 from .forms import AddUserLookupForm
 from .forms import ContentAdminForm
 from .forms import SubtitleAdminForm
+from .forms import UserAdminForm
 from .models import AuthToken
 from .models import BlankAnnotation
 from .models import BlurAnchorPoint
@@ -662,10 +663,21 @@ class UserAdmin(AutocompleteTargetAdmin):
         "last_name",
         "email",
         "privilege_level",
+        "privilege_level_override",
+        "privilege_level_override_expires_at",
+        "is_superuser",
+        "is_staff",
         "group_names",
         "date_joined",
     )
-    list_filter = ("groups", "privilege_level", "date_joined")
+    list_filter = (
+        "groups",
+        "privilege_level",
+        "privilege_level_override",
+        "is_superuser",
+        "is_staff",
+        "date_joined",
+    )
     search_fields = ("username", "netid", "first_name", "last_name")
     add_form_template = "admin/core/user/add_form.html"
     # Authentication is OIDC-only, so there is no password for an admin to
@@ -674,6 +686,7 @@ class UserAdmin(AutocompleteTargetAdmin):
     exclude = ("password",)
     # Login resets this from BYU's records; use the override to elevate someone.
     readonly_fields = ("privilege_level",)
+    form = UserAdminForm
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("groups")

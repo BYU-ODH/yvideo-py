@@ -1,8 +1,12 @@
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.contrib.auth.models import Group
 from django.test import TestCase
+from django.utils import timezone
 
+from core.api import ApiUnavailable
 from core.models import PrivilegeLevel
 from core.models import User
 from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
@@ -28,7 +32,7 @@ class CreateUserTests(TestCase):
         summary.update(overrides)
         return summary
 
-    @patch("yvideo.odhOIDCAuthenticationBackend.Api")
+    @patch("core.model_utils.Api")
     def test_faculty_user_gets_netid_from_worker_id(self, MockApi):
         api = MockApi.return_value
         api.get_worker_id_from_byu_id.return_value = "W123"
@@ -48,7 +52,7 @@ class CreateUserTests(TestCase):
         api.get_net_id_from_worker_id.assert_called_once_with("W123")
         self.assertTrue(User.objects.filter(username="byu-1").exists())
 
-    @patch("yvideo.odhOIDCAuthenticationBackend.Api")
+    @patch("core.model_utils.Api")
     def test_whitelisted_byu_id_becomes_admin(self, MockApi):
         api = MockApi.return_value
         api.get_worker_id_from_byu_id.return_value = "W123"
@@ -62,7 +66,7 @@ class CreateUserTests(TestCase):
         self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
 
-    @patch("yvideo.odhOIDCAuthenticationBackend.Api")
+    @patch("core.model_utils.Api")
     def test_missing_admin_whitelist_does_not_raise(self, MockApi):
         api = MockApi.return_value
         api.get_worker_id_from_byu_id.return_value = "W123"
@@ -71,9 +75,7 @@ class CreateUserTests(TestCase):
 
         # secret_settings without ADMIN_BYUID_WHITELIST, mirroring an environment
         # whose secret_settings.py predates the setting.
-        with patch(
-            "yvideo.odhOIDCAuthenticationBackend.secret_settings", SimpleNamespace()
-        ):
+        with patch("core.model_utils.secret_settings", SimpleNamespace()):
             user = OIDCUserAuth().create_user({"byu_id": "byu-2"})
 
         self.assertIsNotNone(user)
@@ -81,10 +83,10 @@ class CreateUserTests(TestCase):
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
 
-    @patch("yvideo.odhOIDCAuthenticationBackend.Api")
+    @patch("core.model_utils.Api")
     def test_student_user_gets_netid_from_student_summary(self, MockApi):
         api = MockApi.return_value
-        api.get_worker_id_from_byu_id.return_value = None
+        api.get_worker_id_from_byu_id.return_value = False
         api.get_student_summary.return_value = {
             "first_name": "Sam",
             "last_name": "Student",
@@ -101,7 +103,35 @@ class CreateUserTests(TestCase):
         self.assertFalse(user.is_superuser)
         api.get_net_id_from_worker_id.assert_not_called()
 
-    @patch("yvideo.odhOIDCAuthenticationBackend.Api")
+    @patch("core.model_utils.Api")
+    def test_odh_employee_who_is_not_faculty_or_student_gets_no_account(self, MockApi):
+        api = MockApi.return_value
+        api.get_worker_id_from_byu_id.return_value = "W123"
+        api.get_worker_summary.return_value = self._worker_summary(is_odh_employee=True)
+        api.get_student_summary.return_value = None
+
+        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
+            user = OIDCUserAuth().create_user({"byu_id": "byu-4"})
+
+        self.assertIsNone(user)
+
+    @patch("core.model_utils.Api")
+    def test_whitelisted_worker_who_is_not_faculty_or_student_gets_admin_account(
+        self, MockApi
+    ):
+        api = MockApi.return_value
+        api.get_worker_id_from_byu_id.return_value = "W123"
+        api.get_student_summary.return_value = None
+        api.get_worker_summary.return_value = self._worker_summary()
+        api.get_net_id_from_worker_id.return_value = "jdoe42"
+
+        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
+            user = OIDCUserAuth().create_user({"byu_id": "byu-admin"})
+
+        self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+
+    @patch("core.model_utils.Api")
     def test_returns_none_without_byu_id(self, MockApi):
         user = OIDCUserAuth().create_user({})
 
@@ -114,28 +144,32 @@ class UpdateUserTests(TestCase):
 
     def _login(self, user, MockApi, worker_summary=None, whitelist=()):
         api = MockApi.return_value
+        student_record = {
+            "first_name": "Sam",
+            "last_name": "Student",
+            "net_id": "sstudent",
+        }
         if worker_summary is None:
             api.get_worker_id_from_byu_id.return_value = False
-            api.get_student_summary.return_value = {
-                "first_name": "Sam",
-                "last_name": "Student",
-                "net_id": "sstudent",
-            }
+            api.get_student_summary.return_value = student_record
         else:
             api.get_worker_id_from_byu_id.return_value = "W123"
             api.get_net_id_from_worker_id.return_value = "jdoe42"
+            api.get_student_summary.return_value = (
+                student_record if worker_summary.get("is_student") else None
+            )
             api.get_worker_summary.return_value = {
                 "first_name": "Jane",
                 "last_name": "Doe",
-                "is_active": True,
                 "is_faculty": False,
                 "is_student": False,
                 "is_odh_employee": False,
                 **worker_summary,
             }
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", list(whitelist)):
-            OIDCUserAuth().update_user(user, {"byu_id": user.username})
+            logged_in = OIDCUserAuth().update_user(user, {"byu_id": user.username})
         user.refresh_from_db()
+        return logged_in
 
     @patch("core.model_utils.Api")
     def test_whitelisted_existing_user_is_elevated(self, MockApi):
@@ -214,3 +248,52 @@ class UpdateUserTests(TestCase):
             self._login(user, MockApi, worker_summary={"is_faculty": True})
 
         self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
+
+    @patch("core.model_utils.Api")
+    def test_faculty_marked_inactive_stays_instructor(self, MockApi):
+        user = User.objects.create_user(
+            username="byu-10", privilege_level=PrivilegeLevel.INSTRUCTOR
+        )
+
+        self._login(
+            user, MockApi, worker_summary={"is_faculty": True, "is_active": False}
+        )
+
+        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
+
+    @patch("core.model_utils.Api")
+    def test_account_that_no_longer_qualifies_is_refused(self, MockApi):
+        user = User.objects.create_user(
+            username="byu-11", privilege_level=PrivilegeLevel.INSTRUCTOR
+        )
+
+        logged_in = self._login(user, MockApi, worker_summary={"is_odh_employee": True})
+
+        self.assertIsNone(logged_in)
+        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
+
+    @patch("core.model_utils.Api")
+    def test_access_granted_by_hand_still_allows_login(self, MockApi):
+        admin = User.objects.create_user(username="byu-12", is_superuser=True)
+        override_holder = User.objects.create_user(
+            username="byu-13",
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() + timedelta(days=1),
+        )
+        group_member = User.objects.create_user(username="byu-14")
+        group_member.groups.add(Group.objects.create(name="Some group"))
+
+        for user in (admin, override_holder, group_member):
+            with self.subTest(user=user.username):
+                self.assertIsNotNone(self._login(user, MockApi, worker_summary={}))
+
+    @patch("core.model_utils.Api")
+    def test_login_fails_without_changes_when_byu_is_unreachable(self, MockApi):
+        user = User.objects.create_user(username="byu-15", first_name="Old")
+        MockApi.return_value.get_worker_id_from_byu_id.return_value = None
+
+        with self.assertRaises(ApiUnavailable):
+            OIDCUserAuth().update_user(user, {"byu_id": user.username})
+
+        user.refresh_from_db()
+        self.assertEqual(user.first_name, "Old")

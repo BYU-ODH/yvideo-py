@@ -257,7 +257,8 @@ class CustomUserManager(BaseUserManager):
 
 
 def default_override_expiry():
-    return timezone.now() + timedelta(days=settings.PRIVILEGE_OVERRIDE_LIFETIME_DAYS)
+    # About 18 months.
+    return timezone.now() + timedelta(days=548)
 
 
 class User(AbstractUser):
@@ -273,7 +274,7 @@ class User(AbstractUser):
     privilege_level_override_expires_at = models.DateTimeField(
         blank=True,
         null=True,
-        help_text="Leave blank to use the default length.",
+        help_text="Leave blank for about 18 months from now.",
     )
     resources = models.ManyToManyField(
         Resource, through="ResourceAccess", related_name="users"
@@ -319,12 +320,25 @@ class User(AbstractUser):
         """
         return (
             self.privilege_level == PrivilegeLevel.INSTRUCTOR
-            or (
-                self.privilege_level_override == PrivilegeLevel.INSTRUCTOR
-                and self.privilege_level_override_expires_at is not None
-                and self.privilege_level_override_expires_at > timezone.now()
-            )
+            or self.has_instructor_override
             or self.is_superuser
+        )
+
+    @property
+    def has_instructor_override(self):
+        return (
+            self.privilege_level_override == PrivilegeLevel.INSTRUCTOR
+            and self.privilege_level_override_expires_at is not None
+            and self.privilege_level_override_expires_at > timezone.now()
+        )
+
+    @property
+    def has_hand_granted_access(self):
+        """Admin rights, an override or a group, which BYU's records can't show."""
+        return (
+            self.is_superuser
+            or self.has_instructor_override
+            or (self.pk is not None and self.groups.exists())
         )
 
     def clean(self):

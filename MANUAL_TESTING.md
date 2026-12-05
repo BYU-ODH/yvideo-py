@@ -316,8 +316,8 @@ Y-Video.
 through `AddUserLookupForm` (`core/forms.py`), which reaches `OIDCUserAuth().create_user`.
 A test can only stub those, and a stub proves that our code calls a function we wrote — not
 that the real directory returns what we expect for a real person, that a NetID resolves to
-the same account SSO will later hand us, or that eligibility rules (faculty, ODH staff,
-active student) behave as documented. Those are the parts that break, and they break in
+the same account SSO will later hand us, or that eligibility rules (faculty,
+active student, whitelisted admin) behave as documented. Those are the parts that break, and they break in
 BYU's systems rather than ours.
 
 **What is guarded automatically.** `AddingByIdentifierTests` in

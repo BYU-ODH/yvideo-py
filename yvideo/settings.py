@@ -46,9 +46,6 @@ SECRET_KEY = secret_settings.SECRET_KEY
 DEBUG = secret_settings.DEBUG
 DEV_QUICK_LOGIN_ENABLED = getattr(secret_settings, "DEV_QUICK_LOGIN_ENABLED", False)
 DEV_QUICK_LOGIN_HOSTS = getattr(secret_settings, "DEV_QUICK_LOGIN_HOSTS", tuple())
-PRIVILEGE_OVERRIDE_LIFETIME_DAYS = getattr(
-    secret_settings, "PRIVILEGE_OVERRIDE_LIFETIME_DAYS", 548
-)
 
 ALLOWED_HOSTS = secret_settings.ALLOWED_HOSTS
 
@@ -177,6 +174,9 @@ OIDC_OP_TOKEN_ENDPOINT = secret_settings.OIDC_OP_TOKEN_ENDPOINT
 OIDC_OP_USER_ENDPOINT = secret_settings.OIDC_OP_USER_ENDPOINT
 OIDC_OP_JWKS_ENDPOINT = secret_settings.OIDC_OP_JWKS_ENDPOINT
 LOGIN_REDIRECT_URL = secret_settings.LOGIN_REDIRECT_URL
+# The default failure page requires login, which would send a refused person
+# straight back through BYU sign-in.
+LOGIN_REDIRECT_URL_FAILURE = "/invalid-login"
 LOGOUT_REDIRECT_URL = secret_settings.LOGOUT_REDIRECT_URL
 OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = (
     secret_settings.OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS

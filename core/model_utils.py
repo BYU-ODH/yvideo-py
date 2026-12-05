@@ -118,87 +118,50 @@ def sync_term_enrollment(user, yearterm, enrollment_records):
     return True
 
 
-def update_user_details(user):
-    """
-    Check if this user is a student or is an employee/faculty member. Update
-    the faculty status as necessary. Update this user's first and last names
-    if applicable. Also update netid in case something happened to our record
-    of it's value (always assume the API's value is correct)
+def apply_byu_records(user):
+    """Bring this user's account in line with BYU's records.
+
+    Returns whether they may use the app: faculty, students, whitelisted admins,
+    and anyone already given access by hand. The account is saved only if they
+    may. Raises ApiUnavailable if BYU's APIs don't answer, leaving it untouched.
     """
     api = Api()
     is_whitelist_admin = user.username in getattr(
         secret_settings, "ADMIN_BYUID_WHITELIST", []
     )
-
-    def update_student_details(byu_id):
-        try:
-            student_summary = api.get_student_summary(byu_id)
-        except ApiUnavailable:
-            # Same reasoning as the worker_id check below: we can't tell what
-            # this user should look like, so leave their record alone.
-            logger.error(
-                f"Skipped updating details for {byu_id}: the student summary "
-                "API did not answer."
-            )
-            return
-        if student_summary is None:
-            # this is a non-student user, do nothing
-            return
-        user.first_name = student_summary["first_name"]
-        user.last_name = student_summary["last_name"]
-        user.netid = student_summary["net_id"]
-        user.privilege_level = PrivilegeLevel.STUDENT
-        if is_whitelist_admin:
-            user.is_staff = True
-            user.is_superuser = True
-        try:
-            user.save()
-            return
-        except Exception as e:
-            logger.error(f"Failed to update student user data. Exception: {e}")
-            return
-
     worker_id = api.get_worker_id_from_byu_id(user.username)
     if worker_id is None:
-        # an error occurred, so don't update anything since the API may be down.
-        # In other words, we can't tell if we should run worker_summary or student_summary
-        return
-    elif worker_id is False:
-        # this must be a non-employee student or is a non-student user
-        return update_student_details(user.username)
-    else:
-        # this must be a student employee, staff, or faculty member
-        worker_summary = api.get_worker_summary(worker_id, user.username)
-        # Faculty who also hold a student job (common for adjuncts) must stay
-        # instructors.
-        if worker_summary["is_student"] and not worker_summary["is_faculty"]:
-            return update_student_details(user.username)
-        user.first_name = worker_summary["first_name"]
-        user.last_name = worker_summary["last_name"]
-        worker_netid = api.get_net_id_from_worker_id(worker_id)
-        if worker_netid:
-            user.netid = worker_netid
+        raise ApiUnavailable("Could not look up this user's worker ID.")
+    worker = api.get_worker_summary(worker_id, user.username) if worker_id else None
+    is_faculty = bool(worker and worker["is_faculty"])
+    # Faculty who also hold a student job (common for adjuncts) must stay
+    # instructors, so their student record is never consulted.
+    student = None if is_faculty else api.get_student_summary(user.username)
 
-        if is_whitelist_admin:
-            user.privilege_level = (
-                PrivilegeLevel.INSTRUCTOR
-                if worker_summary["is_faculty"]
-                else PrivilegeLevel.STUDENT
-            )
-            user.is_staff = True
-            user.is_superuser = True
-        elif worker_summary["is_active"] and worker_summary["is_faculty"]:
-            user.privilege_level = PrivilegeLevel.INSTRUCTOR
-            if worker_summary["is_odh_employee"]:
-                user.is_staff = True
-        else:
-            user.privilege_level = PrivilegeLevel.STUDENT
+    if not (
+        is_faculty or student or is_whitelist_admin or user.has_hand_granted_access
+    ):
+        return False
 
-        try:
-            user.save()
-        except Exception as e:
-            logger.error(f"Failed to update worker user data. Exception: {e}")
-            return
+    if student:
+        user.first_name = student["first_name"]
+        user.last_name = student["last_name"]
+        user.netid = student["net_id"]
+    elif worker:
+        user.first_name = worker["first_name"]
+        user.last_name = worker["last_name"]
+        user.netid = api.get_net_id_from_worker_id(worker_id) or user.netid
+
+    user.privilege_level = (
+        PrivilegeLevel.INSTRUCTOR if is_faculty else PrivilegeLevel.STUDENT
+    )
+    if is_whitelist_admin:
+        user.is_staff = True
+        user.is_superuser = True
+    elif is_faculty and worker["is_odh_employee"]:
+        user.is_staff = True
+    user.save()
+    return True
 
 
 def update_user_enrollment(user):
