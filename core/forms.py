@@ -505,21 +505,27 @@ class AddUserLookupForm(forms.Form):
 
         from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
 
+        # The same check SSO login uses to create accounts.
+        created_user = User(username=byu_id)
         try:
             adopted_user = OIDCUserAuth.adopt_imported_user(byu_id)
             if adopted_user is not None:
                 return adopted_user, False
-            # The same check SSO login uses to create accounts.
-            created_user = User(username=byu_id)
             enrollment_result = apply_byu_records(created_user)
         except Exception as exception:
-            # Not "admin": this form is also the Manage People lookup, so naming one
-            # caller would misdirect whoever reads the log.
             logger.exception(
                 "Failed to create user from BYU API for byu_id=%s during an "
                 "add-user lookup.",
                 byu_id,
             )
+            # The account is saved before enrollments are synced, so a failed
+            # sync still leaves a usable account.
+            if created_user.pk is not None:
+                self.enrollment_warning = (
+                    "Couldn't sync this user's course enrollments. Some courses "
+                    "may be missing until they sign in."
+                )
+                return created_user, True
             raise directory_lookup_error(
                 exception,
                 "Couldn't reach BYU's directory to create this user. Try again "

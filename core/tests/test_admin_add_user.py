@@ -105,6 +105,32 @@ class AddUserAdminViewTests(TestCase):
 
         self.assertContains(response, "Failed to update enrollment.")
 
+    def test_enrollment_sync_crash_still_reports_the_created_user(self):
+        with (
+            patch("core.model_utils.Api") as MockApi,
+            patch(
+                "core.model_utils.update_user_enrollment",
+                side_effect=KeyError("yearterm"),
+            ),
+        ):
+            api = MockApi.return_value
+            api.get_worker_id_from_byu_id.return_value = False
+            api.get_student_summary.return_value = {
+                "first_name": "Sam",
+                "last_name": "Student",
+                "net_id": "sstudent",
+            }
+
+            response = self.client.post(
+                self.add_url, {"identifier": "555555555"}, follow=True
+            )
+
+        created = User.objects.get(username="555555555")
+        self.assertRedirects(
+            response, reverse("admin:core_user_change", args=(created.pk,))
+        )
+        self.assertContains(response, "Some courses may be missing")
+
     def test_byu_id_with_no_api_record_shows_error_and_creates_nothing(self):
         with patch("core.model_utils.Api") as MockApi:
             api = MockApi.return_value
