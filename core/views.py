@@ -59,8 +59,10 @@ from .models import User
 from .models import UserCourses
 from .models import YearTerm
 from .models import active_yearterms
+from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
 from .permissions import content_write_required
+from .permissions import deny
 from .permissions import forbidden
 from .permissions import instructor_required
 from .permissions import lab_assistant_required
@@ -272,8 +274,10 @@ def player(request, content):
     resource_file_key = request.user.get_resource_filekey(content)
     content_source_url = request.user.get_content_source_url(content)
     if not resource_file_key and not content_source_url:
-        return HttpResponse(
-            "User does not have permission to view this content", status=403
+        return deny(
+            request,
+            "User does not have permission to view this content",
+            page_message=NO_ACCESS_PAGE_MESSAGE,
         )
 
     # Editors reach the player through Details' Preview link, so their visits are
