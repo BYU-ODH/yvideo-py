@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from core.model_utils import update_user_details
 from core.models import PrivilegeLevel
 from core.models import User
 from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
@@ -109,54 +110,86 @@ class CreateUserTests(TestCase):
 class UpdateUserTests(TestCase):
     """Covers the path exercised when an existing user logs in."""
 
-    # def _worker_summary(self, **overrides):
-    #     summary = {
-    #         "first_name": "Jane",
-    #         "last_name": "Doe",
-    #         "email": "",
-    #         "is_faculty": False,
-    #         "is_student": False,
-    #         "is_odh_employee": False,
-    #     }
-    #     summary.update(overrides)
-    #     return summary
+    def _login(self, user, MockApi, worker_summary=None, whitelist=()):
+        api = MockApi.return_value
+        if worker_summary is None:
+            api.get_worker_id_from_byu_id.return_value = False
+            api.get_student_summary.return_value = {
+                "first_name": "Sam",
+                "last_name": "Student",
+                "net_id": "sstudent",
+            }
+        else:
+            api.get_worker_id_from_byu_id.return_value = "W123"
+            api.get_net_id_from_worker_id.return_value = "jdoe42"
+            api.get_worker_summary.return_value = {
+                "first_name": "Jane",
+                "last_name": "Doe",
+                "is_active": True,
+                "is_faculty": False,
+                "is_student": False,
+                "is_odh_employee": False,
+                **worker_summary,
+            }
+        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", list(whitelist)):
+            update_user_details(user)
+        user.refresh_from_db()
 
-    # I have spend about 4 hours trying to get this test to work properly and
-    # haven't been successful. I'm not sure what is wrong with it at this point.
-    # Originally the value in secret_settings was not being patched in a way that
-    # the patch was seen by the update_user_details method in model_utils.py. That
-    # part works now. Something else is going on with it but I'm done working on it.
-    # I have manually confirmed that the functionality this test is attempting to
-    # cover does work as expected.
-    # @patch("yvideo.odhOIDCAuthenticationBackend.Api")
-    # def test_whitelisted_existing_user_is_elevated(self, MockApi):
-    #     api = MockApi.return_value
-    #     api.get_worker_id_from_byu_id.return_value = "W123"
-    #     api.get_worker_summary.return_value = self._worker_summary()
-    #     user = User.objects.create_user(
-    #         username="byu-admin", privilege_level=PrivilegeLevel.INSTRUCTOR
-    #     )
+    @patch("core.model_utils.Api")
+    def test_whitelisted_existing_user_is_elevated(self, MockApi):
+        user = User.objects.create_user(username="byu-admin")
 
-    #     with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
-    #         OIDCUserAuth().update_user(user, {"byu_id": "byu-admin"})
+        self._login(user, MockApi, worker_summary={}, whitelist=["byu-admin"])
 
-    #     user.refresh_from_db()
-    #     self.assertEqual(user.privilege_level, PrivilegeLevel.ADMIN)
-    #     self.assertTrue(user.is_staff)
-    #     self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
 
-    # This test requires that API_CLIENT_ID and API_CLIENT_SECRET are populated and
-    # have valid values before it will pass. I'm not spending any more time on these
-    # tests since I have confirmed this functionality works.
-    # def test_non_whitelisted_existing_user_is_not_elevated(self):
-    #     user = User.objects.create_user(
-    #         username="byu-1", privilege_level=PrivilegeLevel.INSTRUCTOR
-    #     )
+    @patch("core.model_utils.Api")
+    def test_hand_granted_admin_survives_faculty_login(self, MockApi):
+        user = User.objects.create_user(
+            username="byu-1",
+            privilege_level=PrivilegeLevel.INSTRUCTOR,
+            is_staff=True,
+            is_superuser=True,
+        )
 
-    #     with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
-    #         OIDCUserAuth().update_user(user, {"byu_id": "byu-1"})
+        self._login(user, MockApi, worker_summary={"is_faculty": True})
 
-    #     user.refresh_from_db()
-    #     self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
-    #     self.assertFalse(user.is_staff)
-    #     self.assertFalse(user.is_superuser)
+        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
+
+    @patch("core.model_utils.Api")
+    def test_hand_granted_admin_survives_student_login(self, MockApi):
+        user = User.objects.create_user(
+            username="byu-2", is_staff=True, is_superuser=True
+        )
+
+        self._login(user, MockApi)
+
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.is_superuser)
+
+    @patch("core.model_utils.Api")
+    def test_odh_faculty_becomes_staff_at_login(self, MockApi):
+        user = User.objects.create_user(
+            username="byu-3", privilege_level=PrivilegeLevel.INSTRUCTOR
+        )
+
+        self._login(
+            user, MockApi, worker_summary={"is_faculty": True, "is_odh_employee": True}
+        )
+
+        self.assertTrue(user.is_staff)
+        self.assertFalse(user.is_superuser)
+
+    @patch("core.model_utils.Api")
+    def test_regular_faculty_is_not_made_staff_at_login(self, MockApi):
+        user = User.objects.create_user(
+            username="byu-4", privilege_level=PrivilegeLevel.INSTRUCTOR
+        )
+
+        self._login(user, MockApi, worker_summary={"is_faculty": True})
+
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)

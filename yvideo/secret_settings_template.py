@@ -9,6 +9,7 @@ TIME_ZONE = "America/Denver"
 API_CLIENT_ID = ""
 API_CLIENT_SECRET = ""
 
+# Login grants admin to these BYU IDs but never revokes it; remove admin by hand in Django admin.
 ADMIN_BYUID_WHITELIST = []
 
 # For URLs that contain query string variables that differ based on logged in user,

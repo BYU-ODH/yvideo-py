@@ -148,8 +148,9 @@ def update_user_details(user):
         user.last_name = student_summary["last_name"]
         user.netid = student_summary["net_id"]
         user.privilege_level = PrivilegeLevel.STUDENT
-        user.is_staff = is_whitelist_admin
-        user.is_superuser = is_whitelist_admin
+        if is_whitelist_admin:
+            user.is_staff = True
+            user.is_superuser = True
         try:
             user.save()
             return
@@ -187,12 +188,10 @@ def update_user_details(user):
             user.is_superuser = True
         elif worker_summary["is_active"] and worker_summary["is_faculty"]:
             user.privilege_level = PrivilegeLevel.INSTRUCTOR
-            user.is_staff = False
-            user.is_superuser = False
+            if worker_summary["is_odh_employee"]:
+                user.is_staff = True
         else:
             user.privilege_level = PrivilegeLevel.STUDENT
-            user.is_staff = False
-            user.is_superuser = False
 
         try:
             user.save()
