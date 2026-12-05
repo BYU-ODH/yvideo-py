@@ -126,6 +126,9 @@ def update_user_details(user):
     of it's value (always assume the API's value is correct)
     """
     api = Api()
+    is_whitelist_admin = user.username in getattr(
+        secret_settings, "ADMIN_BYUID_WHITELIST", []
+    )
 
     def update_student_details(byu_id):
         try:
@@ -141,9 +144,6 @@ def update_user_details(user):
         if student_summary is None:
             # this is a non-student user, do nothing
             return
-        is_whitelist_admin = byu_id in getattr(
-            secret_settings, "ADMIN_BYUID_WHITELIST", []
-        )
         user.first_name = student_summary["first_name"]
         user.last_name = student_summary["last_name"]
         user.netid = student_summary["net_id"]
@@ -169,8 +169,9 @@ def update_user_details(user):
     else:
         # this must be a student employee, staff, or faculty member
         worker_summary = api.get_worker_summary(worker_id, user.username)
-        if worker_summary["is_student"]:
-            # this is a student after all
+        # Faculty who also hold a student job (common for adjuncts) must stay
+        # instructors.
+        if worker_summary["is_student"] and not worker_summary["is_faculty"]:
             return update_student_details(user.username)
         user.first_name = worker_summary["first_name"]
         user.last_name = worker_summary["last_name"]
@@ -178,7 +179,7 @@ def update_user_details(user):
         if worker_netid:
             user.netid = worker_netid
 
-        if user.username in secret_settings.ADMIN_BYUID_WHITELIST:
+        if is_whitelist_admin:
             user.privilege_level = (
                 PrivilegeLevel.INSTRUCTOR
                 if worker_summary["is_faculty"]

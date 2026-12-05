@@ -1,8 +1,8 @@
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
 
-from core.model_utils import update_user_details
 from core.models import PrivilegeLevel
 from core.models import User
 from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
@@ -71,7 +71,9 @@ class CreateUserTests(TestCase):
 
         # secret_settings without ADMIN_BYUID_WHITELIST, mirroring an environment
         # whose secret_settings.py predates the setting.
-        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
+        with patch(
+            "yvideo.odhOIDCAuthenticationBackend.secret_settings", SimpleNamespace()
+        ):
             user = OIDCUserAuth().create_user({"byu_id": "byu-2"})
 
         self.assertIsNotNone(user)
@@ -132,7 +134,7 @@ class UpdateUserTests(TestCase):
                 **worker_summary,
             }
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", list(whitelist)):
-            update_user_details(user)
+            OIDCUserAuth().update_user(user, {"byu_id": user.username})
         user.refresh_from_db()
 
     @patch("core.model_utils.Api")
@@ -193,3 +195,22 @@ class UpdateUserTests(TestCase):
 
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
+
+    @patch("core.model_utils.Api")
+    def test_faculty_who_is_also_student_becomes_instructor(self, MockApi):
+        user = User.objects.create_user(username="byu-5")
+
+        self._login(
+            user, MockApi, worker_summary={"is_faculty": True, "is_student": True}
+        )
+
+        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
+
+    @patch("core.model_utils.Api")
+    def test_missing_admin_whitelist_does_not_block_login(self, MockApi):
+        user = User.objects.create_user(username="byu-9")
+
+        with patch("core.model_utils.secret_settings", SimpleNamespace()):
+            self._login(user, MockApi, worker_summary={"is_faculty": True})
+
+        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)

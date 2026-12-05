@@ -1,9 +1,11 @@
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
 from django.core.management import call_command
 from django.test import TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from core.api import ApiUnavailable
 from core.forms import AddUserLookupForm
@@ -147,6 +149,18 @@ class LegacyUserIdentityTests(TransactionTestCase):
 
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(User.objects.get().username, BYU_ID)
+
+    def test_staff_owner_is_an_instructor_for_18_months(self):
+        with self.settings(PRIVILEGE_OVERRIDE_LIFETIME_DAYS=548):
+            self._import()
+
+        user = User.objects.get()
+        self.assertTrue(user.is_instructor)
+        self.assertAlmostEqual(
+            user.privilege_level_override_expires_at,
+            timezone.now() + timedelta(days=548),
+            delta=timedelta(minutes=1),
+        )
 
     def test_staff_owner_keeps_explicit_override(self):
         User.objects.create(

@@ -56,8 +56,8 @@ logger = logging.getLogger(__name__)
 
 
 def _admin_site_has_permission(request):
-    # Lab assistants are not staff (login resets is_staff), but they review resource
-    # requests here. LabAssistantReviewAdmin limits what they can see.
+    # Lab assistants are not staff, but they review resource requests here.
+    # LabAssistantReviewAdmin limits what they can see.
     user = request.user
     return user.is_active and (user.is_staff or user.is_lab_assistant)
 
@@ -672,6 +672,8 @@ class UserAdmin(AutocompleteTargetAdmin):
     # manage. Leaving the field on the form made it required to save a user,
     # and anything typed there was stored verbatim as the password hash.
     exclude = ("password",)
+    # Login resets this from BYU's records; use the override to elevate someone.
+    readonly_fields = ("privilege_level",)
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("groups")

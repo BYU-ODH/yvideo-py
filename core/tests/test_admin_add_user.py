@@ -1,11 +1,14 @@
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.test import modify_settings
 from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.api import ApiUnavailable
+from core.factories import UserFactory
 from core.models import PrivilegeLevel
 from core.models import User
 
@@ -221,3 +224,40 @@ class AddUserAdminViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Enter a 9-digit BYU ID or a valid NetID.")
+
+
+@modify_settings(
+    MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+)
+@override_settings(DEBUG=True, PRIVILEGE_OVERRIDE_LIFETIME_DAYS=548)
+class ChangeUserAdminViewTests(TestCase):
+    def setUp(self):
+        self.client.force_login(
+            User.objects.create_superuser(username="admin-byuid", password="password")
+        )
+
+    def test_override_saved_without_a_date_gets_the_default_length(self):
+        user = UserFactory(student=True, netid="jdoe")
+
+        response = self.client.post(
+            reverse("admin:core_user_change", args=(user.pk,)),
+            {
+                "username": user.username,
+                "netid": user.netid,
+                "privilege_level": PrivilegeLevel.INSTRUCTOR,
+                "privilege_level_override": PrivilegeLevel.INSTRUCTOR,
+                "is_active": "on",
+                "date_joined_0": user.date_joined.strftime("%Y-%m-%d"),
+                "date_joined_1": user.date_joined.strftime("%H:%M:%S"),
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.privilege_level, PrivilegeLevel.STUDENT)
+        self.assertTrue(user.is_instructor)
+        self.assertAlmostEqual(
+            user.privilege_level_override_expires_at,
+            timezone.now() + timedelta(days=548),
+            delta=timedelta(minutes=1),
+        )

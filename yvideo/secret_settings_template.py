@@ -11,6 +11,9 @@ API_CLIENT_SECRET = ""
 
 # Login grants admin to these BYU IDs but never revokes it; remove admin by hand in Django admin.
 ADMIN_BYUID_WHITELIST = []
+# Default length of a privilege level override set in Django admin (548 days is
+# about 18 months).
+PRIVILEGE_OVERRIDE_LIFETIME_DAYS = 548
 
 # For URLs that contain query string variables that differ based on logged in user,
 # provide the entire url up to the '?', exclusive.

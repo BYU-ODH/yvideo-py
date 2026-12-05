@@ -46,6 +46,9 @@ SECRET_KEY = secret_settings.SECRET_KEY
 DEBUG = secret_settings.DEBUG
 DEV_QUICK_LOGIN_ENABLED = getattr(secret_settings, "DEV_QUICK_LOGIN_ENABLED", False)
 DEV_QUICK_LOGIN_HOSTS = getattr(secret_settings, "DEV_QUICK_LOGIN_HOSTS", tuple())
+PRIVILEGE_OVERRIDE_LIFETIME_DAYS = getattr(
+    secret_settings, "PRIVILEGE_OVERRIDE_LIFETIME_DAYS", 548
+)
 
 ALLOWED_HOSTS = secret_settings.ALLOWED_HOSTS
 
