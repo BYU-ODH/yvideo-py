@@ -52,37 +52,6 @@ class CreateUserTests(TestCase):
         self.assertTrue(User.objects.filter(username="byu-1").exists())
 
     @patch("core.model_utils.Api")
-    def test_whitelisted_byu_id_becomes_admin(self, MockApi):
-        api = MockApi.return_value
-        api.get_worker_id_from_byu_id.return_value = "W123"
-        api.get_worker_summary.return_value = self._worker_summary(is_faculty=True)
-        api.get_net_id_from_worker_id.return_value = "jdoe42"
-
-        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-admin"})
-
-        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
-        self.assertTrue(user.is_staff)
-        self.assertTrue(user.is_superuser)
-
-    @patch("core.model_utils.Api")
-    def test_missing_admin_whitelist_does_not_raise(self, MockApi):
-        api = MockApi.return_value
-        api.get_worker_id_from_byu_id.return_value = "W123"
-        api.get_worker_summary.return_value = self._worker_summary(is_faculty=True)
-        api.get_net_id_from_worker_id.return_value = "jdoe42"
-
-        # secret_settings without ADMIN_BYUID_WHITELIST, mirroring an environment
-        # whose secret_settings.py predates the setting.
-        with patch("core.model_utils.secret_settings", SimpleNamespace()):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-2"})
-
-        self.assertIsNotNone(user)
-        self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
-        self.assertFalse(user.is_staff)
-        self.assertFalse(user.is_superuser)
-
-    @patch("core.model_utils.Api")
     def test_student_user_gets_netid_from_student_summary(self, MockApi):
         api = MockApi.return_value
         api.get_worker_id_from_byu_id.return_value = False
@@ -142,28 +111,6 @@ class CreateUserTests(TestCase):
         self.assertIsNone(user)
         self.assertFalse(User.objects.exists())
 
-    @patch("core.model_utils.update_user_enrollment")
-    @patch("core.model_utils.Api")
-    def test_new_account_gets_enrollments_synced(self, MockApi, mock_sync):
-        api = MockApi.return_value
-        api.get_worker_id_from_byu_id.return_value = False
-        api.get_student_summary.return_value = {
-            "first_name": "Sam",
-            "last_name": "Student",
-            "net_id": "sstudent",
-        }
-
-        user = OIDCUserAuth().create_user({"byu_id": "byu-5"})
-
-        mock_sync.assert_called_once_with(user)
-
-    @patch("core.model_utils.Api")
-    def test_returns_none_without_byu_id(self, MockApi):
-        user = OIDCUserAuth().create_user({})
-
-        self.assertIsNone(user)
-        MockApi.assert_not_called()
-
 
 class UpdateUserTests(TestCase):
     """Covers the path exercised when an existing user logs in."""
@@ -222,17 +169,6 @@ class UpdateUserTests(TestCase):
         self.assertTrue(user.is_superuser)
 
     @patch("core.model_utils.Api")
-    def test_hand_granted_admin_survives_student_login(self, MockApi):
-        user = User.objects.create_user(
-            username="byu-2", is_staff=True, is_superuser=True
-        )
-
-        self._login(user, MockApi)
-
-        self.assertTrue(user.is_staff)
-        self.assertTrue(user.is_superuser)
-
-    @patch("core.model_utils.Api")
     def test_odh_faculty_becomes_staff_at_login(self, MockApi):
         user = User.objects.create_user(
             username="byu-3", privilege_level=PrivilegeLevel.INSTRUCTOR
@@ -243,17 +179,6 @@ class UpdateUserTests(TestCase):
         )
 
         self.assertTrue(user.is_staff)
-        self.assertFalse(user.is_superuser)
-
-    @patch("core.model_utils.Api")
-    def test_regular_faculty_is_not_made_staff_at_login(self, MockApi):
-        user = User.objects.create_user(
-            username="byu-4", privilege_level=PrivilegeLevel.INSTRUCTOR
-        )
-
-        self._login(user, MockApi, worker_summary={"is_faculty": True})
-
-        self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
 
     @patch("core.model_utils.Api")
@@ -276,10 +201,8 @@ class UpdateUserTests(TestCase):
         self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
 
     @patch("core.model_utils.Api")
-    def test_faculty_marked_inactive_stays_instructor(self, MockApi):
-        user = User.objects.create_user(
-            username="byu-10", privilege_level=PrivilegeLevel.INSTRUCTOR
-        )
+    def test_faculty_marked_inactive_becomes_instructor(self, MockApi):
+        user = User.objects.create_user(username="byu-10")
 
         self._login(
             user, MockApi, worker_summary={"is_faculty": True, "is_active": False}

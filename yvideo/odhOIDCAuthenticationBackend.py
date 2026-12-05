@@ -22,9 +22,7 @@ class OIDCUserAuth(OIDCAuthenticationBackend):
         return False
 
     def create_user(self, claims):
-        byu_id = claims.get("byu_id")
-        if byu_id is None:
-            return None
+        byu_id = claims["byu_id"]
         user = User(username=byu_id)
         if apply_byu_records(user) is None:
             logger.info("Account not created for %s: does not qualify.", byu_id)

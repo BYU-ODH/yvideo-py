@@ -119,13 +119,11 @@ def sync_term_enrollment(user, yearterm, enrollment_records):
 
 
 def apply_byu_records(user):
-    """Bring this user's account in line with BYU's records.
+    """Update and save the account from BYU's records, then sync enrollments.
 
-    Only faculty, students, whitelisted admins with a BYU record, and anyone
-    already given access by hand may use the app. For them, the account is saved
-    and their course enrollments synced, and the enrollment sync result is
-    returned. For anyone else, nothing is saved and None is returned. Raises
-    ApiUnavailable if BYU's APIs don't answer, leaving the account untouched.
+    Returns the enrollment sync result, or None (saving nothing) if the person
+    doesn't qualify to use the app. Raises ApiUnavailable if BYU's APIs don't
+    answer.
     """
     api = Api()
     is_whitelist_admin = user.username in getattr(

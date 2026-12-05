@@ -257,7 +257,6 @@ class CustomUserManager(BaseUserManager):
 
 
 def default_override_expiry():
-    # About 18 months.
     return timezone.now() + timedelta(days=548)
 
 
