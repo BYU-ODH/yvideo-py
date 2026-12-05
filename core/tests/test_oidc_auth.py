@@ -6,7 +6,6 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.utils import timezone
 
-from core.api import ApiUnavailable
 from core.models import PrivilegeLevel
 from core.models import User
 from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
@@ -130,6 +129,33 @@ class CreateUserTests(TestCase):
 
         self.assertTrue(user.is_superuser)
         self.assertTrue(user.is_staff)
+
+    @patch("core.model_utils.Api")
+    def test_whitelisted_byu_id_without_byu_record_gets_no_account(self, MockApi):
+        api = MockApi.return_value
+        api.get_worker_id_from_byu_id.return_value = False
+        api.get_student_summary.return_value = None
+
+        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
+            user = OIDCUserAuth().create_user({"byu_id": "byu-admin"})
+
+        self.assertIsNone(user)
+        self.assertFalse(User.objects.exists())
+
+    @patch("core.model_utils.update_user_enrollment")
+    @patch("core.model_utils.Api")
+    def test_new_account_gets_enrollments_synced(self, MockApi, mock_sync):
+        api = MockApi.return_value
+        api.get_worker_id_from_byu_id.return_value = False
+        api.get_student_summary.return_value = {
+            "first_name": "Sam",
+            "last_name": "Student",
+            "net_id": "sstudent",
+        }
+
+        user = OIDCUserAuth().create_user({"byu_id": "byu-5"})
+
+        mock_sync.assert_called_once_with(user)
 
     @patch("core.model_utils.Api")
     def test_returns_none_without_byu_id(self, MockApi):
@@ -288,12 +314,32 @@ class UpdateUserTests(TestCase):
                 self.assertIsNotNone(self._login(user, MockApi, worker_summary={}))
 
     @patch("core.model_utils.Api")
-    def test_login_fails_without_changes_when_byu_is_unreachable(self, MockApi):
+    def test_existing_user_logs_in_unchanged_when_byu_is_unreachable(self, MockApi):
         user = User.objects.create_user(username="byu-15", first_name="Old")
         MockApi.return_value.get_worker_id_from_byu_id.return_value = None
 
-        with self.assertRaises(ApiUnavailable):
-            OIDCUserAuth().update_user(user, {"byu_id": user.username})
+        logged_in = OIDCUserAuth().update_user(user, {"byu_id": user.username})
 
+        self.assertEqual(logged_in, user)
         user.refresh_from_db()
         self.assertEqual(user.first_name, "Old")
+
+    @patch("core.model_utils.update_user_enrollment")
+    @patch("core.model_utils.Api")
+    def test_enrollments_sync_at_every_login(self, MockApi, mock_sync):
+        user = User.objects.create_user(
+            username="byu-16", privilege_level=PrivilegeLevel.INSTRUCTOR
+        )
+
+        self._login(user, MockApi, worker_summary={"is_faculty": True})
+
+        mock_sync.assert_called_once_with(user)
+
+    @patch("core.model_utils.update_user_enrollment", side_effect=KeyError("yearterm"))
+    @patch("core.model_utils.Api")
+    def test_failed_enrollment_sync_does_not_block_login(self, MockApi, mock_sync):
+        user = User.objects.create_user(username="byu-17")
+
+        logged_in = self._login(user, MockApi, worker_summary={"is_faculty": True})
+
+        self.assertEqual(logged_in, user)

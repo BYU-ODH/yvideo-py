@@ -313,7 +313,7 @@ Y-Video.
       person who knows to follow up.
 
 **Why it cannot be automated.** The lookup calls BYU's directory and student-summary APIs
-through `AddUserLookupForm` (`core/forms.py`), which reaches `OIDCUserAuth().create_user`.
+through `AddUserLookupForm` (`core/forms.py`), which reaches `apply_byu_records` (`core/model_utils.py`).
 A test can only stub those, and a stub proves that our code calls a function we wrote — not
 that the real directory returns what we expect for a real person, that a NetID resolves to
 the same account SSO will later hand us, or that eligibility rules (faculty,

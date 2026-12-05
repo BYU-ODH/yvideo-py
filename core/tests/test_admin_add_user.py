@@ -52,7 +52,7 @@ class AddUserAdminViewTests(TestCase):
         with (
             patch("core.model_utils.Api") as MockApi,
             patch(
-                "core.forms.update_user_enrollment", return_value=ENROLLMENT_OK
+                "core.model_utils.update_user_enrollment", return_value=ENROLLMENT_OK
             ) as mock_update_enrollment,
         ):
             api = MockApi.return_value
@@ -82,7 +82,7 @@ class AddUserAdminViewTests(TestCase):
         with (
             patch("core.model_utils.Api") as MockApi,
             patch(
-                "core.forms.update_user_enrollment",
+                "core.model_utils.update_user_enrollment",
                 return_value={
                     "is_current_sem_updated": False,
                     "is_next_sem_updated": False,
@@ -152,7 +152,7 @@ class AddUserAdminViewTests(TestCase):
             patch("core.forms.Api") as FormsMockApi,
             patch("core.model_utils.Api") as BackendMockApi,
             patch(
-                "core.forms.update_user_enrollment", return_value=ENROLLMENT_OK
+                "core.model_utils.update_user_enrollment", return_value=ENROLLMENT_OK
             ) as mock_update_enrollment,
         ):
             FormsMockApi.return_value.get_student_summary.return_value = {

@@ -6,8 +6,6 @@ from core.api import Api
 from core.api import ApiUnavailable
 from core.legacy_migration import LEGACY_USERNAME_PREFIX
 from core.model_utils import apply_byu_records
-from core.model_utils import update_user_enrollment
-from core.models import PrivilegeLevel
 from core.models import User
 
 logger = logging.getLogger(__name__)
@@ -28,17 +26,26 @@ class OIDCUserAuth(OIDCAuthenticationBackend):
         if byu_id is None:
             return None
         user = User(username=byu_id)
-        if not apply_byu_records(user):
+        if apply_byu_records(user) is None:
             logger.info("Account not created for %s: does not qualify.", byu_id)
             return None
         return user
 
     def update_user(self, user, claims):
-        if not apply_byu_records(user):
+        try:
+            enrollment_result = apply_byu_records(user)
+        # BYU's APIs fail in many ways (timeouts, bad responses, term gaps), and
+        # none of them should lock out people who already have an account.
+        except Exception:
+            logger.exception(
+                "Could not check %s against BYU's records; letting them in "
+                "without updating their account.",
+                user.username,
+            )
+            return user
+        if enrollment_result is None:
             logger.info("Login refused for %s: no longer qualifies.", user.username)
             return None
-        if user.privilege_level == PrivilegeLevel.STUDENT:
-            update_user_enrollment(user)
         return user
 
     def filter_users_by_claims(self, claims):

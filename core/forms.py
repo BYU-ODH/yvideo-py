@@ -8,7 +8,7 @@ from django.utils import timezone
 import requests
 
 from .api import Api
-from .model_utils import update_user_enrollment
+from .model_utils import apply_byu_records
 from .models import YEARTERM_VALIDATOR
 from .models import Clip
 from .models import Content
@@ -503,16 +503,15 @@ class AddUserLookupForm(forms.Form):
         if existing:
             return existing, False
 
-        # Reuse the same API-driven lookup used to provision users at SSO login.
         from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
 
         try:
             adopted_user = OIDCUserAuth.adopt_imported_user(byu_id)
             if adopted_user is not None:
                 return adopted_user, False
-            created_user = OIDCUserAuth().create_user({"byu_id": byu_id})
-            if created_user is not None:
-                enrollment_result = update_user_enrollment(created_user)
+            # The same check SSO login uses to create accounts.
+            created_user = User(username=byu_id)
+            enrollment_result = apply_byu_records(created_user)
         except Exception as exception:
             # Not "admin": this form is also the Manage People lookup, so naming one
             # caller would misdirect whoever reads the log.
@@ -527,7 +526,7 @@ class AddUserLookupForm(forms.Form):
                 "in a moment.",
             )
 
-        if created_user is None:
+        if enrollment_result is None:
             raise ValidationError(
                 "BYU's directory has no record that qualifies this BYU ID for "
                 "an account (not currently faculty or an active student). "
@@ -574,6 +573,6 @@ class AddUserLookupForm(forms.Form):
             )
 
         # A NetID with a student record may still belong to someone who is now
-        # faculty/staff — let create_user's own worker-vs-student check (inside
-        # _resolve_byu_id) decide their current role rather than assuming.
+        # faculty/staff — let apply_byu_records (inside _resolve_byu_id) decide
+        # their current role rather than assuming.
         return self._resolve_byu_id(student_summary["byu_id"])

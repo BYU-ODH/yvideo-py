@@ -121,9 +121,11 @@ def sync_term_enrollment(user, yearterm, enrollment_records):
 def apply_byu_records(user):
     """Bring this user's account in line with BYU's records.
 
-    Returns whether they may use the app: faculty, students, whitelisted admins,
-    and anyone already given access by hand. The account is saved only if they
-    may. Raises ApiUnavailable if BYU's APIs don't answer, leaving it untouched.
+    Only faculty, students, whitelisted admins with a BYU record, and anyone
+    already given access by hand may use the app. For them, the account is saved
+    and their course enrollments synced, and the enrollment sync result is
+    returned. For anyone else, nothing is saved and None is returned. Raises
+    ApiUnavailable if BYU's APIs don't answer, leaving the account untouched.
     """
     api = Api()
     is_whitelist_admin = user.username in getattr(
@@ -139,9 +141,12 @@ def apply_byu_records(user):
     student = None if is_faculty else api.get_student_summary(user.username)
 
     if not (
-        is_faculty or student or is_whitelist_admin or user.has_hand_granted_access
+        is_faculty
+        or student
+        or (is_whitelist_admin and worker)
+        or user.has_hand_granted_access
     ):
-        return False
+        return None
 
     if student:
         user.first_name = student["first_name"]
@@ -161,7 +166,7 @@ def apply_byu_records(user):
     elif is_faculty and worker["is_odh_employee"]:
         user.is_staff = True
     user.save()
-    return True
+    return update_user_enrollment(user)
 
 
 def update_user_enrollment(user):
