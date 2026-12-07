@@ -1,5 +1,6 @@
 import logging
 
+from django.contrib import messages
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 
 from core.api import Api
@@ -24,9 +25,11 @@ class OIDCUserAuth(OIDCAuthenticationBackend):
     def create_user(self, claims):
         byu_id = claims["byu_id"]
         user = User(username=byu_id)
-        if apply_byu_records(user) is None:
+        enrollment_result = apply_byu_records(user)
+        if enrollment_result is None:
             logger.info("Account not created for %s: does not qualify.", byu_id)
             return None
+        self.warn_if_enrollment_failed(user, enrollment_result)
         return user
 
     def update_user(self, user, claims):
@@ -40,11 +43,24 @@ class OIDCUserAuth(OIDCAuthenticationBackend):
                 "without updating their account.",
                 user.username,
             )
+            self.warn_enrollment_not_updated()
             return user
         if enrollment_result is None:
             logger.info("Login refused for %s: no longer qualifies.", user.username)
             return None
+        self.warn_if_enrollment_failed(user, enrollment_result)
         return user
+
+    def warn_if_enrollment_failed(self, user, enrollment_result):
+        if user.netid and enrollment_result["result_message"]:
+            self.warn_enrollment_not_updated()
+
+    def warn_enrollment_not_updated(self):
+        messages.warning(
+            self.request,
+            "We couldn't update your course enrollments from BYU, so playlists "
+            "for some of your courses may be missing. Try signing out and back in later.",
+        )
 
     def filter_users_by_claims(self, claims):
         byu_id = claims.get("byu_id")

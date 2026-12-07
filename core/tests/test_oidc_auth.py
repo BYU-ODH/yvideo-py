@@ -3,6 +3,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth.models import Group
+from django.contrib.messages import get_messages
+from django.contrib.messages.storage.cookie import CookieStorage
+from django.test import RequestFactory
 from django.test import TestCase
 from django.utils import timezone
 
@@ -18,6 +21,12 @@ except ImportError:
 
 class CreateUserTests(TestCase):
     """Covers the account-creation path exercised the first time a user logs in."""
+
+    def setUp(self):
+        self.request = RequestFactory().get("/")
+        self.request._messages = CookieStorage(self.request)
+        self.backend = OIDCUserAuth()
+        self.backend.request = self.request
 
     def _worker_summary(self, **overrides):
         summary = {
@@ -39,7 +48,7 @@ class CreateUserTests(TestCase):
         api.get_net_id_from_worker_id.return_value = "jdoe42"
 
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-1"})
+            user = self.backend.create_user({"byu_id": "byu-1"})
 
         self.assertIsNotNone(user)
         self.assertEqual(user.netid, "jdoe42")
@@ -62,7 +71,7 @@ class CreateUserTests(TestCase):
         }
 
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-3"})
+            user = self.backend.create_user({"byu_id": "byu-3"})
 
         self.assertIsNotNone(user)
         self.assertEqual(user.netid, "sstudent")
@@ -79,7 +88,7 @@ class CreateUserTests(TestCase):
         api.get_student_summary.return_value = None
 
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-4"})
+            user = self.backend.create_user({"byu_id": "byu-4"})
 
         self.assertIsNone(user)
 
@@ -94,7 +103,7 @@ class CreateUserTests(TestCase):
         api.get_net_id_from_worker_id.return_value = "jdoe42"
 
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-admin"})
+            user = self.backend.create_user({"byu_id": "byu-admin"})
 
         self.assertTrue(user.is_superuser)
         self.assertTrue(user.is_staff)
@@ -106,14 +115,41 @@ class CreateUserTests(TestCase):
         api.get_student_summary.return_value = None
 
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", ["byu-admin"]):
-            user = OIDCUserAuth().create_user({"byu_id": "byu-admin"})
+            user = self.backend.create_user({"byu_id": "byu-admin"})
 
         self.assertIsNone(user)
         self.assertFalse(User.objects.exists())
 
+    @patch("core.model_utils.update_user_enrollment")
+    @patch("core.model_utils.Api")
+    def test_new_student_is_warned_when_enrollment_sync_fails(self, MockApi, mock_sync):
+        mock_sync.return_value = {"result_message": "Failed to update"}
+        api = MockApi.return_value
+        api.get_worker_id_from_byu_id.return_value = False
+        api.get_student_summary.return_value = {
+            "first_name": "Sam",
+            "last_name": "Student",
+            "net_id": "sstudent",
+        }
+
+        with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
+            user = self.backend.create_user({"byu_id": "byu-6"})
+
+        self.assertIsNotNone(user)
+        self.assertEqual(len(list(get_messages(self.request))), 1)
+
 
 class UpdateUserTests(TestCase):
     """Covers the path exercised when an existing user logs in."""
+
+    def setUp(self):
+        self.request = RequestFactory().get("/")
+        self.request._messages = CookieStorage(self.request)
+        self.backend = OIDCUserAuth()
+        self.backend.request = self.request
+
+    def _warnings(self):
+        return [m.message for m in get_messages(self.request)]
 
     def _login(self, user, MockApi, worker_summary=None, whitelist=()):
         api = MockApi.return_value
@@ -140,7 +176,7 @@ class UpdateUserTests(TestCase):
                 **worker_summary,
             }
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", list(whitelist)):
-            logged_in = OIDCUserAuth().update_user(user, {"byu_id": user.username})
+            logged_in = self.backend.update_user(user, {"byu_id": user.username})
         user.refresh_from_db()
         return logged_in
 
@@ -241,15 +277,17 @@ class UpdateUserTests(TestCase):
         user = User.objects.create_user(username="byu-15", first_name="Old")
         MockApi.return_value.get_worker_id_from_byu_id.return_value = None
 
-        logged_in = OIDCUserAuth().update_user(user, {"byu_id": user.username})
+        logged_in = self.backend.update_user(user, {"byu_id": user.username})
 
         self.assertEqual(logged_in, user)
         user.refresh_from_db()
         self.assertEqual(user.first_name, "Old")
+        self.assertEqual(len(self._warnings()), 1)
 
     @patch("core.model_utils.update_user_enrollment")
     @patch("core.model_utils.Api")
     def test_enrollments_sync_at_every_login(self, MockApi, mock_sync):
+        mock_sync.return_value = {"result_message": ""}
         user = User.objects.create_user(
             username="byu-16", privilege_level=PrivilegeLevel.INSTRUCTOR
         )
@@ -257,6 +295,7 @@ class UpdateUserTests(TestCase):
         self._login(user, MockApi, worker_summary={"is_faculty": True})
 
         mock_sync.assert_called_once_with(user)
+        self.assertEqual(self._warnings(), [])
 
     @patch("core.model_utils.update_user_enrollment", side_effect=KeyError("yearterm"))
     @patch("core.model_utils.Api")
@@ -266,3 +305,15 @@ class UpdateUserTests(TestCase):
         logged_in = self._login(user, MockApi, worker_summary={"is_faculty": True})
 
         self.assertEqual(logged_in, user)
+        self.assertEqual(len(self._warnings()), 1)
+
+    @patch("core.model_utils.update_user_enrollment")
+    @patch("core.model_utils.Api")
+    def test_partly_failed_enrollment_sync_warns_user(self, MockApi, mock_sync):
+        mock_sync.return_value = {"result_message": "Failed to update"}
+        user = User.objects.create_user(username="byu-18")
+
+        logged_in = self._login(user, MockApi, worker_summary={"is_faculty": True})
+
+        self.assertEqual(logged_in, user)
+        self.assertEqual(len(self._warnings()), 1)

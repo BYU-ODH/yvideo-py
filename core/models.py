@@ -273,7 +273,7 @@ class User(AbstractUser):
     privilege_level_override_expires_at = models.DateTimeField(
         blank=True,
         null=True,
-        help_text="Leave blank for about 18 months from now.",
+        help_text="If an override is set and this is left blank, it expires 18 months from now.",
     )
     resources = models.ManyToManyField(
         Resource, through="ResourceAccess", related_name="users"

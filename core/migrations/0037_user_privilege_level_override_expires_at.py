@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='user',
             name='privilege_level_override_expires_at',
-            field=models.DateTimeField(blank=True, help_text='Leave blank for about 18 months from now.', null=True),
+            field=models.DateTimeField(blank=True, help_text='If an override is set and this is left blank, it expires 18 months from now.', null=True),
         ),
     ]
