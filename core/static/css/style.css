@@ -1627,6 +1627,7 @@ dialog .assignment-search-input {
 
 #playlist-lower-content {
     column-gap: 2rem;
+    padding-bottom: 1rem;
 }
 
 #playlist-lower-content h2 {
