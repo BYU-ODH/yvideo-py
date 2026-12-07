@@ -456,10 +456,12 @@ def playlists(request):
         # playlists can be assigned to a student by the courses they are enrolled in
         # or directly by an instructor (auditing, or otherwise)
         assigned_playlists = []
+        course_playlist_ids = set()
         for user_course in user_courses:
             course_playlists = Playlist.objects.filter(
                 courses=user_course.course, published=True, archived=False
             )
+            course_playlist_ids.update(playlist.pk for playlist in course_playlists)
             assigned_playlists.append(
                 {
                     "course_name": user_course.course.__str__(),
@@ -472,7 +474,7 @@ def playlists(request):
 
         playlistUserAccesses = PlaylistUserAccess.objects.filter(
             user=request.user, yearterm=yearterm, playlist_role=PlaylistRole.STUDENT
-        )
+        ).exclude(playlist_id__in=course_playlist_ids)
         assigned_playlists.append(
             {
                 "course_name": "Individually assigned playlists",
