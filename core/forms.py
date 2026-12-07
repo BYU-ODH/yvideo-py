@@ -259,6 +259,7 @@ class ContentAdminForm(forms.ModelForm):
     class Meta:
         model = Content
         fields = "__all__"
+        labels = {"url": "YouTube URL"}
 
     def clean(self):
         # Content.clean() checks the other resource-bound fields, but it runs before

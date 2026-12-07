@@ -946,8 +946,6 @@ button:hover {
 }
 
 .sidebar-toggle {
-    cursor: pointer;
-
     z-index: 1001;
     right: 0;
 
@@ -955,10 +953,14 @@ button:hover {
     flex-direction: column;
     flex-shrink: 0;
     justify-content: center;
+}
 
+/* Sharing one box keeps the sidebar's X exactly on the hamburger it replaces. */
+.sidebar-toggle,
+#sidebar-close {
+    cursor: pointer;
     padding: 0.5rem 0.15rem 0.5rem 0.65rem;
     border: none;
-
     background: none;
 }
 
@@ -1018,7 +1020,10 @@ button:hover {
     left: calc(100% - var(--side-bar-width));
     transform: translateX(1000%);
 
+    overflow-y: auto;
+
     width: var(--side-bar-width);
+    max-height: 100dvh;
     padding: 1rem;
 
     background-color: white;
@@ -1045,10 +1050,36 @@ button:hover {
     background: none;
 }
 
+/* The size of the hamburger's bars, so both icons fill the same box. */
 #sidebar-close {
     position: absolute;
-    top: 1rem;
-    right: 1rem;
+
+    display: grid;
+    place-items: center;
+
+    box-sizing: content-box;
+    width: 25px;
+    height: 17px;
+}
+
+#sidebar-close::before,
+#sidebar-close::after {
+    content: "";
+
+    grid-area: 1 / 1;
+
+    width: 25px;
+    height: 0;
+    border-top: 3px solid black;
+    border-radius: 2px;
+}
+
+#sidebar-close::before {
+    transform: rotate(45deg);
+}
+
+#sidebar-close::after {
+    transform: rotate(-45deg);
 }
 
 .main-content {
@@ -2297,6 +2328,13 @@ dialog .assignment-search-input {
     margin: 0;
 }
 
+.user-view-modal-title {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    justify-content: center;
+}
+
 .user-view-modal-body {
     display: flex;
     flex: 1;
@@ -2755,6 +2793,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
     align-items: center;
 }
 
+.thumbnail-text-group {
+    padding: 0.75rem;
+    border: 1px solid var(--light-grey);
+    border-radius: 8px;
+    background-color: #f4f5f5;
+}
+
 #thumbnail-text {
     flex: 1;
 
@@ -2766,6 +2811,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     /* Two lines of text plus the padding and border every dialog input gets. */
     min-height: calc(2lh + 20px);
+}
+
+#thumbnail-text:disabled {
+    cursor: not-allowed;
+    border-color: var(--light-grey);
+    color: var(--dark-grey);
+    background-color: transparent;
 }
 
 #thumbnail-video {

@@ -1,7 +1,7 @@
 // A custom element that wraps the YouTube IFrame Player API and exposes the
 // small subset of the HTMLVideoElement surface that AnnotationPlayer.js
 // actually touches (currentTime/duration/paused/muted/volume/playbackRate,
-// readyState/seeking/ended, play()/pause(), textTracks/buffered stubs, and the
+// readyState/seeking/ended, play()/pause(), textTracks, a buffered stub, and the
 // events AnnotationPlayer listens for). This lets AnnotationPlayer treat a
 // YouTube embed exactly like a <video> element without any changes to
 // AnnotationPlayer.js itself.
@@ -10,6 +10,8 @@
 // those events are synthesized here rather than forwarded - see `_beginSeek`,
 // which is the difference between annotations that follow a scrub and
 // annotations that silently describe the wrong frame.
+
+import { animateDuringPlayback } from "./utils.js";
 
 const IFRAME_API_SRC = "https://www.youtube.com/iframe_api";
 const POLL_INTERVAL_MS = 250;
@@ -36,6 +38,57 @@ const HAVE_METADATA = 1;
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
 let iframeApiPromise = null;
+
+const VTT_TIMESTAMP = /^\s*(?:(\d+):)?(\d{2}):(\d{2})\.(\d{3})/;
+
+function parseVttTimestamp(text) {
+  const match = VTT_TIMESTAMP.exec(text);
+  if (!match) return null;
+  const [, hours = "0", minutes, seconds, millis] = match;
+  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(millis) / 1000;
+}
+
+// Only start/end times and text are read: captions are drawn in one fixed spot, so
+// positioning settings would have nothing to act on.
+function parseVtt(text) {
+  const cues = [];
+  for (const block of text.replace(/\r\n?/g, "\n").split(/\n{2,}/)) {
+    const lines = block.split("\n");
+    const timingIndex = lines.findIndex((line) => line.includes("-->"));
+    if (timingIndex === -1) continue;
+    const [start, end] = lines[timingIndex].split("-->").map(parseVttTimestamp);
+    if (start === null || end === null) continue;
+    cues.push(new VTTCue(start, end, lines.slice(timingIndex + 1).join("\n").trimEnd()));
+  }
+  return cues.sort((a, b) => a.startTime - b.startTime);
+}
+
+// Stands in for the TextTrack a <track> child would produce on a <video>, covering what
+// AnnotationPlayer and SubtitleSidebar use.
+class YouTubeTextTrack extends EventTarget {
+  constructor(trackElem, honorDefault, onModeChange) {
+    super();
+    this.trackElem = trackElem;
+    this.id = trackElem.id;
+    this.label = trackElem.label;
+    this.language = trackElem.srclang;
+    this.kind = trackElem.kind;
+    this.cues = [];
+    this.activeCues = [];
+    this._mode = honorDefault && trackElem.default ? "showing" : "disabled";
+    this._onModeChange = onModeChange;
+  }
+
+  get mode() {
+    return this._mode;
+  }
+
+  set mode(mode) {
+    if (mode === this._mode) return;
+    this._mode = mode;
+    this._onModeChange();
+  }
+}
 
 function loadIframeApi() {
   if (!iframeApiPromise) {
@@ -81,6 +134,19 @@ export class YouTubeVideoElement extends HTMLElement {
     this._priming = false;
     this._primeTimer = null;
     this._playRequested = false;
+    this._textTracks = [];
+    // Like a <video>, only the first tracks added may turn themselves on: later ones replace
+    // tracks the viewer has already chosen between, and AnnotationPlayer restores that choice.
+    this._defaultTrackHonored = false;
+    this._shownCues = [];
+    this._captionLayer = document.createElement("div");
+    this._captionLayer.className = "youtube-video-captions";
+
+    new MutationObserver(() => this._syncTextTracks()).observe(this, { childList: true });
+    // Every frame during playback rather than on the 250ms timeupdate, so cues appear when
+    // they start instead of up to a poll late.
+    animateDuringPlayback(this, () => this._updateActiveCues());
+    this.addEventListener("timeupdate", () => this._updateActiveCues());
   }
 
   connectedCallback() {
@@ -94,11 +160,12 @@ export class YouTubeVideoElement extends HTMLElement {
 
     const videoId = this.dataset.videoId;
     const mount = document.createElement("div");
-    this.appendChild(mount);
+    this.prepend(mount, this._captionLayer);
 
     loadIframeApi().then((YT) => {
       this._player = new YT.Player(mount, {
         videoId: videoId,
+        host: "https://www.youtube-nocookie.com",
         width: "100%",
         height: "100%",
         // controls:0 hides YouTube's own control bar entirely - AnnotationPlayer
@@ -108,7 +175,6 @@ export class YouTubeVideoElement extends HTMLElement {
         // cards, which would otherwise overlay the video the same way.
         playerVars: {
           playsinline: 1,
-          modestbranding: 1,
           rel: 0,
           controls: 0,
           disablekb: 1,
@@ -207,6 +273,12 @@ export class YouTubeVideoElement extends HTMLElement {
 
   _onStateChange(event) {
     const YT = window.YT;
+    // YouTube's own captions can't be offered alongside ours, and a viewer whose YouTube account
+    // always shows captions would otherwise see them even where captions are disallowed. The
+    // captions module loads when playback starts, so it is unloaded on each play.
+    if (event.data === YT.PlayerState.PLAYING) {
+      this._player.unloadModule?.("captions");
+    }
     if (this._priming) {
       if (event.data === YT.PlayerState.PLAYING) {
         this._player.pauseVideo();
@@ -430,13 +502,8 @@ export class YouTubeVideoElement extends HTMLElement {
     return DEFAULT_HEIGHT;
   }
 
-  // YouTube's own captions system is separate from the browser-native
-  // TextTrack API and isn't implemented here (out of scope for this pass).
-  // Returning an empty list keeps AnnotationPlayer.js's unconditional
-  // `textTracks.length` read on loadedmetadata from throwing, and correctly
-  // hides the captions button since it has nothing to show.
   get textTracks() {
-    return [];
+    return this._textTracks;
   }
 
   get buffered() {
@@ -449,9 +516,61 @@ export class YouTubeVideoElement extends HTMLElement {
     };
   }
 
+  _syncTextTracks() {
+    const existing = new Map(this._textTracks.map((track) => [track.trackElem, track]));
+    this._textTracks = Array.from(this.querySelectorAll(":scope > track"), (trackElem) => {
+      if (existing.has(trackElem)) return existing.get(trackElem);
+      const track = new YouTubeTextTrack(
+        trackElem, !this._defaultTrackHonored, () => this._updateActiveCues(),
+      );
+      this._loadCues(track);
+      return track;
+    });
+    if (this._textTracks.length > 0) this._defaultTrackHonored = true;
+    this._updateActiveCues();
+  }
+
+  async _loadCues(track) {
+    try {
+      const response = await fetch(track.trackElem.src);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      track.cues = parseVtt(await response.text());
+    } catch (error) {
+      console.error(`Could not load subtitle track ${track.id}:`, error);
+    }
+    track.dispatchEvent(new Event("load"));
+    this._updateActiveCues();
+  }
+
+  _updateActiveCues() {
+    const time = this.currentTime;
+    const shownCues = [];
+    for (const track of this._textTracks) {
+      const active = track.mode === "disabled"
+        ? []
+        : track.cues.filter((cue) => cue.startTime <= time && time < cue.endTime);
+      if (!sameCues(active, track.activeCues)) {
+        track.activeCues = active;
+        track.dispatchEvent(new Event("cuechange"));
+      }
+      if (track.mode === "showing") shownCues.push(...active);
+    }
+    if (sameCues(shownCues, this._shownCues)) return;
+    this._shownCues = shownCues;
+    this._captionLayer.replaceChildren(...shownCues.map((cue) => {
+      const line = document.createElement("div");
+      line.append(cue.getCueAsHTML());
+      return line;
+    }));
+  }
+
   set src(_value) {
     // no-op: the video source is set via the data-video-id attribute
   }
+}
+
+function sameCues(a, b) {
+  return a.length === b.length && a.every((cue, i) => cue === b[i]);
 }
 
 customElements.define("youtube-video", YouTubeVideoElement);
