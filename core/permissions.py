@@ -12,9 +12,13 @@ cannot read a JSON body without consuming it.
 
 from functools import wraps
 
+from django.contrib import messages
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.utils.html import format_html
 
 from .models import Content
 from .models import Overlay
@@ -38,6 +42,42 @@ def forbidden(message=FORBIDDEN_MESSAGE, content_type=None):
     return HttpResponseForbidden(message, content_type=content_type)
 
 
+NO_ACCESS_PAGE_MESSAGE = (
+    "You don't have access to that page. If you think you should, ask the "
+    "instructor or person who shared the link to give you access."
+)
+
+
+def _is_page_navigation(request):
+    return (
+        request.method == "GET"
+        and "HX-Request" not in request.headers
+        and "text/html" in request.headers.get("Accept", "")
+    )
+
+
+def deny(request, message=FORBIDDEN_MESSAGE, page_message=None):
+    """Refuse the request in a way that suits how it was made.
+
+    People who followed a link or typed a URL are sent to their playlists with an
+    explanation and places to get help, because a bare 403 page leaves them stranded.
+    Requests made by our own scripts keep the short 403, which those scripts show inline.
+    """
+    if not _is_page_navigation(request):
+        return forbidden(message)
+    messages.warning(
+        request,
+        format_html(
+            '{} For more help, see the <a href="{}">User Guide</a> or contact us '
+            'through <button class="link-button" command="show-modal" '
+            'commandfor="help-and-feedback-dialog">Help and Feedback</button>.',
+            page_message or message,
+            reverse("user_guide"),
+        ),
+    )
+    return redirect("playlists")
+
+
 def _object_permission_required(model, id_kwarg, predicate_name, check_name):
     def decorator(view_func):
         @wraps(view_func)
@@ -51,7 +91,7 @@ def _object_permission_required(model, id_kwarg, predicate_name, check_name):
                 )
             instance = get_object_or_404(model, pk=kwargs.pop(id_kwarg))
             if not getattr(instance, predicate_name)(request.user):
-                return forbidden()
+                return deny(request, page_message=NO_ACCESS_PAGE_MESSAGE)
             return view_func(request, instance, *args, **kwargs)
 
         _wrapped.permission_check = check_name
@@ -102,7 +142,7 @@ def track_write_required(view_func):
     def _wrapped(request, track_id, *args, **kwargs):
         track = get_object_or_404(Track, pk=track_id)
         if not track.overlay.can_be_edited_by(request.user):
-            return forbidden()
+            return deny(request, page_message=NO_ACCESS_PAGE_MESSAGE)
         return view_func(request, track, *args, **kwargs)
 
     _wrapped.permission_check = "track_write"
@@ -115,7 +155,11 @@ def lab_assistant_required(view_func):
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         if not (request.user.is_superuser or request.user.is_lab_assistant):
-            return forbidden("Only lab assistants can do that.")
+            return deny(
+                request,
+                "Only lab assistants can do that.",
+                page_message="That page is only for lab assistants.",
+            )
         return view_func(request, *args, **kwargs)
 
     _wrapped.permission_check = "lab_assistant"
@@ -144,7 +188,11 @@ def instructor_required(view_func):
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         if not request.user.is_instructor:
-            return forbidden("Only instructors can do that.")
+            return deny(
+                request,
+                "Only instructors can do that.",
+                page_message="That page is only for instructors.",
+            )
         return view_func(request, *args, **kwargs)
 
     _wrapped.permission_check = "instructor"
