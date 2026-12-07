@@ -31,6 +31,7 @@ from ..models import ResourceAccess
 from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
+from ..models import default_override_expiry
 from ..utils import normalize_whitespace
 from ..youtube_utils import UNTITLED_NAME
 from ..youtube_utils import get_or_create_youtube_resource
@@ -926,7 +927,13 @@ class LegacyBulkImporter:
         # playlists here.
         if owner.privilege_level_override is None and not owner.is_instructor:
             owner.privilege_level_override = PrivilegeLevel.INSTRUCTOR
-            owner.save(update_fields=["privilege_level_override"])
+            owner.privilege_level_override_expires_at = default_override_expiry()
+            owner.save(
+                update_fields=[
+                    "privilege_level_override",
+                    "privilege_level_override_expires_at",
+                ]
+            )
         return self._save(
             Playlist(
                 owner=owner,

@@ -4,10 +4,11 @@ import re
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 import requests
 
 from .api import Api
-from .model_utils import update_user_enrollment
+from .model_utils import apply_byu_records
 from .models import YEARTERM_VALIDATOR
 from .models import Clip
 from .models import Content
@@ -238,6 +239,20 @@ class ClipForm(forms.ModelForm):
                 raise forms.ValidationError("End time must be after start time.")
 
         return cleaned_data
+
+
+class UserAdminForm(forms.ModelForm):
+    def clean_privilege_level_override_expires_at(self):
+        expires_at = self.cleaned_data["privilege_level_override_expires_at"]
+        # Only a newly entered date is checked, so an admin can still edit other
+        # fields of someone whose override has already lapsed.
+        if (
+            "privilege_level_override_expires_at" in self.changed_data
+            and expires_at is not None
+            and expires_at <= timezone.now()
+        ):
+            raise ValidationError("Choose a date in the future.")
+        return expires_at
 
 
 class ContentAdminForm(forms.ModelForm):
@@ -489,35 +504,40 @@ class AddUserLookupForm(forms.Form):
         if existing:
             return existing, False
 
-        # Reuse the same API-driven lookup used to provision users at SSO login.
         from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
 
+        # The same check SSO login uses to create accounts.
+        created_user = User(username=byu_id)
         try:
             adopted_user = OIDCUserAuth.adopt_imported_user(byu_id)
             if adopted_user is not None:
                 return adopted_user, False
-            created_user = OIDCUserAuth().create_user({"byu_id": byu_id})
-            if created_user is not None:
-                enrollment_result = update_user_enrollment(created_user)
+            enrollment_result = apply_byu_records(created_user)
         except Exception as exception:
-            # Not "admin": this form is also the Manage People lookup, so naming one
-            # caller would misdirect whoever reads the log.
             logger.exception(
                 "Failed to create user from BYU API for byu_id=%s during an "
                 "add-user lookup.",
                 byu_id,
             )
+            # The account is saved before enrollments are synced, so a failed
+            # sync still leaves a usable account.
+            if created_user.pk is not None:
+                self.enrollment_warning = (
+                    "Couldn't sync this user's course enrollments. Some courses "
+                    "may be missing until they sign in."
+                )
+                return created_user, True
             raise directory_lookup_error(
                 exception,
                 "Couldn't reach BYU's directory to create this user. Try again "
                 "in a moment.",
             )
 
-        if created_user is None:
+        if enrollment_result is None:
             raise ValidationError(
                 "BYU's directory has no record that qualifies this BYU ID for "
-                "an account (not currently faculty, ODH staff, or an active "
-                "student). Double-check the number, or confirm eligibility "
+                "an account (not currently faculty or an active student). "
+                "Double-check the number, or confirm eligibility "
                 "with BYU IT."
             )
 
@@ -560,6 +580,6 @@ class AddUserLookupForm(forms.Form):
             )
 
         # A NetID with a student record may still belong to someone who is now
-        # faculty/staff — let create_user's own worker-vs-student check (inside
-        # _resolve_byu_id) decide their current role rather than assuming.
+        # faculty/staff — let apply_byu_records (inside _resolve_byu_id) decide
+        # their current role rather than assuming.
         return self._resolve_byu_id(student_summary["byu_id"])

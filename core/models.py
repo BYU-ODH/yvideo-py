@@ -264,6 +264,10 @@ class CustomUserManager(BaseUserManager):
         return self.create_user(username=username, password=password, **extra_fields)
 
 
+def default_override_expiry():
+    return timezone.now() + timedelta(days=548)
+
+
 class User(AbstractUser):
     # username will be byu_id
     netid = models.CharField(max_length=8, blank=True, null=True)
@@ -273,6 +277,11 @@ class User(AbstractUser):
     )
     privilege_level_override = models.IntegerField(
         choices=PrivilegeLevel.choices, blank=True, null=True
+    )
+    privilege_level_override_expires_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        help_text="If an override is set and this is left blank, it expires 18 months from now.",
     )
     resources = models.ManyToManyField(
         Resource, through="ResourceAccess", related_name="users"
@@ -318,9 +327,33 @@ class User(AbstractUser):
         """
         return (
             self.privilege_level == PrivilegeLevel.INSTRUCTOR
-            or self.privilege_level_override == PrivilegeLevel.INSTRUCTOR
+            or self.has_instructor_override
             or self.is_superuser
         )
+
+    @property
+    def has_instructor_override(self):
+        return (
+            self.privilege_level_override == PrivilegeLevel.INSTRUCTOR
+            and self.privilege_level_override_expires_at is not None
+            and self.privilege_level_override_expires_at > timezone.now()
+        )
+
+    @property
+    def has_hand_granted_access(self):
+        """Admin rights, an override or a group, which BYU's records can't show."""
+        return (
+            self.is_superuser
+            or self.has_instructor_override
+            or (self.pk is not None and self.groups.exists())
+        )
+
+    def clean(self):
+        super().clean()
+        if self.privilege_level_override is None:
+            self.privilege_level_override_expires_at = None
+        elif self.privilege_level_override_expires_at is None:
+            self.privilege_level_override_expires_at = default_override_expiry()
 
     @property
     def can_spoof(self):

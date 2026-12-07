@@ -23,6 +23,7 @@ from reversion.admin import VersionAdmin
 from .forms import AddUserLookupForm
 from .forms import ContentAdminForm
 from .forms import SubtitleAdminForm
+from .forms import UserAdminForm
 from .models import AuthToken
 from .models import BlankAnnotation
 from .models import BlurAnchorPoint
@@ -56,8 +57,8 @@ logger = logging.getLogger(__name__)
 
 
 def _admin_site_has_permission(request):
-    # Lab assistants are not staff (login resets is_staff), but they review resource
-    # requests here. LabAssistantReviewAdmin limits what they can see.
+    # Lab assistants are not staff, but they review resource requests here.
+    # LabAssistantReviewAdmin limits what they can see.
     user = request.user
     return user.is_active and (user.is_staff or user.is_lab_assistant)
 
@@ -662,16 +663,30 @@ class UserAdmin(AutocompleteTargetAdmin):
         "last_name",
         "email",
         "privilege_level",
+        "privilege_level_override",
+        "privilege_level_override_expires_at",
+        "is_superuser",
+        "is_staff",
         "group_names",
         "date_joined",
     )
-    list_filter = ("groups", "privilege_level", "date_joined")
+    list_filter = (
+        "groups",
+        "privilege_level",
+        "privilege_level_override",
+        "is_superuser",
+        "is_staff",
+        "date_joined",
+    )
     search_fields = ("username", "netid", "first_name", "last_name")
     add_form_template = "admin/core/user/add_form.html"
     # Authentication is OIDC-only, so there is no password for an admin to
     # manage. Leaving the field on the form made it required to save a user,
     # and anything typed there was stored verbatim as the password hash.
     exclude = ("password",)
+    # Login resets this from BYU's records; use the override to elevate someone.
+    readonly_fields = ("privilege_level",)
+    form = UserAdminForm
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("groups")

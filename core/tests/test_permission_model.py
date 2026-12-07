@@ -463,11 +463,24 @@ class InstructorCapabilityTests(TestCase):
     def test_the_override_makes_an_instructor(self):
         from core.models import PrivilegeLevel
 
-        user = UserFactory(student=True)
-        user.privilege_level_override = PrivilegeLevel.INSTRUCTOR
-        user.save()
+        user = UserFactory(
+            student=True,
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() + timedelta(days=1),
+        )
 
         self.assertTrue(user.is_instructor)
+
+    def test_an_expired_override_grants_nothing(self):
+        from core.models import PrivilegeLevel
+
+        user = UserFactory(
+            student=True,
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() - timedelta(days=1),
+        )
+
+        self.assertFalse(user.is_instructor)
 
     def test_an_admin_is_an_instructor(self):
         self.assertTrue(UserFactory(admin=True).is_instructor)
