@@ -167,7 +167,7 @@ BRANCH=<production's branch>
 IC_PLAYBACK_HOURS=12-24
 ```
 
-`yvideo/secret_settings.py`, copied from `yvideo/secret_settings_template.py`:
+`yvideo/secret_settings.py` needs only:
 
 ```python
 DEBUG = False
@@ -179,7 +179,7 @@ IC_PARENT_URL = "https://<production host>"
 IC_SYNC_TOKEN = "<the same value as production's>"
 ```
 
-The booth has no OIDC, no admin and no users; the OIDC and API settings can stay empty.
+The booth has no OIDC, no admin and no users, so it needs no OIDC or API settings.
 
 ### 4. Install
 

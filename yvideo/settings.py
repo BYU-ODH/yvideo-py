@@ -41,6 +41,21 @@ def _resolve_repo_path(raw_value):
     return BASE_DIR / path_value
 
 
+# International Cinema (#246). Production runs with IS_IC_INSTANCE False and serves IC
+# editors, the sync API and the preview player. The booth runs the same code with
+# IS_IC_INSTANCE True, as a read-only, userless mirror: the projectionist's kiosk pages,
+# bound to localhost. The booth only ever calls production; nothing connects to the booth.
+IS_IC_INSTANCE = getattr(secret_settings, "IS_IC_INSTANCE", False)
+
+
+def _login_secret(name, booth_default=""):
+    """Login settings are required on the site, but the booth has no login, so its
+    secret_settings.py may leave them out."""
+    if IS_IC_INSTANCE:
+        return getattr(secret_settings, name, booth_default)
+    return getattr(secret_settings, name)
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
@@ -164,27 +179,27 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = secret_settings.TIME_ZONE
+TIME_ZONE = getattr(secret_settings, "TIME_ZONE", "America/Denver")
 
 USE_I18N = True
 
 USE_TZ = True
 
 # OIDC Settings
-OIDC_RP_CLIENT_ID = secret_settings.OIDC_RP_CLIENT_ID
-OIDC_RP_CLIENT_SECRET = secret_settings.OIDC_RP_CLIENT_SECRET
-OIDC_RP_SIGN_ALGO = secret_settings.OIDC_RP_SIGN_ALGO
-OIDC_OP_AUTHORIZATION_ENDPOINT = secret_settings.OIDC_OP_AUTHORIZATION_ENDPOINT
-OIDC_OP_TOKEN_ENDPOINT = secret_settings.OIDC_OP_TOKEN_ENDPOINT
-OIDC_OP_USER_ENDPOINT = secret_settings.OIDC_OP_USER_ENDPOINT
-OIDC_OP_JWKS_ENDPOINT = secret_settings.OIDC_OP_JWKS_ENDPOINT
-LOGIN_REDIRECT_URL = secret_settings.LOGIN_REDIRECT_URL
-LOGOUT_REDIRECT_URL = secret_settings.LOGOUT_REDIRECT_URL
-OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = (
-    secret_settings.OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS
+OIDC_RP_CLIENT_ID = _login_secret("OIDC_RP_CLIENT_ID")
+OIDC_RP_CLIENT_SECRET = _login_secret("OIDC_RP_CLIENT_SECRET")
+OIDC_RP_SIGN_ALGO = _login_secret("OIDC_RP_SIGN_ALGO")
+OIDC_OP_AUTHORIZATION_ENDPOINT = _login_secret("OIDC_OP_AUTHORIZATION_ENDPOINT")
+OIDC_OP_TOKEN_ENDPOINT = _login_secret("OIDC_OP_TOKEN_ENDPOINT")
+OIDC_OP_USER_ENDPOINT = _login_secret("OIDC_OP_USER_ENDPOINT")
+OIDC_OP_JWKS_ENDPOINT = _login_secret("OIDC_OP_JWKS_ENDPOINT")
+LOGIN_REDIRECT_URL = _login_secret("LOGIN_REDIRECT_URL")
+LOGOUT_REDIRECT_URL = _login_secret("LOGOUT_REDIRECT_URL")
+OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = _login_secret(
+    "OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS", 43200
 )  # 12 hours in seconds
-OIDC_USE_PKCE = secret_settings.OIDC_USE_PKCE
-OIDC_PKCE_CODE_CHALLENGE_METHOD = secret_settings.OIDC_PKCE_CODE_CHALLENGE_METHOD
+OIDC_USE_PKCE = _login_secret("OIDC_USE_PKCE", False)
+OIDC_PKCE_CODE_CHALLENGE_METHOD = _login_secret("OIDC_PKCE_CODE_CHALLENGE_METHOD")
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
@@ -218,13 +233,8 @@ MEDIA_URL = "/media/"
 # outside MEDIA_ROOT so resetting media/ never forces a re-download.
 DEMO_FILMS_DIR = BASE_DIR / "demo_media" / "films"
 
-# International Cinema (#246).
+# International Cinema (#246). IS_IC_INSTANCE is set near the top of this file.
 #
-# Production runs with IS_IC_INSTANCE False and serves IC editors, the sync API and the
-# preview player. The booth runs the same code with IS_IC_INSTANCE True, as a read-only,
-# userless mirror: the projectionist's kiosk pages, bound to localhost. The booth only
-# ever calls production; nothing connects to the booth.
-IS_IC_INSTANCE = getattr(secret_settings, "IS_IC_INSTANCE", False)
 # Projection masters. Never under MEDIA_ROOT: the web server publishes MEDIA_ROOT (#531).
 IC_PROJECTION_ROOT = _resolve_repo_path(
     os.environ.get("IC_PROJECTION_ROOT")
