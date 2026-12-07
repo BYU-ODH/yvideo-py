@@ -442,13 +442,25 @@ def playlists(request):
     # window is still open can contribute a playlist the user could actually open.
     active = active_yearterms()
 
-    # organize assigned playlists by yearterm and then by course.
-    assigned_playlists_by_yearterm = []
-    for yearterm in sorted(
+    # Include terms with direct assignments even when the user has no enrollments.
+    assigned_yearterms = set(
         UserCourses.objects.filter(user=request.user, course__yearterm__in=active)
         .values_list("course__yearterm", flat=True)
         .distinct()
-    ):
+    )
+    assigned_yearterms.update(
+        PlaylistUserAccess.objects.filter(
+            user=request.user,
+            yearterm__in=active,
+            playlist_role=PlaylistRole.STUDENT,
+            playlist__published=True,
+            playlist__archived=False,
+        ).values_list("yearterm", flat=True)
+    )
+
+    # organize assigned playlists by yearterm and then by course.
+    assigned_playlists_by_yearterm = []
+    for yearterm in sorted(assigned_yearterms):
         user_courses = UserCourses.objects.filter(
             user=request.user, course__yearterm=yearterm
         )
@@ -473,7 +485,11 @@ def playlists(request):
             )
 
         playlistUserAccesses = PlaylistUserAccess.objects.filter(
-            user=request.user, yearterm=yearterm, playlist_role=PlaylistRole.STUDENT
+            user=request.user,
+            yearterm=yearterm,
+            playlist_role=PlaylistRole.STUDENT,
+            playlist__published=True,
+            playlist__archived=False,
         ).exclude(playlist_id__in=course_playlist_ids)
         assigned_playlists.append(
             {

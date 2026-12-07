@@ -175,9 +175,20 @@ class CourseDerivedAccessTests(TestCase):
             for course in yearterm["assigned_playlists"]
             for playlist in course["playlists"]
         ]
-        self.assertIn(self.playlist.pk, listed)
-        self.assertNotIn(unpublished.pk, listed)
-        self.assertNotIn(archived.pk, listed)
+        self.assertEqual(listed, [self.playlist.pk])
+        assigned_playlists = response.context["assigned_courses_by_yearterm"][0][
+            "assigned_playlists"
+        ]
+        self.assertEqual(
+            [
+                (group["course_name"], [p["pk"] for p in group["playlists"]])
+                for group in assigned_playlists
+            ],
+            [
+                (str(self.course), [self.playlist.pk]),
+                ("Individually assigned playlists", []),
+            ],
+        )
 
 
 class ResourceAccessTests(TestCase):

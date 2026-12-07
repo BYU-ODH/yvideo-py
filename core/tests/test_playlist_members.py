@@ -17,8 +17,10 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from core.factories import CourseFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
+from core.factories import UserCourseFactory
 from core.factories import UserFactory
 from core.models import PlaylistRole
 from core.models import PlaylistUserAccess
@@ -446,6 +448,10 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
 
     def test_a_student_assigned_only_in_a_past_semester_cannot_view_the_playlist(self):
         self.add_student(self.outsider, self.past_yearterm)
+        # Term groups require enrollment, but not in a course linked to the playlist.
+        unrelated_course = CourseFactory(yearterm=self.yearterm)
+        for user in (self.outsider, self.student):
+            UserCourseFactory(user=user, course=unrelated_course)
 
         for user, expected_status in ((self.outsider, 403), (self.student, 200)):
             with self.subTest(user=user):
@@ -457,6 +463,18 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
                 dashboard = self.client.get(reverse("playlists"))
                 self.assertEqual(
                     [p["pk"] for p in dashboard.context["read_only_grant_playlists"]],
+                    [self.playlist.pk] if expected_status == 200 else [],
+                )
+                yearterms = dashboard.context["assigned_courses_by_yearterm"]
+                self.assertEqual(len(yearterms), 1)
+                individual_groups = [
+                    group
+                    for group in yearterms[0]["assigned_playlists"]
+                    if group["course_name"] == "Individually assigned playlists"
+                ]
+                self.assertEqual(len(individual_groups), 1)
+                self.assertEqual(
+                    [p["pk"] for p in individual_groups[0]["playlists"]],
                     [self.playlist.pk] if expected_status == 200 else [],
                 )
 
