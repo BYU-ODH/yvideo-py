@@ -2,7 +2,7 @@
     <form id="assign-{{ assignment_kind }}-form"
           method="post"
           data-individual-assignment-form
-          {% if assignment_kind == "collaborator" %} data-search-url="{% url 'playlist_collaborator_search' playlist.id %}" action="{% url 'add_playlist_collaborator' playlist.id %}" {% else %} data-search-url="{% url 'playlist_member_search' playlist.id %}" action="{% url 'add_playlist_member' playlist.id %}" {% endif %}>
+          {% if assignment_kind == "collaborator" %} data-search-url="{% url 'playlist_collaborator_search' playlist.id %}" action="{% url 'add_playlist_collaborator' playlist.id %}" {% else %} data-search-url="{% url 'playlist_member_search' playlist.id %}" action="{% url 'add_playlist_student' playlist.id %}" {% endif %}>
         {% csrf_token %}
         <div data-assignment-form-errors
              role="alert"

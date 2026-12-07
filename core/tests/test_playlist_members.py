@@ -53,7 +53,7 @@ class PlaylistMemberTestCase(TestCase):
         self.yearterm = estimate_current_yearterm()
 
     def add_url(self):
-        return reverse("add_playlist_member", args=[self.playlist.pk])
+        return reverse("add_playlist_student", args=[self.playlist.pk])
 
     def collaborator_add_url(self):
         return reverse("add_playlist_collaborator", args=[self.playlist.pk])

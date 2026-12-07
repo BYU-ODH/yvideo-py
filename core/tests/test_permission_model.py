@@ -172,7 +172,7 @@ class CourseDerivedAccessTests(TestCase):
         listed = [
             playlist["pk"]
             for yearterm in response.context["assigned_courses_by_yearterm"]
-            for course in yearterm["playlists_by_course"]
+            for course in yearterm["assigned_playlists"]
             for playlist in course["playlists"]
         ]
         self.assertIn(self.playlist.pk, listed)

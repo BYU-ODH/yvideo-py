@@ -63,9 +63,9 @@ urlpatterns = [
         name="playlist_member_search",
     ),
     path(
-        "playlists/<int:playlist_id>/members/add/",
-        views.add_playlist_member,
-        name="add_playlist_member",
+        "playlists/<int:playlist_id>/students/add/",
+        views.add_playlist_student,
+        name="add_playlist_student",
     ),
     path(
         "playlists/<int:playlist_id>/collaborators/search/",

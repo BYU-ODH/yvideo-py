@@ -55,7 +55,7 @@
                 {% for yearterm in assigned_courses_by_yearterm %}
                     <h3 class="yearterm-courses-header">{{ yearterm.yearterm_display }}</h3>
                     <div class="yearterm-course-playlists-list column-flex">
-                        {% for course in yearterm.playlists_by_course %}
+                        {% for course in yearterm.assigned_playlists %}
                             <div class="assigned-playlist-group">
                                 <h4>{{ course.course_name }}</h4>
                                 <div class="playlists-list-content course-playlists-list">

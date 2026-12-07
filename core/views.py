@@ -443,7 +443,7 @@ def playlists(request):
     active = active_yearterms()
 
     # organize assigned playlists by yearterm and then by course.
-    playlists_by_course_by_yearterm = []
+    assigned_playlists_by_yearterm = []
     for yearterm in sorted(
         UserCourses.objects.filter(user=request.user, course__yearterm__in=active)
         .values_list("course__yearterm", flat=True)
@@ -452,12 +452,17 @@ def playlists(request):
         user_courses = UserCourses.objects.filter(
             user=request.user, course__yearterm=yearterm
         )
-        playlists_by_course = []
+
+        # hand_assigned_courses =
+
+        # playlists can be assigned to a student by the courses they are enrolled in
+        # or directly by an instructor (auditing, or otherwise)
+        assigned_playlists = []
         for user_course in user_courses:
             course_playlists = Playlist.objects.filter(
                 courses=user_course.course, published=True, archived=False
             )
-            playlists_by_course.append(
+            assigned_playlists.append(
                 {
                     "course_name": user_course.course.__str__(),
                     "playlists": [
@@ -466,10 +471,12 @@ def playlists(request):
                     ],
                 }
             )
-        playlists_by_course_by_yearterm.append(
+        # for course in hand_assigned_courses:
+
+        assigned_playlists_by_yearterm.append(
             {
                 "yearterm_display": display_yearterm(yearterm),
-                "playlists_by_course": playlists_by_course,
+                "assigned_playlists": assigned_playlists,
             }
         )
 
@@ -493,7 +500,7 @@ def playlists(request):
         "is_instructor": request.user.is_instructor,
         "owned_playlists": owned_playlists,
         "collaborator_playlists": collaborator_playlists,
-        "assigned_courses_by_yearterm": playlists_by_course_by_yearterm,
+        "assigned_courses_by_yearterm": assigned_playlists_by_yearterm,
         "read_only_grant_playlists": read_only_grant_playlists,
         # Lab assistants act on an instructor's behalf, so the legacy differences are
         # theirs to know too.
@@ -1021,7 +1028,7 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
 
 @require_POST
 @playlist_write_required
-def add_playlist_member(request, playlist):
+def add_playlist_student(request, playlist):
     """Assign a student without changing any existing direct membership."""
     return _assign_playlist_member(request, playlist)
 
