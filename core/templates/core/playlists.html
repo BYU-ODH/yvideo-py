@@ -54,20 +54,18 @@
             <div class="yearterm-courses-list">
                 {% for yearterm in assigned_courses_by_yearterm %}
                     <h3 class="yearterm-courses-header">{{ yearterm.yearterm_display }}</h3>
-                    <div class="yearterm-course-playlists-list">
+                    <div class="yearterm-course-playlists-list column-flex">
                         {% for course in yearterm.playlists_by_course %}
-                            <div class="course-header row-flex clickable"
-                                 onclick="handleAccordian(this)">
-                                <p>{{ course.course_name }}</p>
-                                <img src="{% static 'img/arrow.svg' %}" class="arrow" alt="">
-                            </div>
-                            <div class="playlists-list-content course-playlists-list accordian-folded">
-                                {% for playlist in course.playlists %}
-                                    {% include "core/partials/landing_page_playlist.html" %}
+                            <div class="assigned-playlist-group">
+                                <h4>{{ course.course_name }}</h4>
+                                <div class="playlists-list-content course-playlists-list">
+                                    {% for playlist in course.playlists %}
+                                        {% include "core/partials/landing_page_playlist.html" %}
 
-                                {% empty %}
-                                    <p>No playlists for {{ course.course_name }}</p>
-                                {% endfor %}
+                                    {% empty %}
+                                        <p>No playlists</p>
+                                    {% endfor %}
+                                </div>
                             </div>
                         {% empty %}
                             <p>None of the courses you're enrolled in for {{ yearterm.yearterm_display }} have assigned playlists.</p>

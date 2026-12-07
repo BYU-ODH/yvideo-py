@@ -1127,10 +1127,6 @@ def test_the_spoofing_states_have_no_a11y_violations(
     page.wait_for_selector("#spoof-warning")
     assert_no_violations(page, "the playlists page while spoofing a student")
 
-    page.locator(".course-header").first.click()
-    page.wait_for_selector(".course-playlists-list:not(.accordian-folded)")
-    assert_no_violations(page, "the assigned-courses accordion, expanded")
-
     page.locator(".playlists-list-content a").first.click()
     page.wait_for_selector("#playlist-video-list")
     assert_no_violations(page, "a playlist as a student sees it")

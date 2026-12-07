@@ -312,19 +312,6 @@ button:hover {
     flex-direction: column;
 }
 
-.accordian-folded {
-    overflow: hidden;
-
-    height: 0;
-    margin: 0 !important; /* eslint-disable-line css/no-important */
-    padding: 0 !important; /* eslint-disable-line css/no-important */
-    border: none !important; /* eslint-disable-line css/no-important */
-}
-
-.turned {
-    transform: rotate(180deg);
-}
-
 .hidden {
     display: none !important; /* eslint-disable-line css/no-important */
 }
@@ -1207,10 +1194,6 @@ button:hover {
 
 .course-header {
     padding: 0 0.5rem;
-}
-
-.course-playlists-list {
-    border-left: 1px solid lightgrey;
 }
 
 /* Left side (sidebar) */
