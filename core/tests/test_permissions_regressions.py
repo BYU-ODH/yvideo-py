@@ -452,8 +452,7 @@ class UnpublishedContentTests(TestCase):
         self.url_draft = ContentFactory(
             playlist=self.playlist,
             resource_file=None,
-            resource=self.resource_file.resource,
-            url="https://example.invalid/video.mp4",
+            url="https://www.youtube.com/watch?v=abcdefghijk",
             published=False,
         )
 

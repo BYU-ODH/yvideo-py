@@ -244,6 +244,7 @@ class ContentAdminForm(forms.ModelForm):
     class Meta:
         model = Content
         fields = "__all__"
+        labels = {"url": "YouTube URL"}
 
     def clean(self):
         # Content.clean() checks the other resource-bound fields, but it runs before
@@ -448,7 +449,13 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
 
     class Meta:
         model = ResourceIntakeRequest
-        exclude = ["owner", "generated_resource"]
+        exclude = [
+            "owner",
+            "generated_resource",
+            "status",
+            "reviewed_at",
+            "denial_reason",
+        ]
         widgets = {
             "date_needed": forms.DateInput(attrs={"type": "date"}),
         }

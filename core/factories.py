@@ -191,7 +191,6 @@ class ContentFactory(factory.django.DjangoModelFactory):
     title = factory.Sequence(lambda n: f"Demo Content {n}")
     playlist = factory.SubFactory(PlaylistFactory)
     resource_file = factory.SubFactory(ResourceFileFactory)
-    resource = factory.SelfAttribute("resource_file.resource")
     overlay = None
     description = ""
     allow_definitions = True
@@ -208,7 +207,7 @@ class ContentFactory(factory.django.DjangoModelFactory):
 
     @factory.post_generation
     def grant_owner_resource_access(self, create, extracted, **kwargs):
-        if not create or not self.playlist or not self.resource:
+        if not create or not self.playlist:
             return
         ResourceAccess.objects.get_or_create(
             user=self.playlist.owner,

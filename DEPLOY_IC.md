@@ -90,9 +90,10 @@ set `LimitRequestBody`, keep it above 16 MB for `/ic/`.
 - Ubuntu with Google Chrome stable from Google's apt repository.
 - Intel graphics: `sudo apt install intel-media-va-driver-non-free vainfo`, then check
   that `vainfo` lists `VAProfileH264High` (and `VAProfileHEVCMain` if HEVC will be used).
-- One user account that both owns the checkout (the deploy user from DEPLOY.md) and
-  logs in automatically to the desktop, so the kiosk unit runs in its graphical session.
-- Screen blanking, screensaver and notifications off:
+- Time zone set to the theater's (`timedatectl`). Showing days, the morning re-hash and
+  `IC_PLAYBACK_HOURS` all use local time.
+- Screen blanking, screensaver and notifications off (run these as `yvideo-ic`, in its
+  desktop session):
   `gsettings set org.gnome.desktop.session idle-delay 0`,
   `gsettings set org.gnome.desktop.screensaver lock-enabled false`,
   `gsettings set org.gnome.desktop.notifications show-banners false`.
@@ -102,6 +103,37 @@ set `LimitRequestBody`, keep it above 16 MB for `/ic/`.
   (Chrome updates come through apt). After any Chrome or driver update, rehearse a
   minute of the next program before it is shown; `sudo apt-mark hold google-chrome-stable`
   is the emergency brake if an update breaks playback.
+
+#### The booth user
+
+One account, `yvideo-ic`, owns the checkout, runs the containers, and logs in to the
+desktop automatically so the kiosk runs in its graphical session. Leave it out of the
+`sudo` group, since anyone at the booth is using its desktop. Run the admin steps from
+your own account:
+
+```bash
+sudo apt install podman systemd-container
+sudo adduser --gecos "Y-video IC booth" yvideo-ic
+sudo loginctl enable-linger yvideo-ic
+sudo install -d -o yvideo-ic -g yvideo-ic /srv/yvideo-ic
+grep yvideo-ic /etc/subuid /etc/subgid   # rootless Podman needs both entries
+```
+
+`adduser` sets a password and adds the subordinate ID ranges. Linger keeps the containers
+and deploy timer running when nobody is logged in. To log in automatically, put this in
+`/etc/gdm3/custom.conf`:
+
+```ini
+[daemon]
+AutomaticLoginEnable=true
+AutomaticLogin=yvideo-ic
+# WaylandEnable=false   # only if the spike settles on Xorg
+```
+
+Run every later booth step as `yvideo-ic`, in a terminal in its desktop session or from
+`sudo machinectl shell --uid=yvideo-ic`.
+Clone to `/srv/yvideo-ic/yvideo-py` and create `.env` and `secret_settings.py` as in
+DEPLOY.md steps 2–4, with the values below.
 
 ### 2. The spike: do this before the first showing
 
@@ -124,6 +156,9 @@ With the largest real master IC expects:
 `.env`:
 
 ```bash
+DEPLOY_USER=yvideo-ic
+APP_NAME=yvideo-ic
+HOST_PORT=8001
 IC_BOOTH=1
 IC_CHROME_FLAGS="<flags from the spike>"
 BRANCH=<production's branch>
@@ -132,11 +167,13 @@ BRANCH=<production's branch>
 IC_PLAYBACK_HOURS=12-24
 ```
 
-`yvideo/secret_settings.py`:
+`yvideo/secret_settings.py`, copied from `yvideo/secret_settings_template.py`:
 
 ```python
 DEBUG = False
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+SECRET_KEY = "<unique random value>"
+TIME_ZONE = "America/Denver"  # the theater's
 IS_IC_INSTANCE = True
 IC_PARENT_URL = "https://<production host>"
 IC_SYNC_TOKEN = "<the same value as production's>"
@@ -147,13 +184,13 @@ The booth has no OIDC, no admin and no users; the OIDC and API settings can stay
 ### 4. Install
 
 ```bash
-bash deploy/install_quadlet.sh
+bash deploy/deploy.sh
 bash deploy/install_deploy_timer.sh
-systemctl --user start <app>.service <app>-ic-sync-agent.service
 bash deploy/ic/install_kiosk.sh
 ```
 
-`install_kiosk.sh` installs `<app>-ic-kiosk.service` (Chrome in `--app` mode on the
+`deploy.sh` builds the image, installs the units, and starts `yvideo-ic.service` and
+`yvideo-ic-ic-sync-agent.service`. `install_kiosk.sh` installs `<app>-ic-kiosk.service` (Chrome in `--app` mode on the
 controller) and prints a command to run once with `sudo`, which installs the Chrome
 policy (pop-ups, autoplay, fullscreen and window placement for the kiosk; no sign-in,
 translation or notifications):
@@ -161,6 +198,10 @@ translation or notifications):
 ```bash
 sudo install -D -m 644 var/ic/chrome-policy.json /etc/opt/chrome/policies/managed/ic.json
 ```
+
+Deploys don't touch the kiosk unit or the policy. After changing `IC_CHROME_FLAGS` or
+`HOST_PORT`, run `install_kiosk.sh` again (and the `sudo` command, if `HOST_PORT`
+changed), then `systemctl --user restart yvideo-ic-ic-kiosk.service`.
 
 The booth needs no inbound firewall openings. The kiosk listens on 127.0.0.1 only; being
 userless is safe only because nothing off the booth can reach it.
@@ -213,6 +254,6 @@ controller; it shows live progress and ends in one of:
 
 ## Moving off the Electron IC Player
 
-This PR removes the Electron IC Player (`IC_player/`; it remains in git history). Set up
+The Electron IC Player (`IC_player/`) has been removed; it remains in git history. Set up
 each film in Y-video, upload its master, and rehearse every program on the booth before
 its first showing.
