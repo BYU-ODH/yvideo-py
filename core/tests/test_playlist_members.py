@@ -129,7 +129,7 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            [access.user for access in response.context["individual_accesses"]],
+            [access.user for access in response.context["student_accesses"]],
             [self.student],
         )
         self.assertEqual(
@@ -207,7 +207,7 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
         listed = [
             access.user_id
-            for access in response.context["individual_accesses"]
+            for access in response.context["student_accesses"]
             + response.context["collaborator_accesses"]
         ]
         self.assertNotIn(self.owner.pk, listed)
@@ -321,7 +321,7 @@ class OutsidersAreRefusedTests(PlaylistMemberTestCase):
         login(self.client, self.student)
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("individual_accesses", response.context)
+        self.assertNotIn("student_accesses", response.context)
         self.assertNotContains(response, self.collaborator.get_full_name())
 
     def test_a_stranger_cannot_add_anyone(self):
@@ -479,7 +479,7 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
                 self.assertEqual(
                     [
                         (access.user, access.yearterm)
-                        for access in page.context["individual_accesses"]
+                        for access in page.context["student_accesses"]
                     ],
                     [(self.student, yearterm)],
                 )

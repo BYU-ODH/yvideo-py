@@ -413,11 +413,11 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
     assert_no_violations(page, "the delete-playlist dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    students = page.locator("#assigned-individuals")
+    students = page.locator("#assigned-students")
     students.locator("input[name='search']").fill("prof")
     expect(students.locator("[data-individual-user-id]").first).to_be_visible()
     assert_no_violations(
-        page, "the student search results", include=["#assigned-individuals"]
+        page, "the student search results", include=["#assigned-students"]
     )
 
     dialog_id = "add-assigned-collaborator-modal"

@@ -626,7 +626,7 @@ def _playlist_editing_context(request, playlist):
         for value in sorted({term.yearterm for term in yearterms} | {yearterm})
     ]
 
-    individual_accesses = []
+    student_accesses = []
     collaborator_accesses = []
     accesses = (
         PlaylistUserAccess.objects.filter(playlist=playlist)
@@ -637,7 +637,7 @@ def _playlist_editing_context(request, playlist):
     )
     for access in accesses:
         if access.playlist_role == PlaylistRole.STUDENT:
-            individual_accesses.append(access)
+            student_accesses.append(access)
         elif access.playlist_role == PlaylistRole.COLLABORATOR:
             collaborator_accesses.append(access)
 
@@ -645,7 +645,7 @@ def _playlist_editing_context(request, playlist):
     return {
         "can_administer": can_administer,
         "assigned_courses": get_assigned_courses(playlist, yearterm),
-        "individual_accesses": individual_accesses,
+        "student_accesses": student_accesses,
         "collaborator_accesses": collaborator_accesses,
         "assign_individual_form": AssignIndividualForm(
             playlist=playlist,
@@ -986,7 +986,7 @@ def _member_access_or_404(playlist, access_id):
 
 
 def _assign_playlist_member(request, playlist, *, collaborator=False):
-    assignment_kind = "collaborator" if collaborator else "individual"
+    assignment_kind = "collaborator" if collaborator else "student"
     form = AssignIndividualForm(
         request.POST,
         playlist=playlist,

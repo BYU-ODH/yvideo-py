@@ -1,13 +1,13 @@
 {% load static %}
 
-<div id="{{ membership_list_id|default:'assigned-individuals-list' }}"
+<div id="{{ membership_list_id|default:'assigned-students-list' }}"
      data-playlist-membership-list>
-    {% if individual_accesses and not hide_header %}
+    {% if student_accesses and not hide_header %}
         <div class="playlist-assignment-category-header">
             <p>Name</p>
         </div>
     {% endif %}
-    {% for access in individual_accesses %}
+    {% for access in student_accesses %}
         <div class="assigned-individual row-flex flex-apart-aligned">
             <p class="playlist-assignment-item-lead-p">{{ access.user.netid|default:access.user.username }} - {{ access.user.get_full_name|default:access.user.username }}</p>
             <div class="assigned-course-buttons">

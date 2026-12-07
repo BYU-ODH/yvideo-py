@@ -1434,15 +1434,15 @@ button:hover {
     position: relative;
 }
 
-#assigned-individuals {
+#assigned-students {
     margin-top: 1rem;
 }
 
-#assigned-individuals p {
+#assigned-students p {
     margin: 0;
 }
 
-#assigned-individuals .assignment-search-input {
+#assigned-students .assignment-search-input {
     width: 100%;
     padding: 0.4rem;
     border: 1px solid var(--grey);
@@ -1455,7 +1455,7 @@ button:hover {
     border: none;
 }
 
-#assigned-courses, #assigned-courses-list, #assigned-individuals, #assigned-individuals-list, #assigned-collaborators, #assigned-collaborators-list {
+#assigned-courses, #assigned-courses-list, #assigned-students, #assigned-students-list, #assigned-collaborators, #assigned-collaborators-list {
     display: flex;
     flex-direction: column;
     row-gap: 0.75rem;

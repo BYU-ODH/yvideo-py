@@ -474,7 +474,7 @@ function setupRemoveMember() {
     const button = event.target.closest(".assigned-individual-delete");
     if (!button || button.disabled || requestPending) return;
     removeUrl = button.dataset.removeUrl;
-    const semester = button.closest("#assigned-individuals")
+    const semester = button.closest("#assigned-students")
       ? ` for ${document.getElementById("playlist-semester-selector").selectedOptions[0].textContent.trim()}`
       : "";
     description.textContent = `Remove ${button.dataset.individualName}'s direct access to this playlist${semester}?`;
@@ -513,7 +513,7 @@ function initialize() {
   setupDeletePlaylist();
   setupPlaylistSettings();
   setupAssignCourses();
-  setupAssignMember("assigned-individuals");
+  setupAssignMember("assigned-students");
   setupAssignMember("add-assigned-collaborator-modal");
   setupRemoveMember();
 
