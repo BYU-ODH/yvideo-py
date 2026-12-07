@@ -69,10 +69,13 @@ class Command(BaseCommand):
             "Student and auditor collection access is filtered out because it has no semester. "
             "Their owned collections and collection-specific data are also filtered out. "
             "Legacy global privileges are NOT imported. "
-            "New resource IMDb IDs, resource-file barcodes, and checksums are left NULL. "
+            "Resources no imported content uses are filtered out, along with their files and access rows. "
+            "New resource IMDb IDs (other than YouTube videos'), resource-file barcodes, and checksums are left NULL. "
             "Media fields are empty; legacy file paths and subtitle content are retained in source mappings."
         )
         self._warn_users_without_netid()
+        self._warn_unusable_url_contents(importer.unusable_url_contents)
+        self._warn_untitled_youtube_videos(importer.untitled_youtube_videos)
         self.stdout.write(
             self.style.SUCCESS(
                 "Import committed. Run import_legacy_media to transfer files and subtitles."
@@ -95,5 +98,29 @@ class Command(BaseCommand):
                     f"{len(usernames)} existing user(s) have no netid, so the import "
                     "can't match them to a legacy user. If any of them is a legacy "
                     "user, map them with --user-map: " + ", ".join(usernames)
+                )
+            )
+
+    def _warn_unusable_url_contents(self, contents):
+        if contents:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(contents)} URL-only content(s) were filtered out because their "
+                    "URL is not a usable YouTube video URL (only YouTube links can play "
+                    "without a file):\n"
+                    + "\n".join(
+                        f"  {legacy_id} {title!r}: {url}"
+                        for legacy_id, title, url in contents
+                    )
+                )
+            )
+
+    def _warn_untitled_youtube_videos(self, video_ids):
+        if video_ids:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(video_ids)} YouTube video(s) are named 'Untitled' because "
+                    "YouTube didn't return their title (unreachable, private, or "
+                    "removed): " + ", ".join(sorted(video_ids))
                 )
             )

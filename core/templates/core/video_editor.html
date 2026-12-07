@@ -44,6 +44,8 @@
     </div>
     {# Outside both panels: a dialog inside whichever panel is hidden could not be shown. #}
     {% include "core/partials/modals/save_failed_help.html" with dialog_id="save-failed-help-modal" %}
+    {% include 'core/partials/modals/overlay_options/base_modal.html' with dialog_id="overlay-options-modal" %}
+    {% include 'core/partials/modals/overlay_info.html' with dialog_id="overlay-info-modal" %}
 
     <script type="module" src="{% static 'js/editor.js' %}"></script>
 {% endblock %}

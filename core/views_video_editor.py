@@ -65,6 +65,7 @@ from .utils import ANNOTATION_DESCRIPTIONS
 from .utils import ANNOTATION_ICONS
 from .utils import time2seconds
 from .views import content_details_trail
+from .youtube_utils import retry_untitled_youtube_resource
 from .youtube_utils import youtube_video_id_for_content
 
 logger = logging.getLogger(__name__)
@@ -161,6 +162,7 @@ def return_annotation_if_authorized_and_exists(
 def video_editor(request, content):
     """Main video editor page."""
     try:
+        retry_untitled_youtube_resource(content.resource)
         # Get file key for video streaming
         file_key = request.user.get_resource_filekey(content)
 
@@ -188,9 +190,9 @@ def video_editor(request, content):
             overlay.get_active_annotations_from_tracks() if overlay is not None else []
         )
 
-        annotation_groups = (
-            get_annotation_groups(annotations) if overlay is not None else []
-        )
+        # Built even without an overlay, so the tools are there to reach for; using one
+        # is what prompts the user to pick an overlay.
+        annotation_groups = get_annotation_groups(annotations)
 
         content_source_url = request.user.get_content_source_url(content)
 
@@ -252,8 +254,6 @@ def subtitle_track_choices(content, user):
     how sharing works.
     """
     resource = content.resource
-    if not resource:
-        return []
     attached_ids = set(content.subtitle_tracks.values_list("pk", flat=True))
     # Every track here shares one resource, so check resource access once rather
     # than per track through can_be_read_by().
@@ -1305,10 +1305,6 @@ def create_subtitle_track(request, content):
         data = request.POST
 
     resource = content.resource
-    if resource is None:
-        return JsonResponse(
-            {"error": "This content has no subtitle resource."}, status=400
-        )
 
     create_mode = data.get("create_mode", "empty")
     if create_mode == "copy":
@@ -1400,8 +1396,7 @@ def _subtitle_track_edit_context(request, subtitle, form=None):
         except (TypeError, ValueError, OverflowError):
             content = None
         if content is not None and content.can_be_edited_by(request.user):
-            resource = content.resource
-            if resource is not None and resource.pk == subtitle.resource_id:
+            if content.resource_id == subtitle.resource_id:
                 context["content_id"] = content.pk
     return context
 
@@ -1484,7 +1479,7 @@ def _process_subtitle_track_copy(
     request, content, source, *, copy_form=None, replace=False
 ):
     resource = content.resource
-    if resource is None or source.resource_id != resource.pk:
+    if source.resource_id != resource.pk:
         return forbidden("The subtitle track must belong to this content's resource.")
     if not source.can_be_read_by(request.user):
         return forbidden()
@@ -1874,8 +1869,7 @@ def _delete_or_transfer(request, obj, noun):
 @content_write_required
 def attach_subtitle_track(request, content, subtitle_id):
     subtitle = get_object_or_404(Subtitle, pk=subtitle_id)
-    resource = content.resource
-    if resource is None or subtitle.resource_id != resource.pk:
+    if subtitle.resource_id != content.resource_id:
         return forbidden("The subtitle track must belong to this content's resource.")
     # Read access is enough to use a track, which is what makes sharing work.
     if not subtitle.can_be_read_by(request.user):

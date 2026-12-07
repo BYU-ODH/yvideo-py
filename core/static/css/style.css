@@ -2297,6 +2297,13 @@ dialog .assignment-search-input {
     margin: 0;
 }
 
+.user-view-modal-title {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    justify-content: center;
+}
+
 .user-view-modal-body {
     display: flex;
     flex: 1;

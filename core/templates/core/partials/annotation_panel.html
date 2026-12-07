@@ -8,7 +8,7 @@
                  class="row-flex flex-apart-aligned"
                  data-overlay-id="{{ overlay.id }}">
                 <span id="overlay-title">{{ overlay.name }}</span>
-                {% if can_edit %}
+                {% if overlay and can_edit %}
                     <input id="overlay-title-input"
                            class="hidden"
                            value="{{ overlay.name }}"
@@ -51,7 +51,6 @@
             </div>
         </div>
         {% include 'core/partials/overlay_export_modal.html' with dialog_id='export-overlay' %}
-        {% include 'core/partials/modals/overlay_options/base_modal.html' with dialog_id="overlay-options-modal" %}
 
         {% if can_administer_overlay %}
             {% include 'core/partials/modals/delete_or_transfer.html' with dialog_id="delete-overlay" noun="overlay" object=overlay candidates=overlay_owner_candidates %}
