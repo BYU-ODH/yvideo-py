@@ -2094,6 +2094,7 @@ dialog .assignment-search-input {
 #modal-resource-list {
     column-width: 280px;
     column-gap: 30px;
+    padding: 0.5rem 0;
 }
 
 #modal-resource-list .resource-details {
