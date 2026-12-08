@@ -45,6 +45,7 @@ from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
+from .models import YOUTUBE_RESOURCE_ID_PREFIX
 from .models import Content
 from .models import Playlist
 from .models import PlaylistRole
@@ -59,8 +60,10 @@ from .models import User
 from .models import UserCourses
 from .models import YearTerm
 from .models import active_yearterms
+from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
 from .permissions import content_write_required
+from .permissions import deny
 from .permissions import forbidden
 from .permissions import instructor_required
 from .permissions import lab_assistant_required
@@ -272,8 +275,10 @@ def player(request, content):
     resource_file_key = request.user.get_resource_filekey(content)
     content_source_url = request.user.get_content_source_url(content)
     if not resource_file_key and not content_source_url:
-        return HttpResponse(
-            "User does not have permission to view this content", status=403
+        return deny(
+            request,
+            "User does not have permission to view this content",
+            page_message=NO_ACCESS_PAGE_MESSAGE,
         )
 
     # Editors reach the player through Details' Preview link, so their visits are
@@ -1103,7 +1108,7 @@ def create_content(request, playlist):
 @playlist_write_required
 def create_content_from_youtube_url(request, playlist):
     """Create URL-only Content from a YouTube URL, self-serve (no lab-assistant/
-    admin gate) - see core/youtube.py for the Resource get-or-create logic."""
+    admin gate) - see core/youtube_utils.py for the Resource get-or-create logic."""
     try:
         parsed_data = json.loads(request.body)
         if "title" not in parsed_data or "url" not in parsed_data:
@@ -1141,17 +1146,9 @@ def create_content_from_youtube_url(request, playlist):
         logger.error("Failed to create new content due to missing Playlist")
         return HttpResponseBadRequest()
     except IntegrityError as e:
-        # Resource.name is unique, and the get-or-create above keys on imdb_id, so a Resource
-        # that already carries this video's generated name under a *different* id lands here.
-        # Reported rather than swallowed as a 500: it is fixable (rename the other Resource),
-        # and only an admin can fix it, so the message has to reach someone.
-        logger.error(
-            f"Could not provision a Resource for YouTube video {video_id}: {e}"
-        )
+        logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "A resource already exists under the name this video would use. An "
-            "administrator needs to rename it before this video can be added.",
-            status=409,
+            "This playlist already has content with that title.", status=409
         )
     except Exception as e:
         logger.error(
@@ -1167,9 +1164,10 @@ def render_create_from_resource_resources(request, playlist):
         request,
         "core/partials/resource_list.html",
         {
-            "resources": request.user.accessible_resources().order_by(
-                title_sort("name"), Lower("name_disambiguator"), "pk"
-            )
+            # YouTube videos are added by URL and have no files to pick from.
+            "resources": request.user.accessible_resources()
+            .exclude(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
+            .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
         },
     )
 
@@ -1702,8 +1700,8 @@ def _save_thumbnail(request, item):
         "color": text_color,
         "size": text_size,
     }
-    # Unchanged default text is left unsaved so the tile keeps following renames.
-    if text != thumbnail.default_text():
+    # Default text is left unsaved so the tile keeps following renames.
+    if request.POST.get("use_default_text") != "true":
         thumbnail.text["text"] = text
     thumbnail.save()
     return HttpResponse(status=204)

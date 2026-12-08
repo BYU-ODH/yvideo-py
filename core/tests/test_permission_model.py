@@ -10,6 +10,7 @@ import json
 import time
 
 from django.test import TestCase
+from django.test import modify_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -32,6 +33,7 @@ from core.models import User
 from core.models import YearTerm
 from core.models import active_yearterms
 from core.utils import estimate_current_yearterm
+from core.youtube_utils import get_or_create_youtube_resource
 
 
 class ActiveYeartermsTests(TestCase):
@@ -187,6 +189,7 @@ class ResourceAccessTests(TestCase):
         self.library_resource = ResourceFactory(
             checked_out_from_hbll=True, byu_call_number="PN1997 .G73 2014"
         )
+        self.youtube_resource = get_or_create_youtube_resource("abcdefghijk", "other")
 
     def test_an_explicit_grant_gives_access(self):
         self.assertTrue(self.instructor.can_access_resource(self.granted_resource))
@@ -204,6 +207,14 @@ class ResourceAccessTests(TestCase):
         )
 
         self.assertTrue(self.instructor.can_access_resource(other))
+
+    def test_every_instructor_reaches_a_youtube_resource(self):
+        self.assertTrue(self.instructor.can_access_resource(self.youtube_resource))
+
+    def test_a_student_does_not_reach_a_youtube_resource(self):
+        student = UserFactory(student=True)
+
+        self.assertFalse(student.can_access_resource(self.youtube_resource))
 
     def test_a_student_does_not_reach_a_byu_library_resource(self):
         student = UserFactory(student=True)
@@ -244,7 +255,26 @@ class ResourceAccessTests(TestCase):
     def test_the_library_listing_matches_the_predicate(self):
         visible = set(self.instructor.accessible_resources())
 
-        self.assertEqual(visible, {self.granted_resource, self.library_resource})
+        self.assertEqual(
+            visible,
+            {self.granted_resource, self.library_resource, self.youtube_resource},
+        )
+
+    @modify_settings(
+        MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+    )
+    def test_youtube_videos_are_not_offered_when_creating_content_from_a_resource(
+        self,
+    ):
+        playlist = PlaylistFactory(owner=self.instructor)
+        self.client.force_login(self.instructor)
+
+        response = self.client.get(
+            reverse("render_create_from_resource_resources", args=[playlist.pk])
+        )
+
+        self.assertContains(response, self.library_resource.name)
+        self.assertNotContains(response, "YouTube abcdefghijk")
 
 
 class OverlaySharingTests(TestCase):
@@ -271,6 +301,14 @@ class OverlaySharingTests(TestCase):
         student = UserFactory(student=True)
 
         self.assertFalse(self.overlay.can_be_read_by(student))
+
+    def test_instructors_share_overlays_on_the_same_youtube_video(self):
+        youtube_overlay = OverlayFactory(
+            owner=self.owner,
+            resource=get_or_create_youtube_resource("abcdefghijk", "owner"),
+        )
+
+        self.assertTrue(youtube_overlay.can_be_read_by(UserFactory(instructor=True)))
 
     def test_the_chooser_lists_readable_overlays_and_marks_the_read_only_ones(self):
         from core.views_video_editor import overlay_choices
@@ -425,11 +463,24 @@ class InstructorCapabilityTests(TestCase):
     def test_the_override_makes_an_instructor(self):
         from core.models import PrivilegeLevel
 
-        user = UserFactory(student=True)
-        user.privilege_level_override = PrivilegeLevel.INSTRUCTOR
-        user.save()
+        user = UserFactory(
+            student=True,
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() + timedelta(days=1),
+        )
 
         self.assertTrue(user.is_instructor)
+
+    def test_an_expired_override_grants_nothing(self):
+        from core.models import PrivilegeLevel
+
+        user = UserFactory(
+            student=True,
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() - timedelta(days=1),
+        )
+
+        self.assertFalse(user.is_instructor)
 
     def test_an_admin_is_an_instructor(self):
         self.assertTrue(UserFactory(admin=True).is_instructor)

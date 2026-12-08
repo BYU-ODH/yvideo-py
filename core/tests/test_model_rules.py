@@ -148,6 +148,38 @@ class ContentAdminTests(TestCase):
         content.refresh_from_db()
         self.assertEqual(content.resource_file, library_file)
 
+    def add_url_content(self, url, playlist=None, resource=None):
+        data = {"title": "Clip", "playlist": (playlist or self.playlist).pk, "url": url}
+        if resource is not None:
+            data["resource"] = resource.pk
+        return self.client.post(reverse("admin:core_content_add"), data)
+
+    def test_youtube_content_in_two_playlists_shares_one_resource(self):
+        url = "https://www.youtube.com/watch?v=abcdefghijk"
+        other_playlist = PlaylistFactory()
+
+        self.assertEqual(self.add_url_content(url).status_code, 302)
+        self.assertEqual(self.add_url_content(url, other_playlist).status_code, 302)
+
+        first = self.playlist.contents.get()
+        second = other_playlist.contents.get()
+        self.assertEqual(first.resource, second.resource)
+        self.assertEqual(first.resource.imdb_id, "YTabcdefghijk")
+
+    def test_content_without_a_file_needs_a_youtube_url(self):
+        response = self.add_url_content("https://vimeo.com/12345")
+
+        self.assertContains(response, "needs a YouTube video URL")
+        self.assertFalse(self.playlist.contents.exists())
+
+    def test_youtube_content_cannot_use_another_resource(self):
+        response = self.add_url_content(
+            "https://www.youtube.com/watch?v=abcdefghijk", resource=ResourceFactory()
+        )
+
+        self.assertContains(response, "must use its video&#x27;s resource")
+        self.assertFalse(self.playlist.contents.exists())
+
 
 class StoredFileTests(TestCase):
     def setUp(self):

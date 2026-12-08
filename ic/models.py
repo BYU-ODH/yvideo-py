@@ -129,8 +129,6 @@ class ICProgramItem(models.Model):
         return f"{self.program.name} #{self.position + 1}: {self.content.title}"
 
     def projection_file(self):
-        if not self.content.resource_id:
-            return None
         return ResourceFile.objects.filter(
             resource_id=self.content.resource_id, is_projection_file=True
         ).first()
