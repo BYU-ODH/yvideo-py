@@ -2,8 +2,10 @@ import json
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
 from django.test import modify_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from core.factories import ContentFactory
@@ -62,6 +64,21 @@ class ThumbnailTests(TestCase):
 
         self.assertContains(response, f"{content.title}</span>")
         self.assertNotContains(response, f"{content.resource.name}</span>")
+
+    def test_playlist_page_queries_do_not_grow_with_its_contents(self):
+        ContentFactory(playlist=self.playlist)
+        url = reverse("playlist_info", args=[self.playlist.pk])
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(url)
+            return len(queries)
+
+        baseline = count_queries()
+        self.save_content_thumbnail(ContentFactory(playlist=self.playlist))
+        ContentFactory(playlist=self.playlist)
+
+        self.assertEqual(count_queries(), baseline)
 
     def save_content_thumbnail(self, content, **overrides):
         return self.client.post(

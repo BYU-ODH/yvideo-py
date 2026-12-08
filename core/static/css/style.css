@@ -317,19 +317,6 @@ button:hover {
     flex-direction: column;
 }
 
-.accordian-folded {
-    overflow: hidden;
-
-    height: 0;
-    margin: 0 !important; /* eslint-disable-line css/no-important */
-    padding: 0 !important; /* eslint-disable-line css/no-important */
-    border: none !important; /* eslint-disable-line css/no-important */
-}
-
-.turned {
-    transform: rotate(180deg);
-}
-
 .hidden {
     display: none !important; /* eslint-disable-line css/no-important */
 }
@@ -1241,14 +1228,6 @@ button:hover {
     opacity: 0.6;
 }
 
-.course-header {
-    padding: 0 0.5rem;
-}
-
-.course-playlists-list {
-    border-left: 1px solid lightgrey;
-}
-
 /* Left side (sidebar) */
 .playlist-username {
     margin: 0;
@@ -1437,16 +1416,16 @@ button:hover {
     margin: 0;
 }
 
-#publishing-details .publishing-course-columns, #publishing-details .assigned-individual {
+#publishing-details .publishing-course-columns, #publishing-details .assigned-member {
     padding: 0.5rem 0.5rem 0.5rem 1rem;
 }
 
-#publishing-details .semester-course, #publishing-details .assigned-individual {
+#publishing-details .semester-course, #publishing-details .assigned-member {
     background-color: #d9d9d9;
 }
 
-#publishing-details .assigned-individual .playlist-assignment-item-lead-p,
-#publishing-details .assigned-individual .assigned-course-buttons {
+#publishing-details .assigned-member .playlist-assignment-item-lead-p,
+#publishing-details .assigned-member .assigned-course-buttons {
     margin: 0;
 }
 
@@ -1487,15 +1466,15 @@ button:hover {
     position: relative;
 }
 
-#assigned-individuals {
+#assigned-students {
     margin-top: 1rem;
 }
 
-#assigned-individuals p {
+#assigned-students p {
     margin: 0;
 }
 
-#assigned-individuals .assignment-search-input {
+#assigned-students .assignment-search-input {
     width: 100%;
     padding: 0.4rem;
     border: 1px solid var(--grey);
@@ -1508,7 +1487,7 @@ button:hover {
     border: none;
 }
 
-#assigned-courses, #assigned-courses-list, #assigned-individuals, #assigned-individuals-list, #assigned-collaborators, #assigned-collaborators-list {
+#assigned-courses, #assigned-courses-list, #assigned-students, #assigned-students-list, #assigned-collaborators, #assigned-collaborators-list {
     display: flex;
     flex-direction: column;
     row-gap: 0.75rem;
@@ -1527,14 +1506,14 @@ button:hover {
     margin-bottom: 0;
 }
 
-.semester-course, .assigned-individual, .assigned-collaborator {
+.semester-course, .assigned-member, .assigned-collaborator {
     padding-top: 5px;
     padding-bottom: 5px;
     border-radius: 8px;
     background-color: var(--selectable-grey);
 }
 
-.assigned-individual p, .assigned-collaborator p {
+.assigned-member p, .assigned-collaborator p {
     margin-top: 0;
     margin-bottom: 0;
 }
@@ -1680,6 +1659,7 @@ dialog .assignment-search-input {
 
 #playlist-lower-content {
     column-gap: 2rem;
+    padding-bottom: 1rem;
 }
 
 #playlist-lower-content h2 {

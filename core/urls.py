@@ -58,14 +58,14 @@ urlpatterns = [
         name="update_playlist_name",
     ),
     path(
-        "playlists/<int:playlist_id>/members/search/",
-        views.playlist_member_search,
-        name="playlist_member_search",
+        "playlists/<int:playlist_id>/students/search/",
+        views.playlist_student_search,
+        name="playlist_student_search",
     ),
     path(
-        "playlists/<int:playlist_id>/members/add/",
-        views.add_playlist_member,
-        name="add_playlist_member",
+        "playlists/<int:playlist_id>/students/add/",
+        views.add_playlist_student,
+        name="add_playlist_student",
     ),
     path(
         "playlists/<int:playlist_id>/collaborators/search/",

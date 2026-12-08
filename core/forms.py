@@ -147,7 +147,7 @@ class AssignCoursesForm(forms.Form):
         return courses
 
 
-class AssignIndividualForm(forms.Form):
+class AssignMemberForm(forms.Form):
     yearterm = forms.CharField(
         widget=forms.HiddenInput,
         validators=[YEARTERM_VALIDATOR],

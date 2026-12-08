@@ -1471,24 +1471,37 @@ class Thumbnail(models.Model):
 
     @classmethod
     def for_item(cls, item):
-        """The saved thumbnail for a Playlist or Content, or an unsaved default.
+        return cls.for_items([item])[0]
 
-        The image bytes are left out because tiles fetch them separately.
+    @classmethod
+    def for_items(cls, items):
+        """The saved thumbnail for each Playlist or Content, or an unsaved default.
+
+        All items must be the same kind. The image bytes are left out because tiles
+        fetch them separately.
         """
-        field = cls.field_for(item)
-        thumbnail = (
-            cls.objects.defer("image")
+        if not items:
+            return []
+        field = cls.field_for(items[0])
+        saved = {
+            getattr(thumbnail, f"{field}_id"): thumbnail
+            for thumbnail in cls.objects.defer("image")
             .annotate(has_image=models.Q(image__isnull=False))
-            .filter(**{field: item})
-            .first()
-        )
-        if thumbnail is None:
-            thumbnail = cls(
-                background_color=THUMBNAIL_COLORS[item.pk % len(THUMBNAIL_COLORS)][1]
-            )
-            thumbnail.has_image = False
-        setattr(thumbnail, field, item)
-        return thumbnail
+            .filter(**{f"{field}__in": items})
+        }
+        thumbnails = []
+        for item in items:
+            thumbnail = saved.get(item.pk)
+            if thumbnail is None:
+                thumbnail = cls(
+                    background_color=THUMBNAIL_COLORS[item.pk % len(THUMBNAIL_COLORS)][
+                        1
+                    ]
+                )
+                thumbnail.has_image = False
+            setattr(thumbnail, field, item)
+            thumbnails.append(thumbnail)
+        return thumbnails
 
     @property
     def image_url(self):
