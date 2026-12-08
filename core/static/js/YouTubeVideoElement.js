@@ -11,7 +11,7 @@
 // which is the difference between annotations that follow a scrub and
 // annotations that silently describe the wrong frame.
 
-import { animateDuringPlayback } from "./utils.js";
+import { animateDuringPlayback, drawCues } from "./utils.js";
 
 const IFRAME_API_SRC = "https://www.youtube.com/iframe_api";
 const POLL_INTERVAL_MS = 250;
@@ -140,7 +140,7 @@ export class YouTubeVideoElement extends HTMLElement {
     this._defaultTrackHonored = false;
     this._shownCues = [];
     this._captionLayer = document.createElement("div");
-    this._captionLayer.className = "youtube-video-captions";
+    this._captionLayer.className = "caption-layer";
 
     new MutationObserver(() => this._syncTextTracks()).observe(this, { childList: true });
     // Every frame during playback rather than on the 250ms timeupdate, so cues appear when
@@ -557,11 +557,7 @@ export class YouTubeVideoElement extends HTMLElement {
     }
     if (sameCues(shownCues, this._shownCues)) return;
     this._shownCues = shownCues;
-    this._captionLayer.replaceChildren(...shownCues.map((cue) => {
-      const line = document.createElement("div");
-      line.append(cue.getCueAsHTML());
-      return line;
-    }));
+    drawCues(this._captionLayer, shownCues);
   }
 
   set src(_value) {

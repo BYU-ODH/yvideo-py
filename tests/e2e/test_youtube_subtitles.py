@@ -1,5 +1,7 @@
 """Y-Video's own subtitle tracks on YouTube-backed content, run against the fake IFrame API."""
 
+import re
+
 from django.core.files.uploadedfile import SimpleUploadedFile
 from playwright.sync_api import expect
 import pytest
@@ -63,7 +65,7 @@ def test_captions_follow_the_playhead(fake_youtube, live_server, youtube_content
         live_server,
         _youtube_content_with_track(youtube_content, "YouTube Captions"),
     )
-    captions = page.locator(".youtube-video-captions")
+    captions = page.locator(".caption-layer")
 
     expect(page.locator(".captions-btn-wrapper")).to_be_visible()
 
@@ -143,3 +145,32 @@ def test_track_names_are_shown_as_text(
     option = page.locator(".caption-option.available-track")
     expect(option).to_contain_text(name)
     assert page.evaluate("() => window.injected") is None
+
+
+def test_captions_show_over_a_blank(fake_youtube, live_server, youtube_content, page):
+    _open_player(
+        page,
+        live_server,
+        _youtube_content_with_track(youtube_content, "YouTube Blank"),
+    )
+    page.evaluate(
+        """() => window.videoPlayer.loadData({annotations: [
+            {type: 'blank', start: 0, end: 5},
+            {type: 'screenBlur', start: 0, end: 5},
+        ]})"""
+    )
+
+    _seek(page, 1.5)
+    expect(page.locator("youtube-video")).to_have_class(re.compile(r"\bblanked\b"))
+    expect(page.locator(".caption-layer")).to_have_text("Hello there")
+    filters = page.evaluate(
+        """() => {
+            const filterOf = (selector) => getComputedStyle(document.querySelector(selector)).filter;
+            return {
+                player: filterOf('youtube-video'),
+                iframe: filterOf('youtube-video > iframe'),
+                captions: filterOf('youtube-video > .caption-layer'),
+            };
+        }"""
+    )
+    assert filters == {"player": "none", "iframe": "brightness(0)", "captions": "none"}
