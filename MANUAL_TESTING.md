@@ -86,9 +86,8 @@ proves nothing about iOS.
       blur is **still composited and still aligned** with the video. If the annotation box is ever
       offset, this transition is where it will show. (iPad uses the real Fullscreen API.)
 - [ ] Leave fullscreen. Still aligned.
-- [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen on its own.
-      Turn it upright: it leaves. The blur stays aligned throughout and tracks the
-      letterbox/pillarbox padding rather than the element box.
+- [ ] Out of fullscreen, turn the phone sideways and back. The video and title stay visible
+      without entering fullscreen, and the blur stays aligned with the picture.
 
 ---
 
@@ -433,13 +432,12 @@ nothing about whether Chrome honours the lock or whether the upright angles feel
       watch lying on your back. Fullscreen should **not** end. (Watching while lying on your
       side holds the phone upright relative to gravity, so it may end, as in the YouTube
       app with auto-rotate on.)
-- [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen (Chrome may
-      show its address bar). Turn it upright: it leaves.
+- [ ] Out of fullscreen, turn the phone sideways and back. The video and title fit in both
+      orientations without entering fullscreen. Check with Chrome's address bar visible.
 - [ ] With a **vertical** video (taller than wide), hold the phone sideways and tap
       fullscreen. The screen turns upright and stays in fullscreen.
 - [ ] Still with the vertical video, tap the button to leave while holding the phone sideways:
-      fullscreen does not come straight back. Enter again, turn the phone upright to watch, leave,
-      then turn the phone sideways: it enters fullscreen.
+      fullscreen does not come straight back. The video and title are visible in the page.
 - [ ] In the video editor, turning the phone sideways does **not** enter fullscreen.
 - [ ] In split-screen, resizing the browser's half does **not** enter fullscreen.
 

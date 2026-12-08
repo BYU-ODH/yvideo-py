@@ -32,6 +32,14 @@ export function applyRect(element, rect) {
   element.style.height = `${rect.height}%`;
 }
 
+export function applyBlurMaskRect(mask, rect) {
+  applyRect(mask, rect);
+  // Sometimes the width of the annotation box will be rounded such that a
+  // full screen blur will not cover the final 1px column on the right end
+  // of a video.
+  if (rect.width === 100) mask.style.width = "calc(100% + 1px)";
+}
+
 export function drawCues(layer, cues) {
   layer.replaceChildren(...cues.map((cue) => {
     const line = document.createElement("div");

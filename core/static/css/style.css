@@ -2474,6 +2474,42 @@ dialog .assignment-search-input {
     margin-top: clamp(1rem, 5vw, 5rem);
 }
 
+@media (width <= 820px), (height <= 500px), (pointer: coarse) {
+    .player-page {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+
+        /* Let the page scroll instead of collapsing the player in very short viewports. */
+        grid-template-rows: minmax(8rem, 1fr) auto;
+
+        width: 100%;
+        height: calc(100dvh - var(--site-header-height, var(--header-height)));
+        margin: 0;
+    }
+
+    .player-page > .annotation-player-container {
+        min-height: 0;
+        background-color: black;
+    }
+
+    .player-page .video-wrapper {
+        /* Stretch around the subtitle sidebar's margin instead of overflowing the player. */
+        width: auto;
+        min-height: 0;
+    }
+
+    .player-page > .video-title {
+        /* Keep this in the title row even when fullscreen takes the player out of flow. */
+        grid-row: 2;
+        padding-inline: 1rem;
+        overflow-wrap: anywhere;
+    }
+
+    .player-page .video-title h2 {
+        margin-block: 0.5rem;
+    }
+}
+
 .content-setting-toggles {
     display: grid;
     grid-template-columns: max-content max-content 1fr;

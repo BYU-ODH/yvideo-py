@@ -1,5 +1,5 @@
 import { SubtitleSidebar } from "./SubtitleSidebar.js";
-import { formatSecondsToString, animateDuringPlayback, drawCues } from "./utils.js";
+import { formatSecondsToString, animateDuringPlayback, applyBlurMaskRect, drawCues } from "./utils.js";
 import { contentRect, rectAtTime } from "./video-geometry.js";
 
 export class AnnotationPlayer {
@@ -78,6 +78,7 @@ export class AnnotationPlayer {
 
     this.allowFastPlayback = options.allowFastPlayback !== false;
     this.editorMode = options.editorMode === true;
+    this.keepInlineOnRotate = options.keepInlineOnRotate === true;
     // Ignore allow_captions restriction in editor mode so subtitles can still be edited/previewed.
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
     // Ignore clips_only restriction in editor mode.
@@ -859,10 +860,7 @@ export class AnnotationPlayer {
           }
           blur.dataset["annotationId"] = a.id;
           blur.dataset["annotationType"] = a.type;
-          blur.style.left = rect.x + "%";
-          blur.style.top = rect.y + "%";
-          blur.style.width = rect.width + "%";
-          blur.style.height = rect.height + "%";
+          applyBlurMaskRect(blur, rect);
           break;
         }
         case "comment":
@@ -1389,6 +1387,7 @@ export class AnnotationPlayer {
     // Our own lock turned the screen, not the user.
     if (this._lockedOrientation || performance.now() < this._ignoreRotationsUntil) return;
     const landscape = screen.orientation.type.startsWith('landscape');
+    if (landscape && this.keepInlineOnRotate) return;
     if (landscape !== this.state.fullscreen) this.toggleFullscreen(false);
   }
 
@@ -1846,8 +1845,8 @@ export class AnnotationPlayer {
     if (this.controls.fullscreenBtn) {
       this.controls.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
 
-      // Like phone video apps: turning the phone sideways enters fullscreen, turning it upright
-      // leaves. Not in the editor, where landscape is just a roomier editing layout.
+      // Turning a phone upright can leave fullscreen. Some players also enter when turned
+      // sideways. The editor keeps its layout in either orientation.
       const isPhone = window.matchMedia('(pointer: coarse)').matches &&
         Math.min(screen.width, screen.height) <= 500;
       if (isPhone && !this.editorMode) {
