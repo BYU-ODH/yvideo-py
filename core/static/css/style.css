@@ -67,10 +67,15 @@ input, textarea, select, option, button {
     font-size: inherit;
 }
 
+html {
+    scroll-padding-top: var(--site-header-height, var(--header-height));
+}
+
+/* The sticky header stays pinned only while body is on screen, so body must grow with the page. */
 body {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    min-height: 100vh;
 }
 
 dialog {
@@ -239,6 +244,12 @@ button:hover {
     color: var(--red);
 }
 
+.resource-intake-error-message {
+    max-width: 320px;
+    margin: 0.25rem 0 0;
+    color: var(--red);
+}
+
 .clips-only-warning {
     padding: 12px 16px;
     border: 1px solid var(--red);
@@ -306,19 +317,6 @@ button:hover {
     flex-direction: column;
 }
 
-.accordian-folded {
-    overflow: hidden;
-
-    height: 0;
-    margin: 0 !important; /* eslint-disable-line css/no-important */
-    padding: 0 !important; /* eslint-disable-line css/no-important */
-    border: none !important; /* eslint-disable-line css/no-important */
-}
-
-.turned {
-    transform: rotate(180deg);
-}
-
 .hidden {
     display: none !important; /* eslint-disable-line css/no-important */
 }
@@ -360,7 +358,7 @@ button:hover {
 /* Django messages */
 #django-messages-container {
     position: fixed;
-    z-index: 10;
+    z-index: 101;
     top: 4rem;
     right: 4rem;
 
@@ -940,8 +938,6 @@ button:hover {
 }
 
 .sidebar-toggle {
-    cursor: pointer;
-
     z-index: 1001;
     right: 0;
 
@@ -949,10 +945,14 @@ button:hover {
     flex-direction: column;
     flex-shrink: 0;
     justify-content: center;
+}
 
+/* Sharing one box keeps the sidebar's X exactly on the hamburger it replaces. */
+.sidebar-toggle,
+#sidebar-close {
+    cursor: pointer;
     padding: 0.5rem 0.15rem 0.5rem 0.65rem;
     border: none;
-
     background: none;
 }
 
@@ -1012,7 +1012,10 @@ button:hover {
     left: calc(100% - var(--side-bar-width));
     transform: translateX(1000%);
 
+    overflow-y: auto;
+
     width: var(--side-bar-width);
+    max-height: 100dvh;
     padding: 1rem;
 
     background-color: white;
@@ -1039,10 +1042,36 @@ button:hover {
     background: none;
 }
 
+/* The size of the hamburger's bars, so both icons fill the same box. */
 #sidebar-close {
     position: absolute;
-    top: 1rem;
-    right: 1rem;
+
+    display: grid;
+    place-items: center;
+
+    box-sizing: content-box;
+    width: 25px;
+    height: 17px;
+}
+
+#sidebar-close::before,
+#sidebar-close::after {
+    content: "";
+
+    grid-area: 1 / 1;
+
+    width: 25px;
+    height: 0;
+    border-top: 3px solid black;
+    border-radius: 2px;
+}
+
+#sidebar-close::before {
+    transform: rotate(45deg);
+}
+
+#sidebar-close::after {
+    transform: rotate(-45deg);
 }
 
 .main-content {
@@ -1197,14 +1226,6 @@ button:hover {
     width: 1.25rem;
     height: 1.25rem;
     opacity: 0.6;
-}
-
-.course-header {
-    padding: 0 0.5rem;
-}
-
-.course-playlists-list {
-    border-left: 1px solid lightgrey;
 }
 
 /* Left side (sidebar) */
@@ -1395,16 +1416,16 @@ button:hover {
     margin: 0;
 }
 
-#publishing-details .publishing-course-columns, #publishing-details .assigned-individual {
+#publishing-details .publishing-course-columns, #publishing-details .assigned-member {
     padding: 0.5rem 0.5rem 0.5rem 1rem;
 }
 
-#publishing-details .semester-course, #publishing-details .assigned-individual {
+#publishing-details .semester-course, #publishing-details .assigned-member {
     background-color: #d9d9d9;
 }
 
-#publishing-details .assigned-individual .playlist-assignment-item-lead-p,
-#publishing-details .assigned-individual .assigned-course-buttons {
+#publishing-details .assigned-member .playlist-assignment-item-lead-p,
+#publishing-details .assigned-member .assigned-course-buttons {
     margin: 0;
 }
 
@@ -1445,15 +1466,15 @@ button:hover {
     position: relative;
 }
 
-#assigned-individuals {
+#assigned-students {
     margin-top: 1rem;
 }
 
-#assigned-individuals p {
+#assigned-students p {
     margin: 0;
 }
 
-#assigned-individuals .assignment-search-input {
+#assigned-students .assignment-search-input {
     width: 100%;
     padding: 0.4rem;
     border: 1px solid var(--grey);
@@ -1466,7 +1487,7 @@ button:hover {
     border: none;
 }
 
-#assigned-courses, #assigned-courses-list, #assigned-individuals, #assigned-individuals-list, #assigned-collaborators, #assigned-collaborators-list {
+#assigned-courses, #assigned-courses-list, #assigned-students, #assigned-students-list, #assigned-collaborators, #assigned-collaborators-list {
     display: flex;
     flex-direction: column;
     row-gap: 0.75rem;
@@ -1485,14 +1506,14 @@ button:hover {
     margin-bottom: 0;
 }
 
-.semester-course, .assigned-individual, .assigned-collaborator {
+.semester-course, .assigned-member, .assigned-collaborator {
     padding-top: 5px;
     padding-bottom: 5px;
     border-radius: 8px;
     background-color: var(--selectable-grey);
 }
 
-.assigned-individual p, .assigned-collaborator p {
+.assigned-member p, .assigned-collaborator p {
     margin-top: 0;
     margin-bottom: 0;
 }
@@ -1638,6 +1659,7 @@ dialog .assignment-search-input {
 
 #playlist-lower-content {
     column-gap: 2rem;
+    padding-bottom: 1rem;
 }
 
 #playlist-lower-content h2 {
@@ -1749,13 +1771,15 @@ dialog .assignment-search-input {
 
 /* Header */
 .site-header {
-    position: relative;
-    z-index: 1;
+    position: sticky;
+    z-index: 100;
+    top: 0;
 
     flex-shrink: 0;
 
     min-height: var(--header-height);
 
+    background-color: white;
     box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
@@ -1830,16 +1854,37 @@ dialog .assignment-search-input {
 
 /* resource content intake styles */
 
+.request-table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.5rem 0 1.5rem;
+}
+
+.request-table th,
+.request-table td {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.request-table th {
+    border-bottom: 2px solid var(--dark-grey);
+}
+
+.request-table tbody tr {
+    background-color: white;
+}
+
+.request-table tbody tr:nth-child(even) {
+    background-color: var(--selectable-grey);
+}
+
 #resource-intake-details > summary {
     cursor: pointer;
 }
 
 #resource-intake-details > summary > h3 {
     display: inline;
-}
-
-#resource-access-form:has(.resource-intake-choice-set input:not(:checked)) #resource-search-results {
-    opacity: 0.6;
 }
 
 #resource-intake-form-wrapper {
@@ -1881,24 +1926,45 @@ dialog .assignment-search-input {
 }
 
 .resource-intake-form-group input,
+.resource-intake-form-group select,
 #resource-search-input {
-    width: 100%;
     max-width: 320px;
     height: 36px;
     padding: 0 10px;
+}
+
+.resource-intake-form-group input,
+.resource-intake-form-group select,
+.resource-intake-form-group textarea,
+#resource-search-input {
+    width: 100%;
     border: 1px solid #00000075;
     border-radius: 4px;
-
     font-size: 1rem;
+}
+
+.resource-intake-form-group textarea {
+    max-width: 660px;
+    padding: 8px 10px;
 }
 
 .resource-intake-form-group input[type="date"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
 }
 
+/* Filling column by column keeps tab order down the left column first,
+   while shared rows keep the two columns' fields lined up. */
 .resource-intake-group-set {
-    flex-wrap: wrap;
-    gap: 1.5rem 60px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    gap: 1rem 60px;
+}
+
+/* Matches the info button's height so every label in the grid is the same
+   height and the inputs line up across columns. */
+.resource-intake-group-set .resource-intake-form-group > label {
+    line-height: 24px;
 }
 
 .resource-intake-choice-set {
@@ -2046,6 +2112,7 @@ dialog .assignment-search-input {
 #modal-resource-list {
     column-width: 280px;
     column-gap: 30px;
+    padding: 0.5rem 0;
 }
 
 #modal-resource-list .resource-details {
@@ -2270,6 +2337,13 @@ dialog .assignment-search-input {
     margin: 0;
 }
 
+.user-view-modal-title {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    justify-content: center;
+}
+
 .user-view-modal-body {
     display: flex;
     flex: 1;
@@ -2380,6 +2454,16 @@ dialog .assignment-search-input {
     box-shadow: 3px 6px 10px #00000050;
 }
 
+/* Several rows share one popover, so it anchors to whichever button opened it,
+   and these buttons leave the shared anchor name to the page's other info button. */
+.pending-info-button {
+    anchor-name: none;  /* eslint-disable-line css/use-baseline */
+}
+
+.pending-info-popover {
+    position-anchor: auto;  /* eslint-disable-line css/use-baseline */
+}
+
 /* content styles */
 #content-details-video-player, .player-page {
     width: min(100%, max(48vw, 40rem));
@@ -2466,6 +2550,11 @@ dialog .assignment-search-input {
 }
 
 @media (width <= 640px) {
+    .resource-intake-group-set {
+        grid-auto-flow: row;
+        grid-template-rows: none;
+    }
+
     .add-video-modal-columns {
         flex-direction: column;
         row-gap: 1.5rem;
@@ -2718,6 +2807,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
     align-items: center;
 }
 
+.thumbnail-text-group {
+    padding: 0.75rem;
+    border: 1px solid var(--light-grey);
+    border-radius: 8px;
+    background-color: #f4f5f5;
+}
+
 #thumbnail-text {
     flex: 1;
 
@@ -2729,6 +2825,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     /* Two lines of text plus the padding and border every dialog input gets. */
     min-height: calc(2lh + 20px);
+}
+
+#thumbnail-text:disabled {
+    cursor: not-allowed;
+    border-color: var(--light-grey);
+    color: var(--dark-grey);
+    background-color: transparent;
 }
 
 #thumbnail-video {

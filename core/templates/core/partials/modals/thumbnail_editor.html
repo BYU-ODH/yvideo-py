@@ -114,9 +114,29 @@
                 </fieldset>
                 <fieldset class="column-flex">
                     <legend>Text</legend>
-                    <div class="row-flex thumbnail-field">
-                        <label for="thumbnail-text">Text</label>
-                        <textarea id="thumbnail-text" name="text" maxlength="100">{{ settings.text }}</textarea>
+                    <div class="column-flex thumbnail-text-group">
+                        <div class="row-flex thumbnail-field">
+                            <label for="thumbnail-use-default-text">
+                                {% if thumbnail.playlist_id %}Use playlist name{% else %}Use content title{% endif %}
+                            </label>
+                            <button type="button"
+                                    id="thumbnail-use-default-text"
+                                    class="setting-toggle"
+                                    role="switch"
+                                    aria-checked="{{ thumbnail.uses_default_text|yesno:'true,false' }}"
+                                    data-default-text="{{ thumbnail.default_text }}">
+                                <span class="setting-toggle-track" aria-hidden="true">
+                                    <span class="setting-toggle-peg"></span>
+                                </span>
+                            </button>
+                        </div>
+                        <div class="row-flex thumbnail-field">
+                            <label for="thumbnail-text">Text</label>
+                            <textarea id="thumbnail-text"
+                                      name="text"
+                                      maxlength="100"
+                                      {% if thumbnail.uses_default_text %}disabled{% endif %}>{{ settings.text }}</textarea>
+                        </div>
                     </div>
                     {% include "core/partials/thumbnail_palette.html" with label_id="thumbnail-text-color-label" name="text_color" colors=text_palette current=settings.color %}
 

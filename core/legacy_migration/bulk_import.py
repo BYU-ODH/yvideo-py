@@ -9,7 +9,6 @@ import math
 from pathlib import Path
 import re
 import sqlite3
-from urllib.parse import urlparse
 
 from django.core.exceptions import ValidationError
 from django.db import connection
@@ -32,7 +31,11 @@ from ..models import ResourceAccess
 from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
+from ..models import default_override_expiry
 from ..utils import normalize_whitespace
+from ..youtube_utils import UNTITLED_NAME
+from ..youtube_utils import get_or_create_youtube_resource
+from ..youtube_utils import parse_youtube_video_id
 from . import LEGACY_USERNAME_PREFIX
 from .annotations import annotation_model_for_type
 from .annotations import import_annotations
@@ -179,6 +182,8 @@ class LegacyBulkImporter:
             for name in REQUIRED_COLUMNS
         }
         self.skipped_users = {}
+        self.unusable_url_contents = []
+        self.untitled_youtube_videos = set()
         self._overlay_has_retired_column = None
         self.context = "configuration"
 
@@ -215,6 +220,7 @@ class LegacyBulkImporter:
             self.user_map = user_map
             self._filter_excluded_users()
             self._filter_excluded_owned_collections()
+            self._filter_unreferenced_resources()
             self._expand_course_sections()
             with transaction.atomic(durable=True):
                 self._transfer()
@@ -409,6 +415,27 @@ class LegacyBulkImporter:
             for identifier in identifiers:
                 del self.rows[table][identifier]
             self.counts[table]["skipped"] += len(identifiers)
+
+    def _filter_unreferenced_resources(self):
+        """Leave out resources no imported content uses, with their files and grants.
+
+        YouTube content gets per-video resources instead of its legacy one.
+        """
+        referenced = set()
+        for row in self.rows["contents"].values():
+            if row["collection_id"] not in self.rows["collections"]:
+                continue
+            if parse_youtube_video_id((row["url"] or "").strip()):
+                continue
+            source_file = self.rows["files"].get(row["file_id"])
+            if source_file is not None:
+                referenced.add(source_file["resource_id"])
+            if row["resource_id"] != LEGACY_URL_ONLY_RESOURCE_ID:
+                referenced.add(row["resource_id"])
+        unreferenced = set(self.rows["resources"]) - referenced
+        for identifier in unreferenced:
+            del self.rows["resources"][identifier]
+        self.counts["resources"]["skipped"] += len(unreferenced)
 
     def _expand_course_sections(self):
         courses = {}
@@ -900,7 +927,13 @@ class LegacyBulkImporter:
         # playlists here.
         if owner.privilege_level_override is None and not owner.is_instructor:
             owner.privilege_level_override = PrivilegeLevel.INSTRUCTOR
-            owner.save(update_fields=["privilege_level_override"])
+            owner.privilege_level_override_expires_at = default_override_expiry()
+            owner.save(
+                update_fields=[
+                    "privilege_level_override",
+                    "privilege_level_override_expires_at",
+                ]
+            )
         return self._save(
             Playlist(
                 owner=owner,
@@ -942,11 +975,10 @@ class LegacyBulkImporter:
         resource_id = row["resource_id"]
         file_id = row["file_id"]
         url = (row["url"] or "").strip()
-        host = (urlparse(url).hostname or "").removeprefix("www.").removeprefix("m.")
-        is_youtube_url = host in {"youtube.com", "youtu.be", "youtube-nocookie.com"}
+        video_id = parse_youtube_video_id(url)
         file = None
         resource = self.objects["resources"].get(resource_id)
-        if not is_youtube_url and file_id and file_id != LEGACY_URL_ONLY_RESOURCE_ID:
+        if not video_id and file_id and file_id != LEGACY_URL_ONLY_RESOURCE_ID:
             file = self.objects["files"].get(file_id)
             if file is None:
                 return None, False
@@ -958,16 +990,23 @@ class LegacyBulkImporter:
                 source_file["resource_id"],
             ):
                 return None, False
-        elif not is_youtube_url and resource is not None:
+        elif not video_id and resource is not None:
             candidates = self.source_files_by_version[
                 (resource_id, row["file_version"] or "")
             ]
-            if len(candidates) != 1:
-                return None, False
-            file = self.objects["files"].get(candidates[0]["id"])
-        if file is None and not is_youtube_url:
+            if len(candidates) == 1:
+                file = self.objects["files"].get(candidates[0]["id"])
+        if video_id:
+            # The same video shares one resource across playlists, as in the app.
+            resource = get_or_create_youtube_resource(video_id, playlist.owner.username)
+            if resource.name == UNTITLED_NAME:
+                self.untitled_youtube_videos.add(video_id)
+        elif file is not None:
+            resource = file.resource
+        else:
+            if url:
+                self.unusable_url_contents.append((row["id"], row["title"], url))
             return None, False
-        resource = file.resource if file is not None else resource
         target = self._save(
             Content(
                 playlist=playlist,

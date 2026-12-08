@@ -20,41 +20,58 @@
                     <button class="white-button-with-border" type="submit">Search</button>
                 </form>
                 {% if query %}
-                    <form id="resource-access-form" method="post">
-                        {% csrf_token %}
-                        <input type="hidden" name="q" value="{{ query }}">
-                        {% if any_requestable %}
-                            <p>To request access to a resource below, first agree to the following:</p>
-                            {% include "core/partials/legal_compliance_checkboxes.html" with form=access_form %}
-                        {% endif %}
-                        <ul id="resource-search-results">
+                    <table id="resource-search-results" class="request-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Resource</th>
+                                <th scope="col">IMDb</th>
+                                <th scope="col">Barcodes</th>
+                                <th scope="col">Access</th>
+                            </tr>
+                        </thead>
+                        <tbody>
                             {% for resource in results %}
-                                <li class="resource-search-result">
-                                    <span>{{ resource }}</span>
-                                    {% if resource.imdb_url %}
-                                        <a href="{{ resource.imdb_url }}"
-                                           target="_blank"
-                                           aria-label="{{ resource }} on IMDb">IMDb</a>
-                                    {% endif %}
-                                    {% for resource_file in resource.barcoded_files %}
-                                        <span>Barcode: {{ resource_file.barcode }}</span>
-                                    {% endfor %}
-                                    {% if resource.user_has_access %}
-                                        <span>You already have access.</span>
-                                    {% elif resource.access_requested %}
-                                        <span>Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.</span>
-                                    {% else %}
-                                        <button class="white-button-with-border"
-                                                type="submit"
-                                                formaction="{% url 'request_resource_access' resource.pk %}"
-                                                aria-label="Request access to {{ resource }}">Request access</button>
-                                    {% endif %}
-                                </li>
+                                <tr>
+                                    <td>{{ resource }}</td>
+                                    <td>
+                                        {% if resource.imdb_url %}
+                                            <a href="{{ resource.imdb_url }}"
+                                               target="_blank"
+                                               aria-label="{{ resource }} on IMDb">IMDb</a>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% for resource_file in resource.barcoded_files %}
+                                            {{ resource_file.barcode }}
+                                            {% if not forloop.last %}<br>{% endif %}
+                                        {% endfor %}
+                                    </td>
+                                    <td>
+                                        {% if resource.user_has_access %}
+                                            You already have access.
+                                        {% elif resource.access_requested %}
+                                            Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
+                                        {% else %}
+                                            <button class="white-button-with-border"
+                                                    type="button"
+                                                    command="show-modal"
+                                                    commandfor="request-access-modal"
+                                                    data-action="{% url 'request_resource_access' resource.pk %}"
+                                                    data-resource="{{ resource }}"
+                                                    aria-label="Request access to {{ resource }}">Request access</button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
                             {% empty %}
-                                <li>No resources in Y-Video match "{{ query }}".</li>
+                                <tr>
+                                    <td colspan="4">No resources in Y-Video match "{{ query }}".</td>
+                                </tr>
                             {% endfor %}
-                        </ul>
-                    </form>
+                        </tbody>
+                    </table>
+                    {% if any_requestable %}
+                        {% include "core/partials/modals/request_access.html" with dialog_id="request-access-modal" %}
+                    {% endif %}
                 {% endif %}
             </section>
             {% if query %}
@@ -75,56 +92,62 @@
                         </div>
                         <div>
                             <h3>Request information</h3>
-                            <div class="row-flex resource-intake-group-set">
-                                <div class="column-flex">
-                                    <div class="resource-intake-form-group{% if form.resource_title.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
-                                        {{ form.resource_title }}
-                                    </div>
-                                    <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors %} resource-intake-field-error{% endif %}">
-                                        <div class="label-with-info">
-                                            <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
-                                            <button type="button"
-                                                    class="info-button"
-                                                    popovertarget="title-disambiguator-info"
-                                                    aria-label="About title disambiguator"
-                                                    title="About title disambiguator">
-                                                <span aria-hidden="true">ⓘ</span>
-                                            </button>
-                                            <div id="title-disambiguator-info" class="info-popover" popover>
-                                                <p>
-                                                    The disambiguator is shown in parentheses after the title to tell this resource apart from others with the same or a similar name.
-                                                    For example: <i>Hamlet (1996, Kenneth Branagh)</i>.
-                                                </p>
-                                                <p>Useful details include the release year, director, a starring actor or actress, studio, publisher, or country.</p>
-                                            </div>
-                                        </div>
-                                        {{ form.resource_name_disambiguator }}
-                                    </div>
-                                    <div class="resource-intake-form-group">
-                                        <label for="{{ form.imdb_link.id_for_label }}">IMDb Link (optional)</label>
-                                        {{ form.imdb_link }}
-                                    </div>
-                                    <div class="resource-intake-form-group">
-                                        <label for="{{ form.date_needed.id_for_label }}">Date Needed (min. 5 days required)</label>
-                                        {{ form.date_needed }}
-                                    </div>
+                            <div class="resource-intake-group-set">
+                                <div class="resource-intake-form-group{% if form.resource_title.errors or title_collision_error %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
+                                    {{ form.resource_title }}
+                                    {% if title_collision_error %}
+                                        <p id="title-collision-error" class="resource-intake-error-message">
+                                            Someone has already requested a resource with this title. If yours is a different
+                                            resource, add a title disambiguator, such as the release year or director.
+                                        </p>
+                                    {% endif %}
                                 </div>
-                                <div class="column-flex">
-                                    <div class="resource-intake-form-group{% if form.audio_language.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
-                                        {{ form.audio_language }}
+                                <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or title_collision_error %} resource-intake-field-error{% endif %}">
+                                    <div class="label-with-info">
+                                        <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
+                                        <button type="button"
+                                                class="info-button"
+                                                popovertarget="title-disambiguator-info"
+                                                aria-label="About title disambiguator"
+                                                title="About title disambiguator">
+                                            <span aria-hidden="true">ⓘ</span>
+                                        </button>
+                                        <div id="title-disambiguator-info" class="info-popover" popover>
+                                            <p>
+                                                The disambiguator is shown in parentheses after the title to tell this resource apart from others with the same or a similar name.
+                                                For example: <i>Hamlet (1996, Kenneth Branagh)</i>.
+                                            </p>
+                                            <p>Useful details include the release year, director, a starring actor or actress, studio, publisher, or country.</p>
+                                        </div>
                                     </div>
-                                    <div class="resource-intake-form-group">
-                                        <label for="{{ form.subtitle_language.id_for_label }}">Subtitle Language (optional)</label>
-                                        {{ form.subtitle_language }}
-                                    </div>
-                                    <div class="resource-intake-form-group{% if form.language_notes.errors %} resource-intake-field-error{% endif %}">
-                                        <label for="{{ form.language_notes.id_for_label }}">Other Language (required if "Other" is chosen)</label>
-                                        {{ form.language_notes }}
-                                    </div>
+                                    {{ form.resource_name_disambiguator }}
+                                </div>
+                                <div class="resource-intake-form-group">
+                                    <label for="{{ form.imdb_link.id_for_label }}">IMDb Link (optional)</label>
+                                    {{ form.imdb_link }}
+                                </div>
+                                <div class="resource-intake-form-group">
+                                    <label for="{{ form.date_needed.id_for_label }}">Date Needed (min. 5 days required)</label>
+                                    {{ form.date_needed }}
+                                </div>
+                                <div class="resource-intake-form-group{% if form.audio_language.errors %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
+                                    {{ form.audio_language }}
+                                </div>
+                                <div class="resource-intake-form-group">
+                                    <label for="{{ form.subtitle_language.id_for_label }}">Subtitle Language (optional)</label>
+                                    {{ form.subtitle_language }}
+                                </div>
+                                <div class="resource-intake-form-group{% if form.language_notes.errors %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.language_notes.id_for_label }}">Other Language (required if "Other" is chosen)</label>
+                                    {{ form.language_notes }}
                                 </div>
                             </div>
+                        </div>
+                        <div class="resource-intake-form-group{% if form.special_requests.errors %} resource-intake-field-error{% endif %}">
+                            <label for="{{ form.special_requests.id_for_label }}">Special Requests (optional)</label>
+                            {{ form.special_requests }}
                         </div>
                         <div id="resource-intake-request-checks-wrapper">
                             <h3>Check all that apply</h3>
@@ -179,7 +202,66 @@
                     </form>
                 </details>
             {% endif %}
+            {% if my_requests %}
+                <section aria-labelledby="my-requests-heading">
+                    <h3 id="my-requests-heading">Your requests</h3>
+                    <p>
+                        Once a request is approved, add the resource to a playlist from the playlist's
+                        "Add New Video" button, then "Create from existing resource".
+                    </p>
+                    <table id="my-requests" class="request-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Resource</th>
+                                <th scope="col">Request</th>
+                                <th scope="col">Requested</th>
+                                <th scope="col">Decided</th>
+                                <th scope="col">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for my_request in my_requests %}
+                                <tr>
+                                    <td>
+                                        {% if my_request.kind == "New resource" %}
+                                            {{ my_request.resource_title }}
+                                            {% if my_request.resource_name_disambiguator %}({{ my_request.resource_name_disambiguator }}){% endif %}
+                                        {% else %}
+                                            {{ my_request.resource }}
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ my_request.kind }}</td>
+                                    <td>{{ my_request.created_at|date }}</td>
+                                    <td>{{ my_request.reviewed_at|date }}</td>
+                                    <td>
+                                        {{ my_request.get_status_display }}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
+                                        {% if my_request.status == "pending" %}
+                                            <button type="button"
+                                                    class="info-button pending-info-button"
+                                                    popovertarget="pending-request-info"
+                                                    aria-label="About pending requests"
+                                                    title="About pending requests">
+                                                <span aria-hidden="true">ⓘ</span>
+                                            </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <div id="pending-request-info"
+                         class="info-popover pending-info-popover"
+                         popover>
+                        <p>
+                            Staff approve a request once they have seen your physical copy (VHS, DVD, Blu-ray, etc.).
+                            Please bring it to the Humanities Learning Commons (HLC) in 1141 JFSB. If it is from a
+                            BYU library, bring the library copy.
+                        </p>
+                    </div>
+                </section>
+            {% endif %}
         </div>
     </div>
-    <script type="module" src="{% static 'js/resource_access_form.js' %}"></script>
+    <script type="module" src="{% static 'js/request_modal.js' %}"></script>
+    <script type="module" src="{% static 'js/resource_intake_form.js' %}"></script>
 {% endblock %}

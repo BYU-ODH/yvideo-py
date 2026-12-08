@@ -1,7 +1,12 @@
+from datetime import timedelta
+
+from django.db import connection
 from django.test import TestCase
 from django.test import modify_settings
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from ..factories import ContentFactory
 from ..factories import CourseFactory
@@ -10,6 +15,7 @@ from ..factories import PlaylistUserAccessFactory
 from ..factories import UserCourseFactory
 from ..factories import UserFactory
 from ..models import PlaylistRole
+from ..models import YearTerm
 
 
 @modify_settings(
@@ -103,7 +109,7 @@ class LandingPageTests(TestCase):
         self.assertContains(response, "collaborator-playlists-wrapper")
         self.assertContains(response, "playlists-wrapper")
 
-    def test_collaborator_and_read_only_grants_do_not_overlap(self):
+    def test_collaborator_and_student_grants_do_not_overlap(self):
         published = PlaylistFactory(
             owner=self.instructor, name="Published", published=True
         )
@@ -119,14 +125,161 @@ class LandingPageTests(TestCase):
         self.assertIn(
             published.pk, [p["pk"] for p in context["collaborator_playlists"]]
         )
-        self.assertEqual(context["read_only_grant_playlists"], [])
+        self.assertEqual(context["assigned_courses_by_yearterm"], [])
 
         self.client.force_login(self.student)
         context = self.client.get("/playlists/").context
         self.assertEqual(context["collaborator_playlists"], [])
-        self.assertEqual(
-            [p["pk"] for p in context["read_only_grant_playlists"]], [published.pk]
+        individual_playlist_ids = [
+            playlist["pk"]
+            for yearterm in context["assigned_courses_by_yearterm"]
+            for group in yearterm["assigned_playlists"]
+            if group["heading"] == "Individually assigned playlists"
+            for playlist in group["playlists"]
+        ]
+        self.assertEqual(individual_playlist_ids, [published.pk])
+
+
+@modify_settings(
+    MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+)
+@override_settings(DEBUG=True)
+class AssignedPlaylistTests(TestCase):
+    def setUp(self):
+        now = timezone.now()
+        self.yearterm = "20265"
+        YearTerm.objects.create(
+            yearterm=self.yearterm,
+            start_date_time=now - timedelta(days=30),
+            end_date_time=now + timedelta(days=30),
         )
+        self.student = UserFactory(student=True)
+        self.course = CourseFactory(yearterm=self.yearterm)
+        self.playlist = PlaylistFactory(published=True, courses=[self.course])
+        self.client.force_login(self.student)
+
+    def test_student_without_course_enrollments_sees_individually_assigned_playlist(
+        self,
+    ):
+        PlaylistUserAccessFactory(
+            user=self.student,
+            playlist=self.playlist,
+            playlist_role=PlaylistRole.STUDENT,
+            yearterm=self.yearterm,
+        )
+        response = self.client.get(reverse("playlists"))
+
+        self.assertEqual(response.status_code, 200)
+        yearterms = response.context["assigned_courses_by_yearterm"]
+        self.assertEqual(len(yearterms), 1)
+        assigned_playlists = [
+            group for yearterm in yearterms for group in yearterm["assigned_playlists"]
+        ]
+        self.assertEqual(
+            [group["heading"] for group in assigned_playlists],
+            ["Individually assigned playlists"],
+        )
+        individual_playlist_ids = [
+            playlist["pk"]
+            for group in assigned_playlists
+            if group["heading"] == "Individually assigned playlists"
+            for playlist in group["playlists"]
+        ]
+        self.assertEqual(individual_playlist_ids, [self.playlist.pk])
+        self.assertContains(response, self.playlist.name)
+
+    def test_course_playlists_are_not_repeated_in_individual_assignments(self):
+        other_course = CourseFactory(yearterm=self.yearterm)
+        other_playlist = PlaylistFactory(published=True, courses=[other_course])
+        individual_playlist = PlaylistFactory(published=True)
+        for course in (self.course, other_course):
+            UserCourseFactory(user=self.student, course=course)
+        for playlist in (self.playlist, other_playlist, individual_playlist):
+            PlaylistUserAccessFactory(
+                user=self.student, playlist=playlist, yearterm=self.yearterm
+            )
+
+        response = self.client.get(reverse("playlists"))
+
+        self.assertEqual(
+            {
+                group["heading"]: [p["pk"] for p in group["playlists"]]
+                for yearterm in response.context["assigned_courses_by_yearterm"]
+                for group in yearterm["assigned_playlists"]
+            },
+            {
+                str(self.course): [self.playlist.pk],
+                str(other_course): [other_playlist.pk],
+                "Individually assigned playlists": [individual_playlist.pk],
+            },
+        )
+
+    def test_individual_assignments_hide_unpublished_and_archived_playlists(self):
+        unpublished = PlaylistFactory(published=False)
+        archived = PlaylistFactory(published=True, archived=True)
+        for playlist in (self.playlist, unpublished, archived):
+            PlaylistUserAccessFactory(
+                user=self.student, playlist=playlist, yearterm=self.yearterm
+            )
+
+        response = self.client.get(reverse("playlists"))
+
+        individual_playlist_ids = [
+            playlist["pk"]
+            for yearterm in response.context["assigned_courses_by_yearterm"]
+            for group in yearterm["assigned_playlists"]
+            if group["heading"] == "Individually assigned playlists"
+            for playlist in group["playlists"]
+        ]
+        self.assertEqual(individual_playlist_ids, [self.playlist.pk])
+        self.assertNotContains(response, unpublished.name)
+        self.assertNotContains(response, archived.name)
+
+    def test_a_playlist_assigned_several_ways_is_listed_once(self):
+        lab_section = CourseFactory(yearterm=self.yearterm)
+        self.playlist.courses.add(lab_section)
+        for course in (self.course, lab_section):
+            UserCourseFactory(user=self.student, course=course)
+        PlaylistUserAccessFactory(
+            user=self.student, playlist=self.playlist, yearterm=self.yearterm
+        )
+
+        response = self.client.get(reverse("playlists"))
+
+        self.assertEqual(
+            [
+                p["pk"]
+                for yearterm in response.context["assigned_courses_by_yearterm"]
+                for group in yearterm["assigned_playlists"]
+                for p in group["playlists"]
+            ],
+            [self.playlist.pk],
+        )
+
+    def test_page_queries_do_not_grow_with_assigned_playlists(self):
+        UserCourseFactory(user=self.student, course=self.course)
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(reverse("playlists"))
+            return len(queries)
+
+        baseline = count_queries()
+        for _ in range(3):
+            ContentFactory(
+                playlist=PlaylistFactory(published=True, courses=[self.course]),
+                published=True,
+            )
+            PlaylistUserAccessFactory(
+                user=self.student,
+                playlist=PlaylistFactory(published=True),
+                yearterm=self.yearterm,
+            )
+        UserCourseFactory(
+            user=self.student, course=CourseFactory(yearterm=self.yearterm)
+        )
+
+        self.assertEqual(count_queries(), baseline)
 
 
 @modify_settings(

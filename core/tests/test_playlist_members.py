@@ -53,7 +53,7 @@ class PlaylistMemberTestCase(TestCase):
         self.yearterm = estimate_current_yearterm()
 
     def add_url(self):
-        return reverse("add_playlist_member", args=[self.playlist.pk])
+        return reverse("add_playlist_student", args=[self.playlist.pk])
 
     def collaborator_add_url(self):
         return reverse("add_playlist_collaborator", args=[self.playlist.pk])
@@ -83,7 +83,7 @@ class PlaylistAssignmentListTests(PlaylistMemberTestCase):
         response = self.playlist_page(self.owner)
 
         self.assertContains(response, "No collaborators assigned.")
-        self.assertNotContains(response, "No individuals assigned.")
+        self.assertNotContains(response, "No members assigned.")
         self.assertContains(
             response, f'data-remove-url="{self.remove_url(self.student)}"', count=1
         )
@@ -129,7 +129,7 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            [access.user for access in response.context["individual_accesses"]],
+            [access.user for access in response.context["student_accesses"]],
             [self.student],
         )
         self.assertEqual(
@@ -207,7 +207,7 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
         listed = [
             access.user_id
-            for access in response.context["individual_accesses"]
+            for access in response.context["student_accesses"]
             + response.context["collaborator_accesses"]
         ]
         self.assertNotIn(self.owner.pk, listed)
@@ -291,7 +291,7 @@ class CollaboratorIsHeldToReadOnlyGrantsTests(PlaylistMemberTestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "This person is a collaborator on this playlist.",
         )
@@ -321,7 +321,7 @@ class OutsidersAreRefusedTests(PlaylistMemberTestCase):
         login(self.client, self.student)
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("individual_accesses", response.context)
+        self.assertNotIn("student_accesses", response.context)
         self.assertNotContains(response, self.collaborator.get_full_name())
 
     def test_a_stranger_cannot_add_anyone(self):
@@ -353,7 +353,7 @@ class MemberSearchTests(PlaylistMemberTestCase):
 
     def search(self, query):
         response = self.client.post(
-            reverse("playlist_member_search", args=[self.playlist.pk]),
+            reverse("playlist_student_search", args=[self.playlist.pk]),
             {"search": query, "yearterm": self.yearterm},
         )
         return response.context["users"]
@@ -377,7 +377,7 @@ class MemberSearchTests(PlaylistMemberTestCase):
 
     def test_a_single_character_finds_matches_for_both_assignment_searches(self):
         target = UserFactory(student=True, last_name="Winterbourne")
-        for url_name in ("playlist_member_search", "playlist_collaborator_search"):
+        for url_name in ("playlist_student_search", "playlist_collaborator_search"):
             with self.subTest(url_name=url_name):
                 response = self.client.post(
                     reverse(url_name, args=[self.playlist.pk]), {"search": "w"}
@@ -408,7 +408,7 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "Select a person from the search results.",
         )
@@ -425,7 +425,7 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "Select a valid person from the search results.",
         )
@@ -446,7 +446,6 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
 
     def test_a_student_assigned_only_in_a_past_semester_cannot_view_the_playlist(self):
         self.add_student(self.outsider, self.past_yearterm)
-
         for user, expected_status in ((self.outsider, 403), (self.student, 200)):
             with self.subTest(user=user):
                 login(self.client, user)
@@ -455,14 +454,19 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
                 )
                 self.assertEqual(response.status_code, expected_status)
                 dashboard = self.client.get(reverse("playlists"))
+                listed = [
+                    p["pk"]
+                    for yearterm in dashboard.context["assigned_courses_by_yearterm"]
+                    for group in yearterm["assigned_playlists"]
+                    for p in group["playlists"]
+                ]
                 self.assertEqual(
-                    [p["pk"] for p in dashboard.context["read_only_grant_playlists"]],
-                    [self.playlist.pk] if expected_status == 200 else [],
+                    listed, [self.playlist.pk] if expected_status == 200 else []
                 )
 
     def test_individuals_are_listed_and_assigned_per_semester(self):
         search = self.client.post(
-            reverse("playlist_member_search", args=[self.playlist.pk]),
+            reverse("playlist_student_search", args=[self.playlist.pk]),
             {"search": self.student.username, "yearterm": self.past_yearterm},
         )
         self.assertIn(self.student, search.context["users"])
@@ -479,7 +483,7 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
                 self.assertEqual(
                     [
                         (access.user, access.yearterm)
-                        for access in page.context["individual_accesses"]
+                        for access in page.context["student_accesses"]
                     ],
                     [(self.student, yearterm)],
                 )

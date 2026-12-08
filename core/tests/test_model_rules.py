@@ -148,6 +148,38 @@ class ContentAdminTests(TestCase):
         content.refresh_from_db()
         self.assertEqual(content.resource_file, library_file)
 
+    def add_url_content(self, url, playlist=None, resource=None):
+        data = {"title": "Clip", "playlist": (playlist or self.playlist).pk, "url": url}
+        if resource is not None:
+            data["resource"] = resource.pk
+        return self.client.post(reverse("admin:core_content_add"), data)
+
+    def test_youtube_content_in_two_playlists_shares_one_resource(self):
+        url = "https://www.youtube.com/watch?v=abcdefghijk"
+        other_playlist = PlaylistFactory()
+
+        self.assertEqual(self.add_url_content(url).status_code, 302)
+        self.assertEqual(self.add_url_content(url, other_playlist).status_code, 302)
+
+        first = self.playlist.contents.get()
+        second = other_playlist.contents.get()
+        self.assertEqual(first.resource, second.resource)
+        self.assertEqual(first.resource.imdb_id, "YTabcdefghijk")
+
+    def test_content_without_a_file_needs_a_youtube_url(self):
+        response = self.add_url_content("https://vimeo.com/12345")
+
+        self.assertContains(response, "needs a YouTube video URL")
+        self.assertFalse(self.playlist.contents.exists())
+
+    def test_youtube_content_cannot_use_another_resource(self):
+        response = self.add_url_content(
+            "https://www.youtube.com/watch?v=abcdefghijk", resource=ResourceFactory()
+        )
+
+        self.assertContains(response, "must use its video&#x27;s resource")
+        self.assertFalse(self.playlist.contents.exists())
+
 
 class StoredFileTests(TestCase):
     def setUp(self):
@@ -213,7 +245,8 @@ class IntakeRequestTests(TestCase):
             "acknowledged_fair_use_limitation": "on",
         }
         data.update(overrides)
-        return self.client.post(reverse("request_resource"), data)
+        # The form posts back to the search it was opened from.
+        return self.client.post(f"{reverse('request_resource')}?q=Film", data)
 
     def test_a_request_records_the_chosen_audio_language(self):
         self.submit()
@@ -239,6 +272,14 @@ class IntakeRequestTests(TestCase):
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
 
+    def test_a_request_records_special_requests(self):
+        self.submit(special_requests="Only disc 2 of the box set")
+
+        self.assertEqual(
+            ResourceIntakeRequest.objects.get().special_requests,
+            "Only disc 2 of the box set",
+        )
+
     def test_a_library_copy_can_be_requested_before_staff_add_its_call_number(self):
         self.submit(checked_out_from_hbll="on")
 
@@ -259,7 +300,7 @@ class IntakeRequestTests(TestCase):
         response = self.submit(resource_title="Le  Fabuleux")
 
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.context["title_collision_error"])
+        self.assertContains(response, "Someone has already requested a resource")
         self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
 
     def test_free_text_languages_are_matched_when_migrating(self):

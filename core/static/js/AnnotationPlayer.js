@@ -1,5 +1,5 @@
 import { SubtitleSidebar } from "./SubtitleSidebar.js";
-import { formatSecondsToString, animateDuringPlayback } from "./utils.js";
+import { formatSecondsToString, animateDuringPlayback, drawCues } from "./utils.js";
 import { contentRect, rectAtTime } from "./video-geometry.js";
 
 export class AnnotationPlayer {
@@ -43,6 +43,23 @@ export class AnnotationPlayer {
       this.videoWrapper.appendChild(this.annotationBox);
     }
     this.messageIsShowing = false;
+
+    // Shown only during a blank (see AnnotationPlayer.css); YouTube content has its own layer.
+    if (this.videoElem.tagName === 'VIDEO') {
+      this.captionLayer = document.createElement('div');
+      this.captionLayer.className = 'caption-layer';
+      this.videoElem.after(this.captionLayer);
+      const drawShowingCues = () => drawCues(
+        this.captionLayer,
+        Array.from(this.videoElem.textTracks)
+          .filter((track) => track.mode === 'showing')
+          .flatMap((track) => Array.from(track.activeCues)),
+      );
+      // cuechange doesn't bubble, but capturing on the <video> catches it from each <track> child.
+      this.videoElem.addEventListener('cuechange', drawShowingCues, true);
+      this.videoElem.textTracks.addEventListener('change', drawShowingCues);
+      this.videoElem.textTracks.addEventListener('removetrack', drawShowingCues);
+    }
 
     if (!this.annotationBox.querySelector('.bezel-icon')) {
       const bezelIcon = document.createElement('div');
@@ -149,10 +166,13 @@ export class AnnotationPlayer {
       this.videoElem.videoWidth,
       this.videoElem.videoHeight,
     );
-    this.annotationBox.style.left = `${this.videoElem.offsetLeft + frame.x}px`;
-    this.annotationBox.style.top = `${this.videoElem.offsetTop + frame.y}px`;
-    this.annotationBox.style.width = `${frame.width}px`;
-    this.annotationBox.style.height = `${frame.height}px`;
+    for (const layer of [this.annotationBox, this.captionLayer]) {
+      if (!layer) continue;
+      layer.style.left = `${this.videoElem.offsetLeft + frame.x}px`;
+      layer.style.top = `${this.videoElem.offsetTop + frame.y}px`;
+      layer.style.width = `${frame.width}px`;
+      layer.style.height = `${frame.height}px`;
+    }
     this.videoWrapper.style.setProperty(
       "--blur-radius",
       `${frame.height * 0.1}px`,
@@ -1516,17 +1536,28 @@ export class AnnotationPlayer {
 
     const subtitleTrackElems = Array.from(this.videoElem.textTracks);
 
-    let menuHTML = '<div class="caption-option" data-subtitle-track="off" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">Off</div>';
+    const makeOption = (text) => {
+      const option = document.createElement('div');
+      option.className = 'caption-option';
+      option.style.cssText = 'padding:8px 16px;cursor:pointer;white-space:nowrap;';
+      option.textContent = text;
+      return option;
+    };
 
-    subtitleTrackElems.forEach((trackElem) => {
+    const offOption = makeOption('Off');
+    offOption.dataset.subtitleTrack = 'off';
+    const trackOptions = subtitleTrackElems.map((trackElem) => {
       let label = trackElem.label || `Subtitle track ${trackElem.id}`;
       if (trackElem.language) {
         label += ` (${trackElem.language})`;
       }
-      menuHTML += `<div id="${this._renderCaptionTrackOptionIdFromTextTrack(trackElem)}" class="caption-option available-track" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">${label}</div>`;
+      const option = makeOption(label);
+      option.id = this._renderCaptionTrackOptionIdFromTextTrack(trackElem);
+      option.classList.add('available-track');
+      return option;
     });
 
-    this.controls.captionsMenu.innerHTML = menuHTML;
+    this.controls.captionsMenu.replaceChildren(offOption, ...trackOptions);
     this.controls.captionsMenu.style.minWidth = '180px';
 
     this._updateCaptionsMenuHighlight();

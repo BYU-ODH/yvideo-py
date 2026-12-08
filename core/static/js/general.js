@@ -21,50 +21,6 @@ function elevateFromSiblings(element) {
   }
 }
 
-function doesArrayContainString(array, string) {
-  for (let value of array) {
-    if (value == string) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function handleAccordian(
-  element,
-  cssSelectorForAssociatedArrow = null,
-  cssSelectorForAffectedElement = null,
-) {
-  // affected element will be set to next sibling if not specified
-  let affectedElement;
-  if (cssSelectorForAffectedElement == null) {
-    affectedElement = element.nextElementSibling;
-  } else {
-    affectedElement = document.querySelector(cssSelectorForAffectedElement);
-  }
-
-  // will search for arrow in children if not specified
-  let associatedArrow;
-  if (cssSelectorForAssociatedArrow != null) {
-    associatedArrow = document.querySelector(cssSelectorForAssociatedArrow);
-  } else {
-    for (let child of element.children) {
-      if (doesArrayContainString(child.classList, "arrow")) {
-        associatedArrow = child;
-        break;
-      }
-    }
-  }
-
-  // the affected element should have the "accordian-folded" class initially
-  if (affectedElement) {
-    affectedElement.classList.toggle("accordian-folded");
-  }
-  if (associatedArrow) {
-    associatedArrow.classList.toggle("turned");
-  }
-}
-
 function closeUserViewModalFromBackdrop(event) {
   const dialog = event.target;
   if (!(dialog instanceof HTMLDialogElement) || !dialog.matches(".user-view-modal")) {
@@ -115,3 +71,15 @@ function clearSearch(event) {
 }
 
 document.addEventListener("click", clearSearch);
+
+// Breadcrumbs and admin controls make the header taller than --header-height, and anchored
+// headings and the user guide's pinned sidebar need the real height to stay clear of it.
+document.addEventListener("DOMContentLoaded", () => {
+  const header = document.querySelector(".site-header");
+  const setHeight = () => {
+    const height = Math.ceil(header.getBoundingClientRect().height);
+    document.documentElement.style.setProperty("--site-header-height", `${height}px`);
+  };
+  setHeight();
+  new ResizeObserver(setHeight).observe(header);
+});

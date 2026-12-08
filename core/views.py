@@ -1,3 +1,4 @@
+from collections import defaultdict
 from functools import wraps
 import json
 import logging
@@ -16,6 +17,7 @@ from django.contrib.messages.storage.base import Message
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import IntegrityError
 from django.db import transaction
+from django.db.models import Count
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
 from django.db.models import Q
@@ -41,19 +43,19 @@ import reversion
 
 from . import user_guide as guide
 from .forms import AssignCoursesForm
-from .forms import AssignIndividualForm
+from .forms import AssignMemberForm
 from .forms import EditAssignedCoursesForm
 from .forms import LegalComplianceForm
 from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
+from .models import YOUTUBE_RESOURCE_ID_PREFIX
 from .models import Content
 from .models import Playlist
 from .models import PlaylistRole
 from .models import PlaylistUserAccess
 from .models import Resource
-from .models import ResourceAccess
 from .models import ResourceAccessRequest
 from .models import ResourceFile
 from .models import ResourceFileKey
@@ -63,8 +65,10 @@ from .models import User
 from .models import UserCourses
 from .models import YearTerm
 from .models import active_yearterms
+from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
 from .permissions import content_write_required
+from .permissions import deny
 from .permissions import forbidden
 from .permissions import instructor_required
 from .permissions import lab_assistant_required
@@ -107,21 +111,27 @@ def _spoof_actor(request):
     return getattr(request, "original_user", request.user)
 
 
-def prepare_playlist_for_display(playlist):
-    published_contents = Content.objects.filter(playlist=playlist).filter(
-        published=True
+def prepare_playlists_for_display(playlists):
+    """Tile data for each playlist, keyed by pk."""
+    playlists = list(playlists)
+    counts = dict(
+        Content.objects.filter(playlist__in=playlists, published=True)
+        .order_by()
+        .values_list("playlist")
+        .annotate(Count("pk"))
     )
-    contents_count = published_contents.count()
-    parsed_playlist = {
-        "pk": playlist.pk,
-        "name": playlist.name,
-        "items_display": f"{contents_count} published items"
-        if contents_count > 1 or contents_count == 0
-        else f"{contents_count} published item",
-        "published_contents": published_contents,
-        "thumbnail": Thumbnail.for_item(playlist),
-    }
-    return parsed_playlist
+    tiles = {}
+    for playlist, thumbnail in zip(
+        playlists, Thumbnail.for_items(playlists), strict=True
+    ):
+        count = counts.get(playlist.pk, 0)
+        tiles[playlist.pk] = {
+            "pk": playlist.pk,
+            "name": playlist.name,
+            "items_display": f"{count} published item{'' if count == 1 else 's'}",
+            "thumbnail": thumbnail,
+        }
+    return tiles
 
 
 def thumbnail_editor_response(url_name, item):
@@ -276,8 +286,10 @@ def player(request, content):
     resource_file_key = request.user.get_resource_filekey(content)
     content_source_url = request.user.get_content_source_url(content)
     if not resource_file_key and not content_source_url:
-        return HttpResponse(
-            "User does not have permission to view this content", status=403
+        return deny(
+            request,
+            "User does not have permission to view this content",
+            page_message=NO_ACCESS_PAGE_MESSAGE,
         )
 
     # Editors reach the player through Details' Preview link, so their visits are
@@ -450,75 +462,97 @@ def _file_response(request, file_obj):
 
 @require_GET
 def playlists(request):
-    owned_playlists = []
-    if request.user.is_instructor:
-        owned_playlists = [
-            prepare_playlist_for_display(playlist)
-            for playlist in Playlist.objects.filter(owner=request.user)
-        ]
-
-    collaborator_playlists = [
-        prepare_playlist_for_display(playlist)
-        for playlist in request.user.get_collaborator_playlists()
-    ]
+    owned = list(Playlist.objects.filter(owner=request.user))
+    collaborating = request.user.get_collaborator_playlists()
 
     # Course and individual access expire with the term, so only terms whose grace
     # window is still open can contribute a playlist the user could actually open.
     active = active_yearterms()
-
-    # organize assigned playlists by yearterm and then by course.
-    playlists_by_course_by_yearterm = []
-    for yearterm in sorted(
+    enrollments = (
         UserCourses.objects.filter(user=request.user, course__yearterm__in=active)
-        .values_list("course__yearterm", flat=True)
-        .distinct()
+        .select_related("course")
+        .order_by("course__yearterm", "course")
+    )
+    playlists_by_course = defaultdict(list)
+    for link in (
+        Playlist.courses.through.objects.filter(
+            course__usercourses__user=request.user,
+            course__yearterm__in=active,
+            playlist__published=True,
+            playlist__archived=False,
+        )
+        .select_related("playlist")
+        .order_by("playlist")
     ):
-        user_courses = UserCourses.objects.filter(
-            user=request.user, course__yearterm=yearterm
+        playlists_by_course[link.course_id].append(link.playlist)
+    direct_playlists_by_yearterm = defaultdict(list)
+    for access in (
+        PlaylistUserAccess.objects.filter(
+            user=request.user,
+            yearterm__in=active,
+            playlist_role=PlaylistRole.STUDENT,
+            playlist__published=True,
+            playlist__archived=False,
         )
-        playlists_by_course = []
-        for user_course in user_courses:
-            course_playlists = Playlist.objects.filter(
-                courses=user_course.course, published=True, archived=False
-            )
-            playlists_by_course.append(
-                {
-                    "course_name": user_course.course.__str__(),
-                    "playlists": [
-                        prepare_playlist_for_display(playlist)
-                        for playlist in course_playlists
-                    ],
-                }
-            )
-        playlists_by_course_by_yearterm.append(
-            {
-                "yearterm_display": display_yearterm(yearterm),
-                "playlists_by_course": playlists_by_course,
-            }
-        )
+        .select_related("playlist")
+        .order_by("yearterm", "playlist")
+    ):
+        direct_playlists_by_yearterm[access.yearterm].append(access.playlist)
 
-    # Collaborator grants are listed above regardless of state; read-only grants get
-    # the same published/archived filter, so a card is never shown that would 403.
-    read_only_grant_playlists = [
-        prepare_playlist_for_display(playlist)
-        for playlist in Playlist.objects.filter(
-            playlistuseraccess__user=request.user,
-            playlistuseraccess__playlist_role=PlaylistRole.STUDENT,
-            playlistuseraccess__yearterm__in=active,
-            published=True,
-            archived=False,
-        )
-        .exclude(owner=request.user)
-        .distinct()
+    # Each playlist is listed once: owned and collaborator playlists first, then
+    # course assignments, then direct assignments.
+    listed = {playlist.pk for playlist in owned + collaborating}
+
+    def not_yet_listed(playlists):
+        fresh = [playlist for playlist in playlists if playlist.pk not in listed]
+        listed.update(playlist.pk for playlist in fresh)
+        return fresh
+
+    groups_by_yearterm = defaultdict(list)
+    for enrollment in enrollments:
+        course = enrollment.course
+        course_playlists = playlists_by_course[course.pk]
+        fresh = not_yet_listed(course_playlists)
+        # Skip a course whose playlists are all shown elsewhere, but keep one that
+        # has none so students can see their course is set up without playlists.
+        if fresh or not course_playlists:
+            groups_by_yearterm[course.yearterm].append((str(course), fresh))
+    for yearterm, playlists in direct_playlists_by_yearterm.items():
+        if fresh := not_yet_listed(playlists):
+            groups_by_yearterm[yearterm].append(
+                ("Individually assigned playlists", fresh)
+            )
+
+    tiles = prepare_playlists_for_display(
+        owned
+        + collaborating
+        + [
+            playlist
+            for groups in groups_by_yearterm.values()
+            for _, playlists in groups
+            for playlist in playlists
+        ]
+    )
+    assigned_playlists_by_yearterm = [
+        {
+            "yearterm_display": display_yearterm(yearterm),
+            "assigned_playlists": [
+                {
+                    "heading": heading,
+                    "playlists": [tiles[playlist.pk] for playlist in playlists],
+                }
+                for heading, playlists in groups_by_yearterm[yearterm]
+            ],
+        }
+        for yearterm in sorted(groups_by_yearterm)
     ]
 
     context = {
         "user": request.user,
         "is_instructor": request.user.is_instructor,
-        "owned_playlists": owned_playlists,
-        "collaborator_playlists": collaborator_playlists,
-        "assigned_courses_by_yearterm": playlists_by_course_by_yearterm,
-        "read_only_grant_playlists": read_only_grant_playlists,
+        "owned_playlists": [tiles[playlist.pk] for playlist in owned],
+        "collaborator_playlists": [tiles[playlist.pk] for playlist in collaborating],
+        "assigned_courses_by_yearterm": assigned_playlists_by_yearterm,
         # Lab assistants act on an instructor's behalf, so the legacy differences are
         # theirs to know too.
         "show_whats_new": request.user.is_instructor or request.user.is_lab_assistant,
@@ -599,7 +633,8 @@ def playlist_info(request, playlist):
         contents = Content.objects.filter(playlist=playlist).select_related("resource")
         if not can_edit:
             contents = contents.filter(published=True)
-        contents = [(content, Thumbnail.for_item(content)) for content in contents]
+        contents = list(contents)
+        contents = list(zip(contents, Thumbnail.for_items(contents), strict=True))
 
         context = {
             "playlist": playlist,
@@ -643,7 +678,7 @@ def _playlist_editing_context(request, playlist):
         for value in sorted({term.yearterm for term in yearterms} | {yearterm})
     ]
 
-    individual_accesses = []
+    student_accesses = []
     collaborator_accesses = []
     accesses = (
         PlaylistUserAccess.objects.filter(playlist=playlist)
@@ -654,7 +689,7 @@ def _playlist_editing_context(request, playlist):
     )
     for access in accesses:
         if access.playlist_role == PlaylistRole.STUDENT:
-            individual_accesses.append(access)
+            student_accesses.append(access)
         elif access.playlist_role == PlaylistRole.COLLABORATOR:
             collaborator_accesses.append(access)
 
@@ -662,14 +697,14 @@ def _playlist_editing_context(request, playlist):
     return {
         "can_administer": can_administer,
         "assigned_courses": get_assigned_courses(playlist, yearterm),
-        "individual_accesses": individual_accesses,
+        "student_accesses": student_accesses,
         "collaborator_accesses": collaborator_accesses,
-        "assign_individual_form": AssignIndividualForm(
+        "assign_student_form": AssignMemberForm(
             playlist=playlist,
             initial={"yearterm": yearterm},
-            auto_id="assign-individual-%s",
+            auto_id="assign-student-%s",
         ),
-        "assign_collaborator_form": AssignIndividualForm(
+        "assign_collaborator_form": AssignMemberForm(
             playlist=playlist,
             allow_reassignment=True,
             auto_id="assign-collaborator-%s",
@@ -963,7 +998,7 @@ def _playlist_member_search(request, playlist, *, collaborators=False):
 
 @require_POST
 @playlist_write_required
-def playlist_member_search(request, playlist):
+def playlist_student_search(request, playlist):
     """Find people who do not already have a direct assignment."""
     return _playlist_member_search(request, playlist)
 
@@ -1003,8 +1038,8 @@ def _member_access_or_404(playlist, access_id):
 
 
 def _assign_playlist_member(request, playlist, *, collaborator=False):
-    assignment_kind = "collaborator" if collaborator else "individual"
-    form = AssignIndividualForm(
+    assignment_kind = "collaborator" if collaborator else "student"
+    form = AssignMemberForm(
         request.POST,
         playlist=playlist,
         allow_reassignment=collaborator,
@@ -1032,10 +1067,10 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
         return HttpResponse(status=204)
     return render(
         request,
-        "core/partials/assign_individual_to_playlist_form.html",
+        "core/partials/assign_member_to_playlist_form.html",
         {
             "playlist": playlist,
-            "assign_individual_form": form,
+            "assign_member_form": form,
             "assignment_kind": assignment_kind,
             "dialog_id": "add-assigned-collaborator-modal" if collaborator else None,
         },
@@ -1045,7 +1080,7 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
 
 @require_POST
 @playlist_write_required
-def add_playlist_member(request, playlist):
+def add_playlist_student(request, playlist):
     """Assign a student without changing any existing direct membership."""
     return _assign_playlist_member(request, playlist)
 
@@ -1128,7 +1163,7 @@ def create_content(request, playlist):
 @playlist_write_required
 def create_content_from_youtube_url(request, playlist):
     """Create URL-only Content from a YouTube URL, self-serve (no lab-assistant/
-    admin gate) - see core/youtube.py for the Resource get-or-create logic."""
+    admin gate) - see core/youtube_utils.py for the Resource get-or-create logic."""
     try:
         parsed_data = json.loads(request.body)
         if "title" not in parsed_data or "url" not in parsed_data:
@@ -1166,17 +1201,9 @@ def create_content_from_youtube_url(request, playlist):
         logger.error("Failed to create new content due to missing Playlist")
         return HttpResponseBadRequest()
     except IntegrityError as e:
-        # Resource.name is unique, and the get-or-create above keys on imdb_id, so a Resource
-        # that already carries this video's generated name under a *different* id lands here.
-        # Reported rather than swallowed as a 500: it is fixable (rename the other Resource),
-        # and only an admin can fix it, so the message has to reach someone.
-        logger.error(
-            f"Could not provision a Resource for YouTube video {video_id}: {e}"
-        )
+        logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "A resource already exists under the name this video would use. An "
-            "administrator needs to rename it before this video can be added.",
-            status=409,
+            "This playlist already has content with that title.", status=409
         )
     except Exception as e:
         logger.error(
@@ -1192,9 +1219,10 @@ def render_create_from_resource_resources(request, playlist):
         request,
         "core/partials/resource_list.html",
         {
-            "resources": request.user.accessible_resources().order_by(
-                title_sort("name"), Lower("name_disambiguator"), "pk"
-            )
+            # YouTube videos are added by URL and have no files to pick from.
+            "resources": request.user.accessible_resources()
+            .exclude(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
+            .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
         },
     )
 
@@ -1423,7 +1451,9 @@ def _search_resources(user, query):
     )
     pending_ids = set(
         ResourceAccessRequest.objects.filter(
-            user=user, resource__in=resources
+            user=user,
+            resource__in=resources,
+            status=ResourceAccessRequest.Status.PENDING,
         ).values_list("resource_id", flat=True)
     )
     for resource in resources:
@@ -1445,9 +1475,12 @@ def request_resource_access(request, resource_id):
             "Please agree to the legal compliance terms before requesting access.",
         )
     elif not request.user.can_access_resource(resource):
-        # The revision keeps a record of who agreed to the terms after approval
-        # deletes the request.
+        # A new request replaces a decided one. The revision keeps a record of who
+        # agreed to the terms.
         with reversion.create_revision():
+            ResourceAccessRequest.objects.filter(
+                user=request.user, resource=resource
+            ).exclude(status=ResourceAccessRequest.Status.PENDING).delete()
             ResourceAccessRequest.objects.get_or_create(
                 user=request.user, resource=resource, defaults=compliance.cleaned_data
             )
@@ -1466,12 +1499,17 @@ def request_resource_access(request, resource_id):
 @lab_assistant_required
 def resource_access_requests(request):
     pending = (
-        ResourceAccessRequest.objects.select_related("user", "resource")
+        ResourceAccessRequest.objects.filter(
+            status=ResourceAccessRequest.Status.PENDING
+        )
+        .select_related("user", "resource")
         .prefetch_related(_barcoded_files("resource__resource_files"))
         .order_by("created_at")
     )
     intake_requests = (
-        ResourceIntakeRequest.objects.filter(generated_resource__isnull=True)
+        ResourceIntakeRequest.objects.filter(
+            status=ResourceIntakeRequest.Status.PENDING
+        )
         .select_related("owner")
         .order_by("date_needed", "created_at")
     )
@@ -1489,14 +1527,13 @@ def resource_access_requests(request):
 @require_POST
 @lab_assistant_required
 def approve_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(ResourceAccessRequest, pk=access_request_id)
+    access_request = get_object_or_404(
+        ResourceAccessRequest,
+        pk=access_request_id,
+        status=ResourceAccessRequest.Status.PENDING,
+    )
     with reversion.create_revision():
-        ResourceAccess.objects.update_or_create(
-            user_id=access_request.user_id,
-            resource_id=access_request.resource_id,
-            defaults={"last_verified": timezone.now()},
-        )
-        access_request.delete()
+        access_request.approve()
         reversion.set_user(_spoof_actor(request))
         reversion.set_comment("Approved resource access request")
     messages.success(
@@ -1505,6 +1542,55 @@ def approve_resource_access_request(request, access_request_id):
         f"{access_request.resource}.",
     )
     return redirect("resource_access_requests")
+
+
+def _deny_request(request, pending_request, description):
+    with reversion.create_revision():
+        pending_request.deny(request.POST.get("denial_reason", "").strip())
+        reversion.set_user(_spoof_actor(request))
+        reversion.set_comment(f"Denied {pending_request._meta.verbose_name}")
+    messages.success(request, f"Denied {description}.")
+    return redirect("resource_access_requests")
+
+
+@require_POST
+@lab_assistant_required
+def deny_resource_access_request(request, access_request_id):
+    access_request = get_object_or_404(
+        ResourceAccessRequest,
+        pk=access_request_id,
+        status=ResourceAccessRequest.Status.PENDING,
+    )
+    return _deny_request(
+        request,
+        access_request,
+        f"{access_request.user.get_full_name()}'s access to {access_request.resource}",
+    )
+
+
+@require_POST
+@lab_assistant_required
+def deny_resource_intake_request(request, intake_request_id):
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest,
+        pk=intake_request_id,
+        status=ResourceIntakeRequest.Status.PENDING,
+    )
+    return _deny_request(
+        request, intake_request, f"the request for {intake_request.resource_title}"
+    )
+
+
+def _requests_by(user):
+    access_requests = ResourceAccessRequest.objects.filter(user=user).select_related(
+        "resource"
+    )
+    intake_requests = ResourceIntakeRequest.objects.filter(owner=user)
+    return sorted(
+        [*access_requests, *intake_requests],
+        key=lambda r: r.created_at,
+        reverse=True,
+    )
 
 
 @require_http_methods(["GET", "POST"])
@@ -1532,12 +1618,21 @@ def request_resource(request):
                 NON_FIELD_ERRORS, code="unique_together"
             )
 
-        for field_name in form.errors:
-            if field_name in form.fields:
-                widget = form.fields[field_name].widget
-                widget.attrs["class"] = (
-                    f"{widget.attrs.get('class', '')} invalid-input".strip()
+        invalid_fields = [name for name in form.errors if name in form.fields]
+        if title_collision_error:
+            title_fields = ["resource_title", "resource_name_disambiguator"]
+            invalid_fields += title_fields
+            for field_name in title_fields:
+                form.fields[field_name].widget.attrs["aria-describedby"] = (
+                    "title-collision-error"
                 )
+            # The page reloads at the top, far from the form.
+            form.fields["resource_title"].widget.attrs["autofocus"] = True
+        for field_name in invalid_fields:
+            widget = form.fields[field_name].widget
+            widget.attrs["class"] = (
+                f"{widget.attrs.get('class', '')} invalid-input".strip()
+            )
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
 
@@ -1555,6 +1650,7 @@ def request_resource(request):
             ),
             # Its ids must differ from the intake form's copy of the same checkboxes.
             "access_form": LegalComplianceForm(auto_id="access-%s"),
+            "my_requests": _requests_by(request.user),
             "breadcrumbs": breadcrumb_trail(("Request a resource", None)),
         },
     )
@@ -1659,8 +1755,8 @@ def _save_thumbnail(request, item):
         "color": text_color,
         "size": text_size,
     }
-    # Unchanged default text is left unsaved so the tile keeps following renames.
-    if text != thumbnail.default_text():
+    # Default text is left unsaved so the tile keeps following renames.
+    if request.POST.get("use_default_text") != "true":
         thumbnail.text["text"] = text
     thumbnail.save()
     return HttpResponse(status=204)

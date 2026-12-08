@@ -184,6 +184,7 @@ FAKE_IFRAME_API_JS = """
     getVolume() { return this._volume; }
     setPlaybackRate(rate) { this._later(() => { this._rate = rate; }); }
     getPlaybackRate() { return this._rate; }
+    unloadModule(_name) {}
     destroy() {
       this._stopTicker();
       this._cancelTransition();

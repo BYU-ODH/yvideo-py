@@ -58,14 +58,14 @@ urlpatterns = [
         name="update_playlist_name",
     ),
     path(
-        "playlists/<int:playlist_id>/members/search/",
-        views.playlist_member_search,
-        name="playlist_member_search",
+        "playlists/<int:playlist_id>/students/search/",
+        views.playlist_student_search,
+        name="playlist_student_search",
     ),
     path(
-        "playlists/<int:playlist_id>/members/add/",
-        views.add_playlist_member,
-        name="add_playlist_member",
+        "playlists/<int:playlist_id>/students/add/",
+        views.add_playlist_student,
+        name="add_playlist_student",
     ),
     path(
         "playlists/<int:playlist_id>/collaborators/search/",
@@ -121,6 +121,16 @@ urlpatterns = [
         "resource-access-requests/<int:access_request_id>/approve/",
         views.approve_resource_access_request,
         name="approve_resource_access_request",
+    ),
+    path(
+        "resource-access-requests/<int:access_request_id>/deny/",
+        views.deny_resource_access_request,
+        name="deny_resource_access_request",
+    ),
+    path(
+        "resource-intake-requests/<int:intake_request_id>/deny/",
+        views.deny_resource_intake_request,
+        name="deny_resource_intake_request",
     ),
     path(
         "content/<int:content_id>/display-settings/",

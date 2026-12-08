@@ -45,10 +45,11 @@ to Apache with an `X-Sendfile` header. See
 
 ### 1. Host prerequisites
 
-Install Podman and Apache's X-Sendfile module:
+Install Podman, `machinectl` (the `systemd-container` package on
+Debian/Ubuntu and RHEL), and Apache's X-Sendfile module:
 
 ```bash
-sudo apt install podman libapache2-mod-xsendfile
+sudo apt install podman systemd-container libapache2-mod-xsendfile
 sudo a2enmod xsendfile
 ```
 
@@ -73,6 +74,10 @@ under `/srv/`, owned by the same user.
 ends — this is required because the deploy timer runs entirely inside
 the user manager.
 
+Work as the deploy user with `sudo machinectl shell --uid=yvideo-dev`
+rather than `sudo -iu`: it opens a real login session, so
+`systemctl --user` and `journalctl --user` can reach the user manager.
+
 ### 2. Clone the repo
 
 Create `/srv/<deploy-user>/` (owned by the deploy user) and clone the
@@ -80,7 +85,7 @@ repository into `/srv/<deploy-user>/<repo-name>`:
 
 ```bash
 sudo install -d -o yvideo-dev -g yvideo-dev /srv/yvideo-dev
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 git clone https://github.com/BYU-ODH/yvideo-py.git /srv/yvideo-dev/yvideo-py
 cd /srv/yvideo-dev/yvideo-py
 git checkout main
@@ -170,18 +175,16 @@ chmod 600 data/db.sqlite3 data/db.sqlite3-wal data/db.sqlite3-shm 2>/dev/null ||
 
 The deploy entrypoint also enforces these permissions on every start.
 
-### 6. Install the container Quadlet and start the service
+### 6. Build the image and start the service
 
 ```bash
-bash deploy/install_quadlet.sh
-systemctl --user start yvideo-dev.service
+bash deploy/deploy.sh
 ```
 
-`install_quadlet.sh` creates or updates:
-
-- `~/.config/containers/systemd/yvideo-dev.container`
-
-The deploy script builds the image directly with `podman build`
+`deploy.sh` runs `install_quadlet.sh`, which creates or updates
+`~/.config/containers/systemd/yvideo-dev.container`, then builds the image
+with `podman build` and starts `yvideo-dev.service`. The Quadlet never pulls
+an image, so the service can't start until this first build
 (`.build` Quadlet units require Podman 5.0+; we target older hosts).
 
 ### 7. Install the deploy timer
@@ -243,7 +246,7 @@ next timer tick picks it up.
 ### Watching deploys
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 systemctl --user status yvideo-dev-deploy.timer
 journalctl --user -u yvideo-dev-deploy.service -f
 ```
@@ -251,7 +254,7 @@ journalctl --user -u yvideo-dev-deploy.service -f
 ### Forcing a deploy now
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 systemctl --user start yvideo-dev-deploy.service
 ```
 
@@ -261,7 +264,7 @@ If `BRANCH` is left blank in `.env`, the timer follows the currently
 checked-out branch. To redirect the deployment to a different branch:
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 git fetch origin
 git checkout other-branch
@@ -283,7 +286,7 @@ a hotfix branch to `origin` and temporarily repoint `BRANCH` in `.env`.
 git push origin hotfix-urgent-thing
 
 # 2. On the server: point the timer at the hotfix branch.
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 sed -i 's/^BRANCH=.*/BRANCH=hotfix-urgent-thing/' .env
 systemctl --user start yvideo-dev-deploy.service  # deploy now
@@ -295,7 +298,7 @@ that branch contains everything the hotfix had, restore the original
 branch:
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 sed -i 's/^BRANCH=.*/BRANCH=main/' .env
 systemctl --user start yvideo-dev-deploy.service
@@ -307,7 +310,7 @@ footgun — future merges to `main` won't deploy until you switch back.
 ## Viewing logs and status
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 systemctl --user status yvideo-dev.service
 journalctl --user -u yvideo-dev.service -f
 ```
@@ -315,7 +318,7 @@ journalctl --user -u yvideo-dev.service -f
 ## Running management commands
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 bash deploy/manage.sh showmigrations  # list migration status (applied vs pending)
 bash deploy/manage.sh shell           # open an interactive Django shell in the container

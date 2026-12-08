@@ -112,6 +112,24 @@ function setupEditor(dialog) {
   }
   form.addEventListener("input", updateStyles);
 
+  const useDefaultText = form.querySelector("#thumbnail-use-default-text");
+  const usingDefaultText = () => useDefaultText.getAttribute("aria-checked") === "true";
+  // Brings back the user's own text if they switch the default on and then off again.
+  let customText = form.text.value;
+  useDefaultText.addEventListener("click", () => {
+    const on = !usingDefaultText();
+    useDefaultText.setAttribute("aria-checked", on);
+    form.text.disabled = on;
+    if (on) {
+      customText = form.text.value;
+      form.text.value = useDefaultText.dataset.defaultText;
+    } else {
+      form.text.value = customText;
+      form.text.focus();
+    }
+    updateStyles();
+  });
+
   const selectTab = setupTabs(form.querySelector("[role=tablist]"), (tab) => {
     if (tab.id === "thumbnail-tab-color") {
       setImage("none", null);
@@ -183,6 +201,7 @@ function setupEditor(dialog) {
     const saveButton = event.submitter;
     const data = new FormData(form);
     data.set("image_source", imageSource);
+    data.set("use_default_text", usingDefaultText());
     if (imageBlob) {
       data.set("image", imageBlob, "thumbnail.jpg");
     }

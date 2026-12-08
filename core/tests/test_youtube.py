@@ -1,8 +1,11 @@
+from datetime import timedelta
 import json
+from unittest import mock
 
 from django.test import TestCase
 from django.test import modify_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from core.factories import ContentFactory
 from core.factories import PlaylistFactory
@@ -62,22 +65,29 @@ class ParseYoutubeVideoIdTests(TestCase):
 
 
 class GetOrCreateYoutubeResourceTests(TestCase):
-    def test_creates_resource_with_correct_fields(self):
-        resource = get_or_create_youtube_resource("abcdefghijk", "123456789")
+    def test_creates_resource_named_after_the_video(self):
+        with mock.patch(
+            "core.youtube_utils.fetch_youtube_title",
+            return_value="Deaf Community Divided",
+        ):
+            resource = get_or_create_youtube_resource("abcdefghijk", "123456789")
 
-        self.assertEqual(resource.name, "YouTube: abcdefghijk")
+        self.assertEqual(str(resource), "Deaf Community Divided (YouTube abcdefghijk)")
         self.assertEqual(resource.media_type, Resource.MediaType.WEB)
         self.assertEqual(resource.requester_username, "123456789")
         self.assertEqual(resource.imdb_id, "YTabcdefghijk")
+
+    def test_an_unreachable_youtube_still_creates_the_resource(self):
+        with mock.patch("core.youtube_utils.fetch_youtube_title", return_value=None):
+            resource = get_or_create_youtube_resource("abcdefghijk", "123456789")
+
+        self.assertEqual(str(resource), "Untitled (YouTube abcdefghijk)")
 
     def test_same_video_id_dedupes_to_one_resource(self):
         first = get_or_create_youtube_resource("abcdefghijk", "123456789")
         second = get_or_create_youtube_resource("abcdefghijk", "987654321")
 
         self.assertEqual(first.pk, second.pk)
-        self.assertEqual(
-            Resource.objects.filter(name="YouTube: abcdefghijk").count(), 1
-        )
 
     def test_different_video_ids_get_different_resources(self):
         first = get_or_create_youtube_resource("abcdefghijk", "123456789")
@@ -86,12 +96,60 @@ class GetOrCreateYoutubeResourceTests(TestCase):
         self.assertNotEqual(first.pk, second.pk)
 
 
+@modify_settings(
+    MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+)
+class UntitledYoutubeResourceRetryTests(TestCase):
+    def setUp(self):
+        self.owner = UserFactory(instructor=True)
+        self.content = Content.objects.create(
+            playlist=PlaylistFactory(owner=self.owner),
+            title="Lecture",
+            url="https://www.youtube.com/watch?v=abcdefghijk",
+        )
+        self.resource = self.content.resource
+
+    def age_resource(self, days):
+        Resource.objects.filter(pk=self.resource.pk).update(
+            updated_at=timezone.now() - timedelta(days=days)
+        )
+
+    def open_editor(self):
+        self.client.force_login(self.owner)
+        with mock.patch(
+            "core.youtube_utils.fetch_youtube_title", return_value="Real Title"
+        ):
+            response = self.client.get(reverse("video_editor", args=[self.content.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.resource.refresh_from_db()
+
+    def test_opening_the_editor_retries_a_day_old_untitled_video(self):
+        self.age_resource(days=2)
+
+        self.open_editor()
+
+        self.assertEqual(self.resource.name, "Real Title")
+
+    def test_an_untitled_video_is_retried_at_most_once_a_day(self):
+        self.open_editor()
+
+        self.assertEqual(self.resource.name, "Untitled")
+
+    def test_adding_the_video_again_retries_it(self):
+        self.age_resource(days=2)
+
+        with mock.patch(
+            "core.youtube_utils.fetch_youtube_title", return_value="Real Title"
+        ):
+            resource = get_or_create_youtube_resource("abcdefghijk", "someone")
+
+        self.assertEqual(resource.name, "Real Title")
+
+
 class YoutubeVideoIdForContentTests(TestCase):
     """Which video an embed shows, when the Content's URL and its Resource disagree.
 
-    They can: only create_content_from_youtube_url ties the two together, and nothing stops a Content's
-    URL being edited afterwards - which keeps the original Resource, and with it the annotation
-    sets authored against the original video.
+    Content.clean() keeps them in step, but rows saved before it did may not be.
     """
 
     def setUp(self):
@@ -114,8 +172,6 @@ class YoutubeVideoIdForContentTests(TestCase):
         )
 
     def test_url_is_used_when_the_resource_is_not_youtube_backed(self):
-        # Covers Content created by any path that did not go through
-        # get_or_create_youtube_resource.
         resource = ResourceFactory()
         content = self._content("https://www.youtube.com/watch?v=abcdefghijk", resource)
 
@@ -177,13 +233,13 @@ class CreateContentFromUrlViewTests(TestCase):
 
     def test_owner_can_create_youtube_content(self):
         self.client.force_login(self.owner)
-        response = self._post()
+        response = self._post(url="https://youtu.be/eHEsJyVQn3w?si=abc123")
 
         self.assertEqual(response.status_code, 200)
         content = Content.objects.get(playlist=self.playlist, title="A YouTube Video")
         self.assertTrue(content.is_url_only())
         self.assertEqual(content.url, "https://www.youtube.com/watch?v=eHEsJyVQn3w")
-        self.assertEqual(content.resource.name, "YouTube: eHEsJyVQn3w")
+        self.assertEqual(content.resource.imdb_id, "YTeHEsJyVQn3w")
 
     def test_non_owner_non_admin_is_rejected(self):
         other_user = UserFactory()
@@ -233,8 +289,7 @@ class CreateContentFromUrlViewTests(TestCase):
         self._post(title="First")
         self._post(playlist_id=other_playlist.pk, title="Second")
 
-        resources = Resource.objects.filter(name="YouTube: eHEsJyVQn3w")
-        self.assertEqual(resources.count(), 1)
+        self.assertEqual(Resource.objects.filter(imdb_id="YTeHEsJyVQn3w").count(), 1)
         first_content = Content.objects.get(playlist=self.playlist, title="First")
         second_content = Content.objects.get(playlist=other_playlist, title="Second")
         self.assertEqual(first_content.resource, second_content.resource)

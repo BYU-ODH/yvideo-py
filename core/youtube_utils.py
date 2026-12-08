@@ -1,16 +1,33 @@
 """Helpers for detecting and provisioning YouTube-backed Content."""
 
+from datetime import timedelta
+import logging
 import re
+import time
 from urllib.parse import parse_qs
 from urllib.parse import urlparse
 
+from django.conf import settings
+from django.utils import timezone
+import requests
+
+from .models import YOUTUBE_RESOURCE_ID_PREFIX
 from .models import YOUTUBE_VIDEO_ID_PATTERN
 from .models import Resource
 
+logger = logging.getLogger(__name__)
+
 _ID_RE = re.compile(YOUTUBE_VIDEO_ID_PATTERN)
 
-# The prefix a YouTube-backed Resource's imdb_id carries, ahead of the video id itself.
-RESOURCE_ID_PREFIX = "YT"
+
+# A YouTube Resource's name when YouTube couldn't tell us the video's title.
+UNTITLED_NAME = "Untitled"
+UNTITLED_RETRY_INTERVAL = timedelta(days=1)
+
+# Spacing title requests out keeps bulk work like the legacy import from being
+# rate-limited or blocked by YouTube.
+SECONDS_BETWEEN_TITLE_REQUESTS = 1
+_last_title_request = None
 
 
 def parse_youtube_video_id(url):
@@ -54,12 +71,57 @@ def parse_youtube_video_id(url):
     return None
 
 
+def youtube_watch_url(video_id):
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def fetch_youtube_title(video_id):
+    """The video's title on YouTube, or None if YouTube can't be reached or won't say."""
+    global _last_title_request
+    if not settings.YOUTUBE_TITLE_LOOKUP:
+        return None
+    if _last_title_request is not None:
+        time.sleep(
+            max(
+                0,
+                _last_title_request + SECONDS_BETWEEN_TITLE_REQUESTS - time.monotonic(),
+            )
+        )
+    _last_title_request = time.monotonic()
+    try:
+        response = requests.get(
+            "https://www.youtube.com/oembed",
+            params={"url": youtube_watch_url(video_id), "format": "json"},
+            timeout=5,
+        )
+        response.raise_for_status()
+        title = (response.json().get("title") or "").strip()[:255]
+        return title or None
+    except requests.RequestException as e:
+        logger.warning(f"Could not fetch YouTube title for {video_id}: {e}")
+        return None
+
+
+def retry_untitled_youtube_resource(resource):
+    """Look up the title again for a YouTube resource left Untitled, at most once a day."""
+    video_id = youtube_video_id_for_resource(resource)
+    if (
+        not video_id
+        or resource.name != UNTITLED_NAME
+        or resource.updated_at > timezone.now() - UNTITLED_RETRY_INTERVAL
+    ):
+        return
+    resource.name = fetch_youtube_title(video_id) or UNTITLED_NAME
+    # Saving even without a title restarts the wait before the next try.
+    resource.save(update_fields=["name", "updated_at"])
+
+
 def youtube_video_id_for_resource(resource):
     """The video id a Resource is the YouTube-backed record for, or None if it isn't one."""
-    imdb_id = (resource.imdb_id if resource else None) or ""
-    if not imdb_id.startswith(RESOURCE_ID_PREFIX):
+    imdb_id = resource.imdb_id or ""
+    if not imdb_id.startswith(YOUTUBE_RESOURCE_ID_PREFIX):
         return None
-    video_id = imdb_id[len(RESOURCE_ID_PREFIX) :]
+    video_id = imdb_id[len(YOUTUBE_RESOURCE_ID_PREFIX) :]
     return video_id if _ID_RE.fullmatch(video_id) else None
 
 
@@ -71,11 +133,9 @@ def youtube_video_id_for_content(content, source_url):
     is readable without any such check, so consulting it first would hand the video id to
     users who are not allowed to view the content.
 
-    Past that gate the Resource wins over the URL. Annotations belong to the Resource's
-    overlays, so if the two ever disagree - a Content's URL edited after creation,
-    which keeps the original Resource - the Resource names the video those annotations were
-    actually authored against. Falling back to the URL covers Content created by any path
-    that didn't go through get_or_create_youtube_resource.
+    Past that gate the Resource wins over the URL, because annotations belong to the
+    Resource's overlays. Falling back to the URL covers YouTube Content saved on a
+    Resource that isn't the video's own, which older dev databases still have.
     """
     if not source_url:
         return None
@@ -92,12 +152,19 @@ def get_or_create_youtube_resource(video_id, requester_username):
     across multiple playlists shares one Resource - and therefore one
     overlay pool - while different videos never share.
     """
-    resource, _ = Resource.objects.get_or_create(
-        imdb_id=f"{RESOURCE_ID_PREFIX}{video_id}",
-        defaults={
-            "name": f"YouTube: {video_id}",
-            "media_type": Resource.MediaType.WEB,
-            "requester_username": requester_username,
-        },
-    )
+    imdb_id = f"{YOUTUBE_RESOURCE_ID_PREFIX}{video_id}"
+    resource = Resource.objects.filter(imdb_id=imdb_id).first()
+    if resource is not None:
+        retry_untitled_youtube_resource(resource)
+    else:
+        resource, _ = Resource.objects.get_or_create(
+            imdb_id=imdb_id,
+            defaults={
+                "name": fetch_youtube_title(video_id) or UNTITLED_NAME,
+                # Video titles aren't unique, so the id keeps the name unique.
+                "name_disambiguator": f"YouTube {video_id}",
+                "media_type": Resource.MediaType.WEB,
+                "requester_username": requester_username,
+            },
+        )
     return resource
