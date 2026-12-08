@@ -1845,8 +1845,8 @@ export class AnnotationPlayer {
     if (this.controls.fullscreenBtn) {
       this.controls.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
 
-      // Turning a phone upright can leave fullscreen. Some players also enter when turned
-      // sideways. The editor keeps its layout in either orientation.
+      // Turning a phone upright leaves fullscreen. Turning it sideways enters fullscreen unless
+      // the page keeps the player inline. The editor keeps its layout in either orientation.
       const isPhone = window.matchMedia('(pointer: coarse)').matches &&
         Math.min(screen.width, screen.height) <= 500;
       if (isPhone && !this.editorMode) {
