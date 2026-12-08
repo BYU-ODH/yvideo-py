@@ -30,11 +30,12 @@ All other requests are proxied to the Podman container. See
 | `deploy/quadlet.container.in` | Template for the Quadlet container unit |
 | `deploy/deploy.service.in` | Template for the user-level `oneshot` service that runs `poll-and-deploy.sh` |
 | `deploy/deploy.timer.in` | Template for the user-level timer that fires the deploy service every minute |
+| `deploy/refresh-year-terms.service.in` and `deploy/refresh-year-terms.timer.in` | User-level service and timer for refreshing the BYU term calendar every 24 hours |
 | `deploy/common.sh` | Shared helpers for loading `.env`, validating values, and locating Quadlet and user-systemd paths |
 | `deploy/install_quadlet.sh` | Renders and installs the Quadlet container unit (run on each deploy) |
 | `deploy/install_deploy_timer.sh` | Renders and installs the deploy service+timer into `~/.config/systemd/user/` (run once at initial setup) |
 | `deploy/manage.sh` | Runs Django management commands inside the running container |
-| `deploy/entrypoint.sh` | Container entrypoint: runs migrate, collectstatic, starts gunicorn |
+| `deploy/entrypoint.sh` | Web startup: migrates, refreshes year terms, collects static files, and starts Gunicorn |
 | `deploy/poll-and-deploy.sh` | Fetches `origin/$BRANCH` and, if it advanced, hard-resets and execs `deploy.sh` |
 | `deploy/deploy.sh` | Refreshes the Quadlet, rebuilds the image, and restarts the container service |
 | `deploy/apache-vhost-example.conf` | Example Apache reverse proxy config |
@@ -312,6 +313,31 @@ cd /srv/yvideo-dev/yvideo-py
 bash deploy/manage.sh showmigrations  # list migration status (applied vs pending)
 bash deploy/manage.sh shell           # open an interactive Django shell in the container
 ```
+
+### Year-term cache
+
+The `YearTerm` table caches BYU's term calendar for course-derived playlist
+access. On every main-site web startup, `refresh_year_terms` runs after migrations
+and must succeed before Gunicorn starts. The userless International Cinema booth
+skips the refresh because it has no BYU API credentials.
+
+Deployment also enables `<app>-refresh-year-terms.timer` on the main site. The
+first scheduled refresh runs 24 hours after the timer starts, with further
+refreshes every 24 hours inside the running web container. Check the next run and
+scheduled refresh logs as the deploy user (replace `yvideo-dev` with your app name):
+
+```bash
+systemctl --user list-timers yvideo-dev-refresh-year-terms.timer
+journalctl --user -u yvideo-dev-refresh-year-terms.service
+```
+
+`deploy.sh` waits for Gunicorn to report readiness. If startup fails, including
+when the initial refresh fails, the script prints the startup journal to stderr
+and exits nonzero. Once the API or credentials are fixed, rerun
+`bash deploy/deploy.sh`. On a running site, repopulate the cache with
+`bash deploy/manage.sh refresh_year_terms`. If no cached term covers the current
+time, the access check logs an error and falls back to one estimated term,
+without the overlap of adjacent grace windows.
 
 ## Key configuration notes
 

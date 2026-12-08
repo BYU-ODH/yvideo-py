@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the BYU year-term cache for @APP_NAME@ every 24 hours
+
+[Timer]
+OnActiveSec=24h
+OnUnitActiveSec=24h
+
+[Install]
+WantedBy=timers.target

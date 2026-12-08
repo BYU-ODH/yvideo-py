@@ -2249,8 +2249,23 @@ class YearTerm(models.Model):
         )
 
 
+def active_yearterm_objects(now=None, *, lookahead=timedelta(0)):
+    """Return cached terms active at `now`, plus terms starting within `lookahead`.
+
+    The lookahead can extend the start-date cutoff beyond the usual grace period.
+    """
+    if now is None:
+        now = timezone.now()
+    return list(
+        YearTerm.objects.filter(
+            start_date_time__lte=now + max(TERM_GRACE_PERIOD, lookahead),
+            end_date_time__gte=now - TERM_GRACE_PERIOD,
+        )
+    )
+
+
 def active_yearterms(now=None):
-    """Yearterms whose [start - grace, end + grace] window contains `now`.
+    """Return yearterm strings whose grace windows contain `now`.
 
     Returns a list because the grace periods of two consecutive terms overlap.
     Falls back to the date-based estimate when the cache has nothing to say, since
@@ -2258,13 +2273,7 @@ def active_yearterms(now=None):
     """
     if now is None:
         now = timezone.now()
-    active = [
-        year_term.yearterm
-        for year_term in YearTerm.objects.filter(
-            start_date_time__lte=now + TERM_GRACE_PERIOD,
-            end_date_time__gte=now - TERM_GRACE_PERIOD,
-        )
-    ]
+    active = [year_term.yearterm for year_term in active_yearterm_objects(now)]
     if not active:
         estimated = estimate_current_yearterm(timezone.localtime(now).date())
         logger.error(

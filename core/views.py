@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import timedelta
 from functools import wraps
 import json
 import logging
@@ -60,7 +61,7 @@ from .models import ResourceIntakeRequest
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
-from .models import YearTerm
+from .models import active_yearterm_objects
 from .models import active_yearterms
 from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
@@ -638,10 +639,14 @@ def _playlist_editing_context(request, playlist):
     # If the user refreshes the page after selecting yearterm, we want to preserve that selection
     yearterm = request.GET.get("yearterm")
 
-    yearterms = list(YearTerm.objects.all())
+    yearterms = active_yearterm_objects(now, lookahead=timedelta(days=365))
     if yearterm is None:
-        # Between semesters, instructors are preparing for the next one.
-        unfinished = [term for term in yearterms if now < term.end_date_time]
+        # Future options should not change the default outside the active window.
+        unfinished = [
+            term
+            for term in yearterms
+            if now < term.end_date_time and term.is_active(now)
+        ]
         if unfinished:
             yearterm = min(unfinished, key=lambda term: term.start_date_time).yearterm
         else:

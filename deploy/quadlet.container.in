@@ -19,6 +19,8 @@ Environment=IC_PROJECTION_ROOT=/app/ic_projection
 Environment=WORKERS=@WORKERS@
 Environment=THREADS=@THREADS@
 LogDriver=journald
+# Wait for Gunicorn, which starts only after migrations and the year-term refresh.
+Notify=true
 Pull=never
 SecurityLabelDisable=true
 

@@ -31,6 +31,7 @@ run_gunicorn() {
 case "$YVIDEO_ROLE" in
     web)
         uv run python manage.py migrate --noinput
+        uv run python manage.py refresh_year_terms
         uv run python manage.py collectstatic --noinput
 
         # Restrict the SQLite database files to the deploy user only. The bind mount

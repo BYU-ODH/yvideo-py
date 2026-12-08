@@ -31,6 +31,7 @@ from core.models import PlaylistRole
 from core.models import ResourceFileKey
 from core.models import User
 from core.models import YearTerm
+from core.models import active_yearterm_objects
 from core.models import active_yearterms
 from core.utils import estimate_current_yearterm
 from core.youtube_utils import get_or_create_youtube_resource
@@ -46,22 +47,44 @@ class ActiveYeartermsTests(TestCase):
         )
 
     def test_a_term_in_progress_is_active(self):
-        self.assertIn("20265", active_yearterms(self.now))
+        self.assertEqual(active_yearterm_objects(self.now), [self.term])
+        self.assertEqual(active_yearterms(self.now), [self.term.yearterm])
+
+    def test_lookahead_includes_terms_starting_at_the_cutoff_but_not_later(self):
+        lookahead = timedelta(days=365)
+        cutoff = self.now + lookahead
+        upcoming = YearTerm.objects.create(
+            yearterm="20275",
+            start_date_time=cutoff,
+            end_date_time=cutoff + timedelta(days=90),
+        )
+        YearTerm.objects.create(
+            yearterm="20281",
+            start_date_time=cutoff + timedelta(days=1),
+            end_date_time=cutoff + timedelta(days=91),
+        )
+
+        self.assertEqual(
+            active_yearterm_objects(self.now, lookahead=lookahead),
+            [self.term, upcoming],
+        )
+        self.assertEqual(active_yearterms(self.now), [self.term.yearterm])
 
     def test_the_window_covers_the_grace_period_on_both_sides(self):
-        """Asserted on the term itself: active_yearterms falls back when nothing matches,
-        which would otherwise mask an out-of-window answer with the estimate."""
         cases = [
             (self.term.start_date_time - TERM_GRACE_PERIOD - timedelta(days=1), False),
-            (self.term.start_date_time - TERM_GRACE_PERIOD + timedelta(hours=1), True),
+            (self.term.start_date_time - TERM_GRACE_PERIOD, True),
             (self.term.start_date_time + timedelta(days=1), True),
             (self.term.end_date_time - timedelta(days=1), True),
-            (self.term.end_date_time + TERM_GRACE_PERIOD - timedelta(hours=1), True),
+            (self.term.end_date_time + TERM_GRACE_PERIOD, True),
             (self.term.end_date_time + TERM_GRACE_PERIOD + timedelta(days=1), False),
         ]
         for moment, expected in cases:
             with self.subTest(moment=moment):
                 self.assertEqual(self.term.is_active(moment), expected)
+                self.assertEqual(
+                    active_yearterm_objects(moment), [self.term] if expected else []
+                )
 
     def test_a_term_outside_its_window_is_not_returned_while_another_is_cached(self):
         neighbour = YearTerm.objects.create(
@@ -77,19 +100,21 @@ class ActiveYeartermsTests(TestCase):
         self.assertEqual(during_neighbour, ["20271"])
 
     def test_two_consecutive_terms_overlap_at_a_boundary(self):
-        YearTerm.objects.create(
+        neighbour = YearTerm.objects.create(
             yearterm="20271",
             start_date_time=self.term.end_date_time + timedelta(days=7),
             end_date_time=self.term.end_date_time + timedelta(days=100),
         )
 
-        both_active = active_yearterms(self.term.end_date_time + timedelta(days=1))
+        boundary = self.term.end_date_time + timedelta(days=1)
 
-        self.assertEqual(set(both_active), {"20265", "20271"})
+        self.assertEqual(active_yearterm_objects(boundary), [self.term, neighbour])
+        self.assertEqual(active_yearterms(boundary), ["20265", "20271"])
 
     def test_an_empty_cache_falls_back_to_the_estimate(self):
         """Failing closed would lock every student out of every course playlist."""
         YearTerm.objects.all().delete()
+        self.assertEqual(active_yearterm_objects(), [])
 
         with self.assertLogs("core.models", level="ERROR"):
             fallback = active_yearterms()
@@ -98,6 +123,7 @@ class ActiveYeartermsTests(TestCase):
 
     def test_a_stale_cache_falls_back_to_the_estimate(self):
         far_future = timezone.now() + timedelta(days=365 * 5)
+        self.assertEqual(active_yearterm_objects(far_future), [])
 
         with self.assertLogs("core.models", level="ERROR"):
             fallback = active_yearterms(far_future)
