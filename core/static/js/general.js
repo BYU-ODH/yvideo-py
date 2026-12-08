@@ -115,3 +115,15 @@ function clearSearch(event) {
 }
 
 document.addEventListener("click", clearSearch);
+
+// Breadcrumbs and admin controls make the header taller than --header-height, and anchored
+// headings and the user guide's pinned sidebar need the real height to stay clear of it.
+document.addEventListener("DOMContentLoaded", () => {
+  const header = document.querySelector(".site-header");
+  const setHeight = () => {
+    const height = Math.ceil(header.getBoundingClientRect().height);
+    document.documentElement.style.setProperty("--site-header-height", `${height}px`);
+  };
+  setHeight();
+  new ResizeObserver(setHeight).observe(header);
+});

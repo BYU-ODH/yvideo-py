@@ -59,6 +59,10 @@
    base.html's <main> is a flex child of a column body, so it has to grow - and become a
    column itself - for #editor-container's `flex: 1` below to have anything to divide up.
    Scoped safely because editor.css is loaded on the editor page alone. */
+body {
+    height: 100vh;
+}
+
 #site-content {
     display: flex;
     flex: 1;

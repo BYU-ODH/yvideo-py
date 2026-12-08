@@ -67,10 +67,15 @@ input, textarea, select, option, button {
     font-size: inherit;
 }
 
+html {
+    scroll-padding-top: var(--site-header-height, var(--header-height));
+}
+
+/* The sticky header stays pinned only while body is on screen, so body must grow with the page. */
 body {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    min-height: 100vh;
 }
 
 dialog {
@@ -366,7 +371,7 @@ button:hover {
 /* Django messages */
 #django-messages-container {
     position: fixed;
-    z-index: 10;
+    z-index: 101;
     top: 4rem;
     right: 4rem;
 
@@ -1786,13 +1791,15 @@ dialog .assignment-search-input {
 
 /* Header */
 .site-header {
-    position: relative;
-    z-index: 1;
+    position: sticky;
+    z-index: 100;
+    top: 0;
 
     flex-shrink: 0;
 
     min-height: var(--header-height);
 
+    background-color: white;
     box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 

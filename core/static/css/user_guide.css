@@ -45,12 +45,12 @@
 
 .guide-sidebar {
     position: sticky;
-    top: 1rem;
+    top: calc(var(--site-header-height, var(--header-height)) + 1rem);
 
     overflow-y: auto;
     align-self: start;
 
-    max-height: calc(100vh - 2rem);
+    max-height: calc(100vh - var(--site-header-height, var(--header-height)) - 2rem);
     padding: 16px;
     border: 2px solid rgb(95 95 95 / 80%);
     border-radius: 12px;
