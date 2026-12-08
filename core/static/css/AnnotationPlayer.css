@@ -232,12 +232,6 @@
   background: rgb(0 0 0 / 80%);
 }
 
-/* The caption layer is left unfiltered so subtitles stay readable over a blank. */
-.annotation-player-container video.blanked,
-.annotation-player-container youtube-video.blanked > iframe {
-  filter: brightness(0);
-}
-
 /* A <video> draws its own captions, which a blank blacks out with the picture. */
 .annotation-player-container video + .caption-layer {
   position: absolute;
@@ -250,6 +244,17 @@
 .annotation-player-container video.screen-blurred,
 .annotation-player-container youtube-video.screen-blurred {
   filter: blur(var(--blur-radius, 80px));
+}
+
+/* After the blur so a blank wins where the two overlap. The caption layer is left unfiltered so
+   subtitles stay readable over a blank. */
+.annotation-player-container video.blanked,
+.annotation-player-container youtube-video.blanked > iframe {
+  filter: brightness(0);
+}
+
+.annotation-player-container youtube-video.blanked {
+  filter: none;
 }
 
 .youtube-video-error {
