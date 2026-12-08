@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0036_resource_request_review_status'),
+        ('core', '0038_user_privilege_level_override_expires_at'),
     ]
 
     operations = [
