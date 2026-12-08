@@ -477,8 +477,9 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
                 attrs={
                     "rows": 3,
                     "placeholder": (
-                        "e.g. only disc 2 of the box set is needed, or when and "
-                        "how you will drop off the media"
+                        "e.g. only disc 2 of the box set is needed, which "
+                        "subtitle tracks to include if there are several, or "
+                        "when and how you will drop off the media"
                     ),
                 }
             ),
