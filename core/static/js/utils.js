@@ -35,9 +35,11 @@ export function applyRect(element, rect) {
 export function applyBlurMaskRect(mask, rect) {
   applyRect(mask, rect);
   // Sometimes the width of the annotation box will be rounded such that a
-  // full screen blur will not cover the final 1px column on the right end
-  // of a video.
-  if (rect.width === 100) mask.style.width = "calc(100% + 1px)";
+  // blur that goes to the right edge of the video will not cover the final
+  // 1px column on the right end of the video.
+  if (Math.abs(rect.x + rect.width - 100) < 1e-6) {
+    mask.style.width = `calc(${rect.width}% + 1px)`;
+  }
 }
 
 export function drawCues(layer, cues) {
