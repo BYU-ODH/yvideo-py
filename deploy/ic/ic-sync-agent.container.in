@@ -18,7 +18,6 @@ Environment=YVIDEO_DB_DIR=/app/data
 Environment=IC_PROJECTION_ROOT=/app/ic_projection
 LogDriver=journald
 Pull=never
-SecurityLabelDisable=true
 
 [Service]
 # Sync I/O yields to playback; downloads are also always rate-capped.

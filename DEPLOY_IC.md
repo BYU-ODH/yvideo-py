@@ -35,7 +35,7 @@ In `.env`:
 
 ```bash
 IC_MEDIA_WORKER=1
-# Optional; defaults to <checkout>/ic_projection. Never under media/ (#531).
+# Optional; defaults to <checkout>/ic_projection.
 IC_PROJECTION_ROOT=/srv/yvideo-prod/ic_projection
 ```
 
@@ -80,7 +80,8 @@ systemctl --user show -p CPUWeight <app>-media-worker.service
 ### Apache
 
 Masters upload in 16 MB `PUT`s to `/ic/manage/uploads/…/chunk/`, and the booth downloads
-in 8 MB ranges (the site's usual cap) from `/ic/sync/files/…`. The example vhost needs no changes; if you
+them from `/ic/sync/files/…`. With `XSENDFILE=1`, Apache sends those downloads, so the
+vhost needs an `XSendFilePath` for `IC_PROJECTION_ROOT` (see the example vhost). If you
 set `LimitRequestBody`, keep it above 16 MB for `/ic/`.
 
 ## Booth

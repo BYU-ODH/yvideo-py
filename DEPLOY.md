@@ -16,8 +16,10 @@ Apache (443, TLS) ──→ 127.0.0.1:HOST_PORT → <app>.service (user <deploy-
 <deploy-user>-deploy.timer → <deploy-user>-deploy.service → poll-and-deploy.sh → deploy.sh
 ```
 
-Apache serves `/static/` and `/media/` directly from the host filesystem.
-All other requests are proxied to the Podman container. See
+Apache serves `/static/` directly from the host filesystem. All other
+requests are proxied to the Podman container. Media files have no public
+URL: Django checks each media request, then hands the file transfer back
+to Apache with an `X-Sendfile` header. See
 `deploy/apache-vhost-example.conf` for an example configuration.
 
 ## Deployment files
@@ -43,9 +45,15 @@ All other requests are proxied to the Podman container. See
 
 ### 1. Host prerequisites
 
-Install Podman and `machinectl` (the `systemd-container` package on
-Debian/Ubuntu and RHEL), and create a dedicated Unix user for the
-application:
+Install Podman, `machinectl` (the `systemd-container` package on
+Debian/Ubuntu and RHEL), and Apache's X-Sendfile module:
+
+```bash
+sudo apt install podman systemd-container libapache2-mod-xsendfile
+sudo a2enmod xsendfile
+```
+
+Create a dedicated Unix user for the application:
 
 ```bash
 sudo useradd \
@@ -101,6 +109,9 @@ Edit `.env` and set at least:
 - `BRANCH=main` to pin (typical for prod/staging), or leave blank to track whatever branch is currently checked out (typical for dev — `git checkout other-branch` and the next poll redeploys)
 - `WORKERS=2`
 - `THREADS=2`
+- `XSENDFILE=1` once the vhost has `XSendFile On` and an `XSendFilePath` for
+  `media/` and the projection root (see the example vhost). With `0`,
+  gunicorn streams every video itself, which ties up its few workers.
 
 The deployment scripts enforce `DEPLOY_USER` at runtime. If someone runs
 `deploy.sh`, `install_quadlet.sh`, `install_deploy_timer.sh`, or
@@ -327,7 +338,6 @@ bash deploy/manage.sh shell           # open an interactive Django shell in the 
   This is a deployment-only step: `settings.py` selects the hashed
   `ManifestStaticFilesStorage` only when `DEBUG` is False, so development and CI
   serve `core/static/` directly and never need to run `collectstatic`.
-- **Media files**: User uploads go to `media/`, also served directly by Apache at `/media/`.
-- **Apache file access**: Apache must be able to traverse the checkout path and read `staticfiles/` and `media/`. Set ownership, group membership, or ACLs accordingly.
+- **Media files**: User uploads go to `media/`. Apache must not serve `media/` at a URL, because resource files have predictable names. Django checks each media request and replies with an `X-Sendfile` header, and Apache's `mod_xsendfile` sends the file.
+- **Apache file access**: Apache must be able to traverse the checkout path and read `staticfiles/`, `media/`, and the projection root. Set ownership, group membership, or ACLs accordingly.
 - **Gunicorn**: Runs with `--preload`. Set `WORKERS` and `THREADS` in `.env`; tune `WORKERS` based on available CPU cores, and only increase `THREADS` if requests spend significant time waiting on the DB or other I/O.
-- **SELinux hosts**: The container Quadlet sets `SecurityLabelDisable=true` so the app and Apache can share the same host directories without relabeling them for container-only access.

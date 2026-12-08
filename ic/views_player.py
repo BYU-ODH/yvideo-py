@@ -269,7 +269,7 @@ def local_file(request, xxh64):
     a sync can apply at any time without touching the film that's playing.
     """
     local = get_object_or_404(ICLocalFile, xxh64=xxh64)
-    # Resolved through ResourceFile's storage, which keeps masters outside MEDIA_ROOT.
+    # Resolved through ResourceFile's storage, which knows masters live in IC_PROJECTION_ROOT.
     file_obj = ResourceFile(file=local.name)
     if not file_obj.file.storage.exists(local.name):
         raise Http404("The projection master isn't on this booth.")

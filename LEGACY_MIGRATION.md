@@ -55,9 +55,9 @@ copies them. Requirements:
   example, through group write permission). Most Linux systems enable
   `fs.protected_hardlinks`, which refuses links to files the user doesn't own
   unless it has both.
-- Apache serves `media/` directly, and hardlinked files keep the legacy
-  owner and permissions, so the legacy files must be readable by Apache's
-  user.
+- Apache sends `media/` files (through X-Sendfile), and hardlinked files keep
+  the legacy owner and permissions, so the legacy files must be readable by
+  Apache's user.
 
 The dry run makes a real test link for each file. Files that can't be linked
 are reported and skipped. The dry run does not hash files, so duplicates (below) are

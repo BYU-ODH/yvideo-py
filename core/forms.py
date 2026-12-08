@@ -2,6 +2,7 @@ import logging
 import re
 
 from django import forms
+from django.contrib.admin.widgets import AdminFileWidget
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -241,6 +242,12 @@ class ClipForm(forms.ModelForm):
         return cleaned_data
 
 
+class FileNameWidget(AdminFileWidget):
+    """Shows a stored file's name without a link: uploads have no public URL (#531)."""
+
+    template_name = "admin/widgets/file_name_input.html"
+
+
 class UserAdminForm(forms.ModelForm):
     def clean_privilege_level_override_expires_at(self):
         expires_at = self.cleaned_data["privilege_level_override_expires_at"]
@@ -281,7 +288,7 @@ class ContentAdminForm(forms.ModelForm):
 
 
 class SubtitleAdminForm(forms.ModelForm):
-    subtitles_file = forms.FileField(allow_empty_file=True)
+    subtitles_file = forms.FileField(allow_empty_file=True, widget=FileNameWidget)
     subtitles_temp_file = forms.FileField(required=False, allow_empty_file=True)
 
     class Meta:

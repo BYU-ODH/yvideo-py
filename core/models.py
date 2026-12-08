@@ -689,8 +689,7 @@ def file_upload_path(instance, filename):
     return f"{instance.resource_id}/{filename}"
 
 
-# Names under this prefix are projection masters. They are stored in IC_PROJECTION_ROOT,
-# never under MEDIA_ROOT, because the web server publishes MEDIA_ROOT (#531).
+# Names under this prefix are projection masters, stored in IC_PROJECTION_ROOT.
 PROJECTION_FILE_PREFIX = "ic_projection/"
 
 
