@@ -473,6 +473,16 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
         ]
         widgets = {
             "date_needed": forms.DateInput(attrs={"type": "date"}),
+            "special_requests": forms.Textarea(
+                attrs={
+                    "rows": 3,
+                    "placeholder": (
+                        "e.g. only disc 2 of the box set is needed, which "
+                        "subtitle tracks to include if there are several, or "
+                        "when and how you will drop off the media"
+                    ),
+                }
+            ),
         }
 
 
