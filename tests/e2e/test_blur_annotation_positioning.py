@@ -651,7 +651,9 @@ def _in_any_fullscreen(page):
 
 
 def test_android_fullscreen_keeps_a_vertical_video_upright(page, open_player):
-    cdp = _enter_vertical_video_fullscreen_holding_the_phone_sideways(page, open_player)
+    cdp = _enter_vertical_video_fullscreen_holding_the_phone_sideways(
+        page, lambda: open_player(content_details=True)
+    )
     page.wait_for_timeout(300)
     assert _is_fullscreen(page), (
         "the screen turning because of our own lock was mistaken for the user leaving"
