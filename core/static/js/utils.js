@@ -32,6 +32,14 @@ export function applyRect(element, rect) {
   element.style.height = `${rect.height}%`;
 }
 
+export function drawCues(layer, cues) {
+  layer.replaceChildren(...cues.map((cue) => {
+    const line = document.createElement("div");
+    line.append(cue.getCueAsHTML());
+    return line;
+  }));
+}
+
 // Calls `onFrame` on every animation frame while `video` is playing, so UI
 // bound to playback (scrubbers, progress bars) moves smoothly instead of
 // lurching between the infrequent `timeupdate` events. `onFrame` also runs once

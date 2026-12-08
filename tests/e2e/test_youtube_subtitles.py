@@ -63,7 +63,7 @@ def test_captions_follow_the_playhead(fake_youtube, live_server, youtube_content
         live_server,
         _youtube_content_with_track(youtube_content, "YouTube Captions"),
     )
-    captions = page.locator(".youtube-video-captions")
+    captions = page.locator(".caption-layer")
 
     expect(page.locator(".captions-btn-wrapper")).to_be_visible()
 

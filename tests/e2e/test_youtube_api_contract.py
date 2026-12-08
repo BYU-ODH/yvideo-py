@@ -141,7 +141,7 @@ async ({videoId, methods}) => {
   // sizes `youtube-video > *`, so an extra wrapper or a surviving mount would change the geometry
   // the annotation box is computed from. The other child is our own caption layer.
   report.mountWasReplaced =
-    element.querySelector(":scope > div:not(.youtube-video-captions)") === null;
+    element.querySelector(":scope > div:not(.caption-layer)") === null;
   report.childCount = element.children.length;
   report.childTag = element.children[0]?.tagName.toLowerCase() ?? null;
 
