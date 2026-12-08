@@ -527,7 +527,8 @@ def test_turning_the_phone_sideways_enters_fullscreen_and_upright_leaves(
 ):
     cdp = _simulate_iphone_safari(page)
     _hold_phone(cdp, sideways=False)
-    open_player()
+    # The embedded preview still enters fullscreen on rotation; /player/ stays inline.
+    open_player(content_details=True)
     _inject_blur_annotation(page)
     before = _blur_position_relative_to_video(page)
     in_fullscreen = (
@@ -670,7 +671,9 @@ def test_turning_sideways_after_leaving_a_vertical_video_enters_fullscreen(
     page, open_player
 ):
     # Watched upright, so releasing the lock turns nothing and the user's next turn is real.
-    cdp = _enter_vertical_video_fullscreen_holding_the_phone_sideways(page, open_player)
+    cdp = _enter_vertical_video_fullscreen_holding_the_phone_sideways(
+        page, lambda: open_player(content_details=True)
+    )
     page.locator(".fullscreen-btn").click()
     page.wait_for_function("() => !document.fullscreenElement", timeout=2000)
 

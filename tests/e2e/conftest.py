@@ -283,12 +283,17 @@ def open_player(logged_in_page, live_server, demo_content):
     `content = _open_player(page, live_server)`.
     """
 
-    def _open(content=None, viewport=None):
+    def _open(content=None, viewport=None, *, content_details=False):
         content = content or demo_content
         # Before navigating: a resize after load would re-run the geometry under test.
         if viewport:
             logged_in_page.set_viewport_size(viewport)
-        logged_in_page.goto(f"{live_server.url}/player/{content.pk}/")
+        path = (
+            f"/content/{content.pk}/display-settings/"
+            if content_details
+            else f"/player/{content.pk}/"
+        )
+        logged_in_page.goto(f"{live_server.url}{path}")
         logged_in_page.wait_for_function(
             _PLAYER_READY, arg=VIDEO_SELECTOR, timeout=READY_TIMEOUT_MS
         )
