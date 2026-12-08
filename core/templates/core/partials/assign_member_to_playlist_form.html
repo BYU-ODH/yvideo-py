@@ -1,20 +1,20 @@
 {% with assignment_kind=assignment_kind|default:"student" %}
     <form id="assign-{{ assignment_kind }}-form"
           method="post"
-          data-individual-assignment-form
-          {% if assignment_kind == "collaborator" %} data-search-url="{% url 'playlist_collaborator_search' playlist.id %}" action="{% url 'add_playlist_collaborator' playlist.id %}" {% else %} data-search-url="{% url 'playlist_member_search' playlist.id %}" action="{% url 'add_playlist_student' playlist.id %}" {% endif %}>
+          data-member-assignment-form
+          {% if assignment_kind == "collaborator" %} data-search-url="{% url 'playlist_collaborator_search' playlist.id %}" action="{% url 'add_playlist_collaborator' playlist.id %}" {% else %} data-search-url="{% url 'playlist_student_search' playlist.id %}" action="{% url 'add_playlist_student' playlist.id %}" {% endif %}>
         {% csrf_token %}
         <div data-assignment-form-errors
              role="alert"
              tabindex="-1"
-             {% if not assign_individual_form.errors %} hidden{% endif %}>
-            {% if assign_individual_form.errors %}
+             {% if not assign_member_form.errors %} hidden{% endif %}>
+            {% if assign_member_form.errors %}
                 Please correct the errors below.
-                {{ assign_individual_form.non_field_errors }}
-                {{ assign_individual_form.yearterm.errors }}
+                {{ assign_member_form.non_field_errors }}
+                {{ assign_member_form.yearterm.errors }}
             {% endif %}
         </div>
-        {{ assign_individual_form.yearterm }}
+        {{ assign_member_form.yearterm }}
         {% if assignment_kind == "collaborator" %}
             <p>Assigning a collaborator gives them editing access, including people currently assigned as students.</p>
         {% endif %}
@@ -23,29 +23,29 @@
                 <div class="assignment-search-wrapper">
                     <div class="column-flex-half-gap">
                         {% if dialog_id %}
-                            <label for="assign-{{ assignment_kind }}-search">{{ assign_individual_form.search.label }}</label>
+                            <label for="assign-{{ assignment_kind }}-search">{{ assign_member_form.search.label }}</label>
                         {% endif %}
                         <input type="search"
                                id="assign-{{ assignment_kind }}-search"
                                class="assignment-search-input"
                                {% if dialog_id %} placeholder="Type to search" title="Type to search" autofocus {% else %} placeholder="Search by name or netID" aria-label="Search students to add by name or netID" {% endif %}
-                               name="{{ assign_individual_form.search.html_name }}"
-                               value="{{ assign_individual_form.search.value|default_if_none:'' }}"
+                               name="{{ assign_member_form.search.html_name }}"
+                               value="{{ assign_member_form.search.value|default_if_none:'' }}"
                                autocomplete="off"
-                               {% if assign_individual_form.search.errors or assign_individual_form.user_id.errors %}aria-invalid="true"{% endif %}
+                               {% if assign_member_form.search.errors or assign_member_form.user_id.errors %}aria-invalid="true"{% endif %}
                                aria-describedby="assign-{{ assignment_kind }}-search-errors assign-{{ assignment_kind }}-user-errors">
                     </div>
-                    <div data-individual-search-results
+                    <div data-member-search-results
                          class="column-flex assignment-search-results"
                          aria-live="polite"></div>
                 </div>
-                <div id="assign-{{ assignment_kind }}-search-errors">{{ assign_individual_form.search.errors }}</div>
+                <div id="assign-{{ assignment_kind }}-search-errors">{{ assign_member_form.search.errors }}</div>
             </div>
             <input type="hidden"
                    id="assign-{{ assignment_kind }}-user_id"
-                   name="{{ assign_individual_form.user_id.html_name }}"
-                   value="{{ assign_individual_form.user_id.value|default_if_none:'' }}">
-            <div id="assign-{{ assignment_kind }}-user-errors">{{ assign_individual_form.user_id.errors }}</div>
+                   name="{{ assign_member_form.user_id.html_name }}"
+                   value="{{ assign_member_form.user_id.value|default_if_none:'' }}">
+            <div id="assign-{{ assignment_kind }}-user-errors">{{ assign_member_form.user_id.errors }}</div>
         </div>
         {% if dialog_id %}
             <div class="row-flex flex-apart-aligned">

@@ -171,7 +171,7 @@ def test_object_ids_are_not_taken_from_the_request_body():
         "update_playlist_course_sections": "playlist_id",
         "unassign_playlist_from_course": "playlist_id",
         "update_playlist_settings": "playlist_id",
-        "playlist_member_search": "playlist_id",
+        "playlist_student_search": "playlist_id",
         "add_playlist_student": "playlist_id",
         "playlist_collaborator_search": "playlist_id",
         "add_playlist_collaborator": "playlist_id",

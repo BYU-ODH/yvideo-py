@@ -17,10 +17,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from core.factories import CourseFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
-from core.factories import UserCourseFactory
 from core.factories import UserFactory
 from core.models import PlaylistRole
 from core.models import PlaylistUserAccess
@@ -85,7 +83,7 @@ class PlaylistAssignmentListTests(PlaylistMemberTestCase):
         response = self.playlist_page(self.owner)
 
         self.assertContains(response, "No collaborators assigned.")
-        self.assertNotContains(response, "No individuals assigned.")
+        self.assertNotContains(response, "No members assigned.")
         self.assertContains(
             response, f'data-remove-url="{self.remove_url(self.student)}"', count=1
         )
@@ -293,7 +291,7 @@ class CollaboratorIsHeldToReadOnlyGrantsTests(PlaylistMemberTestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "This person is a collaborator on this playlist.",
         )
@@ -355,7 +353,7 @@ class MemberSearchTests(PlaylistMemberTestCase):
 
     def search(self, query):
         response = self.client.post(
-            reverse("playlist_member_search", args=[self.playlist.pk]),
+            reverse("playlist_student_search", args=[self.playlist.pk]),
             {"search": query, "yearterm": self.yearterm},
         )
         return response.context["users"]
@@ -379,7 +377,7 @@ class MemberSearchTests(PlaylistMemberTestCase):
 
     def test_a_single_character_finds_matches_for_both_assignment_searches(self):
         target = UserFactory(student=True, last_name="Winterbourne")
-        for url_name in ("playlist_member_search", "playlist_collaborator_search"):
+        for url_name in ("playlist_student_search", "playlist_collaborator_search"):
             with self.subTest(url_name=url_name):
                 response = self.client.post(
                     reverse(url_name, args=[self.playlist.pk]), {"search": "w"}
@@ -410,7 +408,7 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "Select a person from the search results.",
         )
@@ -427,7 +425,7 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "Select a valid person from the search results.",
         )
@@ -448,11 +446,6 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
 
     def test_a_student_assigned_only_in_a_past_semester_cannot_view_the_playlist(self):
         self.add_student(self.outsider, self.past_yearterm)
-        # Term groups require enrollment, but not in a course linked to the playlist.
-        unrelated_course = CourseFactory(yearterm=self.yearterm)
-        for user in (self.outsider, self.student):
-            UserCourseFactory(user=user, course=unrelated_course)
-
         for user, expected_status in ((self.outsider, 403), (self.student, 200)):
             with self.subTest(user=user):
                 login(self.client, user)
@@ -461,26 +454,19 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
                 )
                 self.assertEqual(response.status_code, expected_status)
                 dashboard = self.client.get(reverse("playlists"))
-                self.assertEqual(
-                    [p["pk"] for p in dashboard.context["read_only_grant_playlists"]],
-                    [self.playlist.pk] if expected_status == 200 else [],
-                )
-                yearterms = dashboard.context["assigned_courses_by_yearterm"]
-                self.assertEqual(len(yearterms), 1)
-                individual_groups = [
-                    group
-                    for group in yearterms[0]["assigned_playlists"]
-                    if group["course_name"] == "Individually assigned playlists"
+                listed = [
+                    p["pk"]
+                    for yearterm in dashboard.context["assigned_courses_by_yearterm"]
+                    for group in yearterm["assigned_playlists"]
+                    for p in group["playlists"]
                 ]
-                self.assertEqual(len(individual_groups), 1)
                 self.assertEqual(
-                    [p["pk"] for p in individual_groups[0]["playlists"]],
-                    [self.playlist.pk] if expected_status == 200 else [],
+                    listed, [self.playlist.pk] if expected_status == 200 else []
                 )
 
     def test_individuals_are_listed_and_assigned_per_semester(self):
         search = self.client.post(
-            reverse("playlist_member_search", args=[self.playlist.pk]),
+            reverse("playlist_student_search", args=[self.playlist.pk]),
             {"search": self.student.username, "yearterm": self.past_yearterm},
         )
         self.assertIn(self.student, search.context["users"])

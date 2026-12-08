@@ -345,11 +345,11 @@ function setupAssignMember(containerId) {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 
     // Arrow keys step between the search field and its results, like Tab and Shift+Tab.
-    const form = event.target.closest("form[data-individual-assignment-form]");
+    const form = event.target.closest("form[data-member-assignment-form]");
     if (!form) return;
     const items = [
       form.elements.namedItem("search"),
-      ...form.querySelectorAll("button[data-individual-user-id]:not(:disabled)"),
+      ...form.querySelectorAll("button[data-member-user-id]:not(:disabled)"),
     ];
     const index = items.indexOf(event.target);
     if (index === -1) return;
@@ -359,16 +359,16 @@ function setupAssignMember(containerId) {
 
   container.addEventListener("submit", async (event) => {
     const form = event.target;
-    if (!form.matches("[data-individual-assignment-form]")) return;
+    if (!form.matches("[data-member-assignment-form]")) return;
     event.preventDefault();
 
     const submitButton = event.submitter;
-    if (!submitButton?.matches("button[data-individual-user-id]") || assignmentPending) return;
-    form.elements.namedItem("user_id").value = submitButton.dataset.individualUserId;
+    if (!submitButton?.matches("button[data-member-user-id]") || assignmentPending) return;
+    form.elements.namedItem("user_id").value = submitButton.dataset.memberUserId;
     const search = form.elements.namedItem("search");
     search.classList.remove("invalid-input");
     search.removeAttribute("aria-invalid");
-    const resultButtons = form.querySelectorAll("button[data-individual-user-id]");
+    const resultButtons = form.querySelectorAll("button[data-member-user-id]");
     const errors = form.querySelector("[data-assignment-form-errors]");
 
     assignmentPending = true;
@@ -388,7 +388,7 @@ function setupAssignMember(containerId) {
         const template = document.createElement("template");
         template.innerHTML = await response.text();
 
-        const updatedForm = template.content.querySelector("form[data-individual-assignment-form]");
+        const updatedForm = template.content.querySelector("form[data-member-assignment-form]");
         if (!updatedForm || updatedForm.id !== form.id) throw new Error("No matching assignment form returned");
 
         form.replaceWith(updatedForm);
@@ -414,19 +414,19 @@ function setupAssignMember(containerId) {
   container.addEventListener("close", () => {
     clearTimeout(searchTimeout);
     ++requestId;
-    const form = container.querySelector("form[data-individual-assignment-form]");
+    const form = container.querySelector("form[data-member-assignment-form]");
     if (!form) return;
     clearFormErrors(form);
     form.elements.namedItem("search").value = "";
     form.elements.namedItem("user_id").value = "";
-    form.querySelector("[data-individual-search-results]").replaceChildren();
+    form.querySelector("[data-member-search-results]").replaceChildren();
     form.querySelector("[data-assignment-form-errors]").hidden = true;
   });
 
   container.addEventListener("input", (event) => {
     if (event.target.name !== "search") return;
     const form = event.target.form;
-    const results = form.querySelector("[data-individual-search-results]");
+    const results = form.querySelector("[data-member-search-results]");
     const errors = form.querySelector("[data-assignment-form-errors]");
     const query = event.target.value.trim();
     const currentRequest = ++requestId;
@@ -462,22 +462,22 @@ function setupAssignMember(containerId) {
 
 
 function setupRemoveMember() {
-  const dialog = document.getElementById("delete-assigned-individual-modal");
+  const dialog = document.getElementById("delete-assigned-member-modal");
   const pncContent = document.getElementById("playlist-publishing-and-collaborators-content");
   if (!dialog || !pncContent) return;
-  const confirmButton = dialog.querySelector("#unassign-individual-confirm");
-  const description = dialog.querySelector("#unassign-individual-description");
+  const confirmButton = dialog.querySelector("#unassign-member-confirm");
+  const description = dialog.querySelector("#unassign-member-description");
   let removeUrl;
   let requestPending = false;
 
   pncContent.addEventListener("click", (event) => {
-    const button = event.target.closest(".assigned-individual-delete");
+    const button = event.target.closest(".assigned-member-delete");
     if (!button || button.disabled || requestPending) return;
     removeUrl = button.dataset.removeUrl;
     const semester = button.closest("#assigned-students")
       ? ` for ${document.getElementById("playlist-semester-selector").selectedOptions[0].textContent.trim()}`
       : "";
-    description.textContent = `Remove ${button.dataset.individualName}'s direct access to this playlist${semester}?`;
+    description.textContent = `Remove ${button.dataset.memberName}'s direct access to this playlist${semester}?`;
     confirmButton.disabled = false;
   });
 

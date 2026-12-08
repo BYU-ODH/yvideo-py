@@ -181,13 +181,10 @@ class CourseDerivedAccessTests(TestCase):
         ]
         self.assertEqual(
             [
-                (group["course_name"], [p["pk"] for p in group["playlists"]])
+                (group["heading"], [p["pk"] for p in group["playlists"]])
                 for group in assigned_playlists
             ],
-            [
-                (str(self.course), [self.playlist.pk]),
-                ("Individually assigned playlists", []),
-            ],
+            [(str(self.course), [self.playlist.pk])],
         )
 
 

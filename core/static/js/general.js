@@ -21,15 +21,6 @@ function elevateFromSiblings(element) {
   }
 }
 
-function doesArrayContainString(array, string) {
-  for (let value of array) {
-    if (value == string) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function closeUserViewModalFromBackdrop(event) {
   const dialog = event.target;
   if (!(dialog instanceof HTMLDialogElement) || !dialog.matches(".user-view-modal")) {

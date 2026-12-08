@@ -55,11 +55,11 @@
                 {% for yearterm in assigned_courses_by_yearterm %}
                     <h3 class="yearterm-courses-header">{{ yearterm.yearterm_display }}</h3>
                     <div class="yearterm-course-playlists-list column-flex">
-                        {% for course in yearterm.assigned_playlists %}
+                        {% for group in yearterm.assigned_playlists %}
                             <div class="assigned-playlist-group">
-                                <h4>{{ course.course_name }}</h4>
-                                <div class="playlists-list-content course-playlists-list">
-                                    {% for playlist in course.playlists %}
+                                <h4>{{ group.heading }}</h4>
+                                <div class="playlists-list-content">
+                                    {% for playlist in group.playlists %}
                                         {% include "core/partials/landing_page_playlist.html" %}
 
                                     {% empty %}
@@ -67,12 +67,10 @@
                                     {% endfor %}
                                 </div>
                             </div>
-                        {% empty %}
-                            <p>None of the courses you're enrolled in for {{ yearterm.yearterm_display }} have assigned playlists.</p>
                         {% endfor %}
                     </div>
                 {% empty %}
-                    <p>No semesters with courses assigned</p>
+                    <p>No playlists are assigned to you.</p>
                 {% endfor %}
             </div>
         </div>

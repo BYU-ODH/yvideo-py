@@ -415,7 +415,7 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
 
     students = page.locator("#assigned-students")
     students.locator("input[name='search']").fill("prof")
-    expect(students.locator("[data-individual-user-id]").first).to_be_visible()
+    expect(students.locator("[data-member-user-id]").first).to_be_visible()
     assert_no_violations(
         page, "the student search results", include=["#assigned-students"]
     )
@@ -429,7 +429,7 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
     )
 
     dialog.locator("input[name='search']").fill("prof")
-    expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
+    expect(dialog.locator("[data-member-user-id]").first).to_be_visible()
     assert_no_violations(
         page, "the assign-collaborator search results", include=["dialog[open]"]
     )
@@ -1175,7 +1175,7 @@ def test_admin_page_has_no_a11y_violations(
 # list should be provided in the following format: "template path": "reason for exclusion"
 # e.g. "core/partials/unaudited.html": "Never seen in UI"
 UNAUDITED_TEMPLATES = {
-    "core/partials/modals/delete_assigned_individual.html": (
+    "core/partials/modals/delete_assigned_member.html": (
         "the audited Demo Review Shelf has no direct assignments to open this dialog"
     ),
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
@@ -1250,7 +1250,7 @@ AUDITED_TEMPLATES = {
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
     "core/partials/search_wrapper.html",
-    "core/partials/individual_assignment_list.html",
+    "core/partials/member_assignment_list.html",
     "core/partials/course_assignment_list.html",
     "core/partials/resource_intake_request.html",
     "core/partials/legal_compliance_checkboxes.html",
@@ -1274,7 +1274,7 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/help_and_feedback.html",
     "core/partials/modals/playlist_delete.html",
     "core/partials/modals/add_assigned_collaborators.html",
-    "core/partials/assign_individual_to_playlist_form.html",
+    "core/partials/assign_member_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",
     "core/partials/modals/chooser/base.html",
     "core/partials/modals/chooser/option.html",
