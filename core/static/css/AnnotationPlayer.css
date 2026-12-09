@@ -195,6 +195,19 @@
   aspect-ratio: 16 / 9;
 }
 
+/* Audio has no picture to size the player by. The waveform stands in for it; until one
+   exists, a flat line does. */
+.annotation-player-container[data-audio="true"] video {
+  background:
+    var(--waveform, linear-gradient(transparent calc(50% - 1px), #8fb3dc calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)))
+    center / 100% 60% no-repeat,
+    #111;
+}
+
+.annotation-player-container[data-audio="true"][data-editor-mode="false"] video {
+  height: 12rem;
+}
+
 .annotation-player-container youtube-video > * {
   position: absolute;
   inset: 0;

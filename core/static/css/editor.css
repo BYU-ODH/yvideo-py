@@ -1456,6 +1456,19 @@ start at the current zoom instead of needing their own width. */
     background-color: inherit;
 }
 
+/* An audio file's waveform, set as --waveform on #timeline-wrapper. Drawn inside the
+   annotations container so it stretches and scrolls with the zoomed timeline. */
+.track-row-annotations-container::before {
+    pointer-events: none;
+    content: "";
+
+    position: absolute;
+    inset: 0;
+
+    opacity: 0.3;
+    background: var(--waveform, none) center / 100% 80% no-repeat;
+}
+
 /* Track Items */
 .track-item, .track-item-projection {
     position: absolute;

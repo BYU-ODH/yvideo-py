@@ -1769,7 +1769,7 @@ export class AnnotationPlayer {
         break;
       case 'KeyF':
         e.preventDefault();
-        this.toggleFullscreen();
+        if (this.controls.fullscreenBtn) this.toggleFullscreen();
         break;
     }
   }

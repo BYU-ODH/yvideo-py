@@ -3,6 +3,8 @@
 <div id="annotation-player-container"
      data-contentid="{{ content_id }}"
      data-editor-mode="{{ editor_mode|yesno:'true,false' }}"
+     data-audio="{{ is_audio|yesno:'true,false' }}"
+     {% if waveform_url %}style="--waveform: url('{{ waveform_url }}')"{% endif %}
      class="annotation-player-container">
     {% if youtube_video_id %}
         <youtube-video id="video-player" data-video-id="{{ youtube_video_id }}"></youtube-video>
@@ -18,9 +20,9 @@
                webkit-playsinline
                disableRemotePlayback>
             {% if resource_file_key_id %}
-                <source src="{% url 'stream_file' resource_file_key_id %}" type="video/mp4">
+                <source src="{% url 'stream_file' resource_file_key_id %}">
             {% elif content_source_url %}
-                <source src="{{ content_source_url }}" type="video/mp4">
+                <source src="{{ content_source_url }}">
             {% endif %}
             Your browser does not support the video tag.
         </video>

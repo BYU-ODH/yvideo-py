@@ -185,6 +185,11 @@ urlpatterns = [
     ),
     path("player/<int:content_id>/", views.player, name="player"),
     path("stream/<int:resource_file_key_id>/", views.stream_file, name="stream_file"),
+    path(
+        "stream/<int:resource_file_key_id>/waveform.svg",
+        views.stream_waveform,
+        name="stream_waveform",
+    ),
     path("invalid-login", views.invalid_login, name="invalid_login"),
     path("spoof-user-start/", views.spoof_user_start, name="start_spoofing"),
     path("spoof-user-stop/", views.spoof_user_stop, name="stop_spoofing"),

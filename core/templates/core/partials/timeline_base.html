@@ -4,7 +4,8 @@
      class="editor-container-component-dark"
      data-overlay-id="{{ overlay.id }}"
      data-can-edit="{{ can_edit|yesno:"true,false" }}"
-     data-overlay-name="{{ overlay.name }}">
+     data-overlay-name="{{ overlay.name }}"
+     {% if waveform_url %}style="--waveform: url('{{ waveform_url }}')"{% endif %}>
     <div id="timeline-scrubber-row" class="timeline-row">
         <div class="timeline-row-left"></div>
         <div id="timeline-row-ticks-and-scrubbers" class="timeline-row-right">

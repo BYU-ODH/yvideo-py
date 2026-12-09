@@ -62,7 +62,8 @@ function attachAnnotationPlayer() {
         annotationPlayer = new AnnotationPlayer({
             container: container,
             video: videoElem,
-            disabledControls: [],
+            // Fullscreen would only enlarge the waveform.
+            disabledControls: container.dataset.audio === 'true' ? ['fullscreenBtn'] : [],
             tracks: tracks,
             clips: clips,
             subtitleSidebar: enableSubtitleSidebar,

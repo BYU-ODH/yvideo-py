@@ -51,8 +51,11 @@ DEMO_ADMIN_USERNAMES = {
     "111229999",
 }
 DEMO_RESOURCE_NAMES = {"Birds", "Grid", "Grid Border"}
-# Keeps seeded films from clashing with real resources of the same title.
-DEMO_FILM_DISAMBIGUATOR = "public-domain demo"
+# Keeps seeded films and poems from clashing with real resources of the same title.
+DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR = "public-domain demo"
+# Public-domain LibriVox readings (librivox.org), re-encoded to 32 kbps mono so they
+# are small enough to commit.
+DEMO_POEM_DESCRIPTION = "Public-domain poetry reading from LibriVox."
 DEMO_COURSES = [
     ("BIO", "205", "001"),
     ("FILM", "330", "001"),
@@ -102,6 +105,34 @@ A transparent border is layered on top of the grid.
 The border demonstrates compositing two assets together.
 """
 
+# Line times found with ffmpeg's silencedetect on demo_media/audio/the_eagle.mp3.
+DEMO_SUBTITLE_VTT_EAGLE_EN = """WEBVTT
+
+00:00:00.600 --> 00:00:06.100
+[LibriVox introduction]
+
+00:00:08.100 --> 00:00:10.000
+He clasps the crag with crooked hands;
+
+00:00:10.400 --> 00:00:12.200
+Close to the sun in lonely lands,
+
+00:00:12.600 --> 00:00:15.000
+Ring'd with the azure world, he stands.
+
+00:00:15.300 --> 00:00:17.000
+The wrinkled sea beneath him crawls;
+
+00:00:17.400 --> 00:00:19.000
+He watches from his mountain walls,
+
+00:00:19.400 --> 00:00:21.300
+And like a thunderbolt he falls.
+
+00:00:22.900 --> 00:00:25.100
+[LibriVox closing]
+"""
+
 DEMO_SUBTITLE_VTT_BORDER_ES = """WEBVTT
 
 00:00:00.000 --> 00:00:02.500
@@ -121,7 +152,9 @@ def seed_demo_data():
 def purge_demo_data():
     User.objects.filter(username__in=DEMO_ADMIN_USERNAMES).delete()
     Resource.objects.filter(name__in=DEMO_RESOURCE_NAMES).delete()
-    Resource.objects.filter(name_disambiguator=DEMO_FILM_DISAMBIGUATOR).delete()
+    Resource.objects.filter(
+        name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR
+    ).delete()
 
     for dept, catalog_number, section_number in DEMO_COURSES:
         Course.objects.filter(
@@ -590,6 +623,68 @@ def create_demo_data():
 
     ResourceFileKeyFactory(user=admin, resource_file=birds_file)
 
+    eagle_content = create_demo_poem(
+        title="The Eagle",
+        poet="Alfred, Lord Tennyson",
+        filename="the_eagle.mp3",
+        playlist=ada_playlist,
+        language=english,
+    )
+    eagle_overlay = OverlayFactory(
+        name="Professor Ada Eagle Overlay",
+        resource=eagle_content.resource,
+        owner=professor_ada,
+    )
+    eagle_track = TrackFactory(overlay=eagle_overlay, name="Track 1", stack_position=0)
+    ClipFactory(
+        track=eagle_track,
+        name="Second Stanza",
+        start_time=15.0,
+        end_time=21.5,
+        description="The eagle's dive.",
+    )
+    MuteAnnotationFactory(
+        track=eagle_track,
+        name="Mute LibriVox Closing",
+        start_time=22.5,
+        end_time=25.5,
+        description="Silence the closing credits.",
+    )
+    eagle_subtitle = SubtitleFactory(
+        resource=eagle_content.resource,
+        owner=professor_ada,
+        language=english,
+        name="English Captions",
+        subtitles_file=ContentFile(
+            DEMO_SUBTITLE_VTT_EAGLE_EN.encode("utf-8"), name="eagle-en.vtt"
+        ),
+    )
+    eagle_content.overlay = eagle_overlay
+    eagle_content.default_subtitle_track = eagle_subtitle
+    eagle_content.save()
+    eagle_content.subtitle_tracks.add(eagle_subtitle)
+
+    for title, poet, filename, playlist, published in [
+        ("Ozymandias", "Percy Bysshe Shelley", "ozymandias.mp3", ada_drafts, False),
+        ("Invictus", "William Ernest Henley", "invictus.mp3", admin_playlist, True),
+        (
+            "Because I Could Not Stop for Death",
+            "Emily Dickinson",
+            "because_i_could_not_stop_for_death.mp3",
+            admin_drafts,
+            False,
+        ),
+        ("Jabberwocky", "Lewis Carroll", "jabberwocky.mp3", ben_playlist, True),
+    ]:
+        create_demo_poem(
+            title=title,
+            poet=poet,
+            filename=filename,
+            playlist=playlist,
+            language=english,
+            published=published,
+        )
+
     demo_film_count = create_demo_films(
         owner=professor_ben,
         collaborators=[teaching_assistant],
@@ -656,10 +751,18 @@ def create_demo_films(*, owner, collaborators, students, course, language):
             playlist=playlist, user=student, playlist_role=PlaylistRole.STUDENT
         )
 
+    create_demo_poem(
+        title="Stopping by Woods on a Snowy Evening",
+        poet="Robert Frost",
+        filename="stopping_by_woods.mp3",
+        playlist=playlist,
+        language=language,
+    )
+
     for film in films:
         resource = ResourceFactory(
             name=film.title,
-            name_disambiguator=DEMO_FILM_DISAMBIGUATOR,
+            name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR,
             requester_username=owner.username,
         )
         ResourceAccessFactory(user=owner, resource=resource)
@@ -693,6 +796,28 @@ def create_demo_films(*, owner, collaborators, students, course, language):
         if subtitle:
             content.subtitle_tracks.add(subtitle)
     return len(films)
+
+
+def create_demo_poem(*, title, poet, filename, playlist, language, published=True):
+    resource = ResourceFactory(
+        name=title,
+        name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR,
+        media_type=Resource.MediaType.AUDIO,
+        requester_username=playlist.owner.username,
+    )
+    resource_file = create_media_resource_file(
+        resource=resource,
+        version="librivox",
+        fixture_filename=f"audio/{filename}",
+        audio_language=language,
+    )
+    return ContentFactory(
+        playlist=playlist,
+        resource_file=resource_file,
+        title=f"{title} ({poet})",
+        description=DEMO_POEM_DESCRIPTION,
+        published=published,
+    )
 
 
 def link_media_resource_file(*, resource, version, source_path, audio_language=None):

@@ -4,8 +4,10 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+import unittest
 from unittest import mock
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
@@ -20,6 +22,7 @@ from ..legacy_migration import io_limits
 from ..legacy_migration.file_index import compute_checksum
 from ..legacy_migration.io_limits import read_chunks
 from ..models import Content
+from ..models import Resource
 from ..models import ResourceFile
 
 
@@ -39,11 +42,11 @@ class ImportLegacyMediaTests(TestCase):
         settings_override.enable()
         self.addCleanup(settings_override.disable)
 
-    def placeholder_file(self, legacy_id, filepath, payload=None):
+    def placeholder_file(self, legacy_id, filepath, payload=None, **resource_fields):
         if payload is not None:
             (self.legacy_root / filepath).write_bytes(payload)
         resource_file = ResourceFileFactory(
-            file="", resource=ResourceFactory(), version="english"
+            file="", resource=ResourceFactory(**resource_fields), version="english"
         )
         content = ContentFactory(resource_file=resource_file)
         LegacySourceMap.objects.create(
@@ -230,6 +233,25 @@ class ImportLegacyMediaTests(TestCase):
         self.assertIn("file f1: skipped: Cannot hardlink", stderr)
         self.assertEqual(list(self.media_root.rglob("*.mp4")), [])
         self.assertEqual(self.pending(), 1)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_audio_gets_a_waveform_and_failures_are_reported(self, _priority):
+        poem = Path(settings.BASE_DIR) / "demo_media" / "audio" / "the_eagle.mp3"
+        audio = Resource.MediaType.AUDIO
+        good, _ = self.placeholder_file(
+            "f1", "good.mp3", poem.read_bytes(), media_type=audio
+        )
+        bad, _ = self.placeholder_file("f2", "bad.mp3", b"not audio", media_type=audio)
+
+        with self.assertLogs("core.models", "WARNING"):
+            stdout, _ = self.run_command("--commit")
+
+        good.refresh_from_db()
+        bad.refresh_from_db()
+        self.assertTrue(good.waveform_peaks)
+        self.assertIsNone(bad.waveform_peaks)
+        self.assertIn("file f1: link\n", stdout)
+        self.assertIn("file f2: link without waveform", stdout)
 
     def test_missing_legacy_root_is_refused(self, _priority):
         self.legacy_root.rmdir()

@@ -45,7 +45,9 @@ systemctl --user start <app>.service <app>-deploy.timer   # plus <app>-media-wor
 ```
 
 `import_legacy_media` only hardlinks legacy files into `MEDIA_ROOT`; it never
-copies them. Requirements:
+copies them. It also draws a waveform for each audio file with ffmpeg; files
+reported as `link without waveform` play without one until
+`uv run python manage.py compute_waveform_peaks` succeeds for them. Requirements:
 
 - `LEGACY_MIGRATION_MEDIA_ROOT` must be an existing local directory on the
   same filesystem *and mount* as `MEDIA_ROOT`.

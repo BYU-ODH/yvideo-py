@@ -1,6 +1,7 @@
 from pathlib import Path
 import shutil
 import tempfile
+import unittest
 
 from django.test import Client
 from django.test import TestCase
@@ -17,6 +18,7 @@ from core.models import Overlay
 from core.models import Playlist
 from core.models import PlaylistRole
 from core.models import PlaylistUserAccess
+from core.models import Resource
 from core.models import ResourceAccess
 from core.models import ResourceFile
 from core.models import ResourceFileKey
@@ -95,9 +97,9 @@ class DemoSeedDataTests(TestCase):
         )
         grid_track = Track.objects.get(overlay=grid_overlay, name="Track 1")
 
-        self.assertEqual(Overlay.objects.count(), 2)
-        self.assertEqual(Track.objects.count(), 2)
-        self.assertEqual(MuteAnnotation.objects.filter(active=True).count(), 2)
+        self.assertEqual(Overlay.objects.count(), 3)
+        self.assertEqual(Track.objects.count(), 3)
+        self.assertEqual(MuteAnnotation.objects.filter(active=True).count(), 3)
         self.assertEqual(
             CommentAnnotation.objects.filter(active=True, track=birds_track).count(), 3
         )
@@ -194,6 +196,22 @@ class DemoSeedDataTests(TestCase):
         }
         self.assertEqual(first_counts, second_counts)
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "needs ffmpeg")
+    def test_every_playlist_has_audio_with_a_waveform(self):
+        films_dir = Path(self._media_root) / "films-for-audio-test"
+        films_dir.mkdir()
+        (films_dir / "his_girl_friday.mp4").write_bytes(b"stand-in for the film")
+        with self.settings(DEMO_FILMS_DIR=films_dir):
+            seed_demo_data()
+
+        for playlist in Playlist.objects.all():
+            with self.subTest(playlist=playlist.name):
+                audio = playlist.contents.filter(
+                    resource__media_type=Resource.MediaType.AUDIO
+                )
+                self.assertTrue(audio.exists())
+                self.assertTrue(all(c.resource_file.waveform_peaks for c in audio))
+
     def test_dev_quick_login_logs_in_seeded_admin(self):
         client = Client(HTTP_HOST="localhost")
         response = client.get(reverse("dev_quick_login"))
@@ -226,7 +244,9 @@ class DemoSeedDataTests(TestCase):
             seed_demo_data()
 
         playlist = Playlist.objects.get(name="Classic Films")
-        content = Content.objects.get(playlist=playlist)
+        content = Content.objects.get(
+            playlist=playlist, resource__media_type=Resource.MediaType.VIDEO
+        )
         self.assertEqual(content.title, "His Girl Friday (1940)")
         self.assertEqual(
             str(content.resource_file.resource),

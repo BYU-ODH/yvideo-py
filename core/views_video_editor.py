@@ -65,6 +65,7 @@ from .utils import ANNOTATION_DESCRIPTIONS
 from .utils import ANNOTATION_ICONS
 from .utils import time2seconds
 from .views import content_details_trail
+from .views import player_media_context
 from .youtube_utils import retry_untitled_youtube_resource
 from .youtube_utils import youtube_video_id_for_content
 
@@ -75,9 +76,11 @@ ANNOTATION_MODELS = {
     model_class.annotation_type: model_class
     for model_class in ANNOTATION_CLASSES.values()
 }
+# These act on the picture, which audio does not have.
+VISUAL_ANNOTATION_TYPES = {"blur", "blank", "comment"}
 
 
-def get_annotation_groups(annotations):
+def get_annotation_groups(annotations, is_audio=False):
     # [{type:"", type_display:"", icon:"", instances: []}]
 
     groups = {}
@@ -97,7 +100,14 @@ def get_annotation_groups(annotations):
         for annotation in annotations:
             groups[annotation.annotation_type]["instances"].append(annotation)
 
-    return groups.values()
+    # Visual tools stay listed on audio only when an imported annotation already uses
+    # them, so it can still be found and deleted.
+    return [
+        group
+        for group in groups.values()
+        if group["instances"]
+        or not (is_audio and group["type"] in VISUAL_ANNOTATION_TYPES)
+    ]
 
 
 def return_annotation_if_authorized_and_exists(
@@ -192,7 +202,10 @@ def video_editor(request, content):
 
         # Built even without an overlay, so the tools are there to reach for; using one
         # is what prompts the user to pick an overlay.
-        annotation_groups = get_annotation_groups(annotations)
+        media_context = player_media_context(content, file_key)
+        annotation_groups = get_annotation_groups(
+            annotations, is_audio=media_context["is_audio"]
+        )
 
         content_source_url = request.user.get_content_source_url(content)
 
@@ -204,6 +217,7 @@ def video_editor(request, content):
             "youtube_video_id": youtube_video_id_for_content(
                 content, content_source_url
             ),
+            **media_context,
             "allow_events": True,
             "available_overlays": available_overlay_choices,
             "overlay": overlay,
@@ -295,6 +309,7 @@ def get_player_wrapper_html(request, content):
                 "youtube_video_id": youtube_video_id_for_content(
                     content, content_source_url
                 ),
+                **player_media_context(content, resource_file_key),
                 "editor_mode": True,
             },
             request=request,

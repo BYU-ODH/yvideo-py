@@ -22,6 +22,9 @@ from django.utils.functional import cached_property
 from django.utils.functional import classproperty
 import xxhash
 
+from ic.media import MediaError
+from ic.media import audio_peaks
+
 from .subtitle_uploads import cleanup_subtitle_files
 from .subtitle_uploads import subtitle_file_references
 from .subtitle_uploads import validate_subtitle_file
@@ -767,6 +770,9 @@ class ResourceFile(models.Model):
     # set for files from the IC media pipeline: projection masters and their SD files.
     probe = models.JSONField(default=dict, blank=True, editable=False)
     size_bytes = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
+    # Audio only: ic.media.audio_peaks() output, drawn as the waveform. None when
+    # ffmpeg could not decode the file.
+    waveform_peaks = models.BinaryField(null=True, blank=True, editable=False)
     derived_from = models.ForeignKey(
         "self",
         null=True,
@@ -796,6 +802,18 @@ class ResourceFile(models.Model):
         """Whether the file's bytes exist here (masters may have been released)."""
         return bool(self.file) and self.file.storage.exists(self.file.name)
 
+    def update_waveform_peaks(self):
+        """Compute and save the waveform. Returns False if ffmpeg could not read the file."""
+        try:
+            self.waveform_peaks = audio_peaks(self.file.path)
+        except MediaError as exc:
+            logger.warning("No waveform for ResourceFile %s: %s", self.pk, exc)
+            self.waveform_peaks = None
+        ResourceFile.objects.filter(pk=self.pk).update(
+            waveform_peaks=self.waveform_peaks
+        )
+        return self.waveform_peaks is not None
+
     def generate_barcode(self):
         """
         If we need to generate a barcode, that means the media doesn't have
@@ -820,10 +838,13 @@ class ResourceFile(models.Model):
                 .values_list("file", flat=True)
                 .first()
             )
-        if self.file and (new_upload or not self.checksum):
+        new_file = bool(self.file) and (new_upload or not self.checksum)
+        if new_file:
             self.checksum = _calculate_checksum_for_file(self.file)
             self.checksum_at = timezone.now()
         super().save(*args, **kwargs)
+        if new_file and self.resource.media_type == Resource.MediaType.AUDIO:
+            self.update_waveform_peaks()
         if replaced_name and replaced_name != self.file.name:
             storage = self.file.storage
             transaction.on_commit(
