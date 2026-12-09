@@ -260,7 +260,7 @@
   position: absolute;
 }
 
-.annotation-player-container video:not(.blanked) + .caption-layer {
+.annotation-player-container:not([data-audio="true"]) video:not(.blanked) + .caption-layer {
   display: none;
 }
 
@@ -278,8 +278,6 @@
 }
 
 .annotation-player-container[data-audio="true"] video + .caption-layer {
-  display: flex;
-  box-sizing: border-box;
   padding-bottom: calc(var(--audio-controls-band) + 1rem);
 }
 

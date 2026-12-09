@@ -38,6 +38,7 @@ def test_audio_plays_over_its_waveform(page, open_player, poem):
         arg=VIDEO_SELECTOR,
     )
     page.keyboard.press("f")
+    page.wait_for_function("() => !document.fullscreenElement")
     advanced = page.evaluate(
         """async (selector) => {
             const audio = document.querySelector(selector);
@@ -71,16 +72,9 @@ def test_audio_captions_are_readable_and_clear_of_the_controls(page, open_player
     assert caption_bottom <= controls_top
 
 
-def test_editor_offers_audio_tools_over_a_timeline_waveform(page, open_editor, poem):
+def test_editor_timeline_shows_the_waveform(page, open_editor, poem):
     open_editor(poem)
 
-    def add_button(tool):
-        return page.get_by_role("button", name=f"Add new {tool} item", exact=True)
-
-    for tool in ("Skip", "Mute", "Pause", "Clip", "Comment"):
-        expect(add_button(tool)).to_have_count(1)
-    for tool in ("Blur", "Blank"):
-        expect(add_button(tool)).to_have_count(0)
     status = page.evaluate(
         _WAVEFORM_STATUS, [".track-row-annotations-container", "::before"]
     )

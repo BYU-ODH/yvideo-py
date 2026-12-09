@@ -47,11 +47,11 @@ class AudioTests(TestCase):
         shutil.rmtree(cls._media_root, ignore_errors=True)
         super().tearDownClass()
 
-    def upload_audio(self, name="poem.mp3", payload=None):
+    def upload_audio(self, payload=None):
         with self.captureOnCommitCallbacks(execute=True):
             return ResourceFileFactory(
                 resource=ResourceFactory(media_type=Resource.MediaType.AUDIO),
-                file=SimpleUploadedFile(name, payload or POEM.read_bytes()),
+                file=SimpleUploadedFile("poem.mp3", payload or POEM.read_bytes()),
             )
 
     def audio_content(self, waveform_peaks=b"\x00\x80\xff"):

@@ -53,9 +53,6 @@ DEMO_ADMIN_USERNAMES = {
 DEMO_RESOURCE_NAMES = {"Birds", "Grid", "Grid Border"}
 # Keeps seeded films and poems from clashing with real resources of the same title.
 DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR = "public-domain demo"
-# Public-domain LibriVox readings (librivox.org), re-encoded to 32 kbps mono so they
-# are small enough to commit.
-DEMO_POEM_DESCRIPTION = "Public-domain poetry reading from LibriVox."
 DEMO_COURSES = [
     ("BIO", "205", "001"),
     ("FILM", "330", "001"),
@@ -815,7 +812,7 @@ def create_demo_poem(*, title, poet, filename, playlist, language, published=Tru
         playlist=playlist,
         resource_file=resource_file,
         title=f"{title} ({poet})",
-        description=DEMO_POEM_DESCRIPTION,
+        description="Public-domain poetry reading from LibriVox.",
         published=published,
     )
 

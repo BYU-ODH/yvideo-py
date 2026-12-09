@@ -80,7 +80,7 @@ ANNOTATION_MODELS = {
 VISUAL_ANNOTATION_TYPES = {"blur", "blank"}
 
 
-def get_annotation_groups(annotations, is_audio=False):
+def get_annotation_groups(annotations, is_audio):
     # [{type:"", type_display:"", icon:"", instances: []}]
 
     groups = {}

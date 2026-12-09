@@ -224,48 +224,43 @@ _WAVEFORM_STEP = WAVEFORM_SAMPLE_RATE // 20
 
 def audio_peaks(path):
     """Loudness peaks of an audio file, one byte (0-255) each, scaled to its loudest."""
-    # A file, not a pipe: a damaged file can make ffmpeg write more errors than a pipe
-    # holds, and it would stall while we wait on its audio output.
-    errors = tempfile.TemporaryFile()
-    try:
-        process = subprocess.Popen(
-            [
-                FFMPEG,
-                "-nostdin",
-                "-v",
-                "error",
-                "-i",
-                str(path),
-                "-map",
-                "0:a:0",
-                "-ac",
-                "1",
-                "-ar",
-                str(WAVEFORM_SAMPLE_RATE),
-                "-f",
-                "s16le",
-                "pipe:1",
-            ],
-            stdout=subprocess.PIPE,
-            stderr=errors,
-        )
-    except FileNotFoundError as exc:
-        errors.close()
-        raise MediaError("ffmpeg is not installed on this server.") from exc
-    with errors, process:
-        steps = []
-        while chunk := process.stdout.read(_WAVEFORM_STEP * 2):
-            samples = array("h", chunk)
-            steps.append(max(max(samples), -min(samples)))
-        if process.wait() != 0 or not steps:
-            errors.seek(0)
-            message = errors.read(500).decode(errors="replace").strip()
-            raise MediaError(f"ffmpeg could not decode the audio: {message}")
-    count = WAVEFORM_PEAKS
-    if len(steps) > count:
-        steps = [
-            max(steps[i * len(steps) // count : (i + 1) * len(steps) // count])
-            for i in range(count)
-        ]
+    # Errors go to a file so a long error stream can't stall ffmpeg.
+    with tempfile.TemporaryFile() as errors:
+        try:
+            process = subprocess.Popen(
+                [
+                    FFMPEG,
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(path),
+                    "-map",
+                    "0:a:0",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    str(WAVEFORM_SAMPLE_RATE),
+                    "-f",
+                    "s16le",
+                    "pipe:1",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=errors,
+            )
+        except FileNotFoundError as exc:
+            raise MediaError("ffmpeg is not installed on this server.") from exc
+        with process:
+            steps = []
+            while chunk := process.stdout.read(_WAVEFORM_STEP * 2):
+                samples = array("h", chunk)
+                steps.append(max(max(samples), -min(samples)))
+            if process.wait() != 0 or not steps:
+                errors.seek(0)
+                message = errors.read(500).decode(errors="replace").strip()
+                raise MediaError(f"ffmpeg could not decode the audio: {message}")
+    if len(steps) > WAVEFORM_PEAKS:
+        bounds = [i * len(steps) // WAVEFORM_PEAKS for i in range(WAVEFORM_PEAKS + 1)]
+        steps = [max(steps[a:b]) for a, b in zip(bounds, bounds[1:])]
     loudest = max(steps) or 1
-    return bytes(min(255, round(peak * 255 / loudest)) for peak in steps)
+    return bytes(round(peak * 255 / loudest) for peak in steps)

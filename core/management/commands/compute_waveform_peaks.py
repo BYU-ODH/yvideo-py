@@ -27,9 +27,6 @@ class Command(BaseCommand):
                 counts["computed"] += 1
             else:
                 counts["failed"] += 1
-                self.stderr.write(
-                    self.style.WARNING(f"ResourceFile {resource_file.pk}: failed")
-                )
         self.stdout.write(
             f"Summary: {counts['computed']} computed, {counts['failed']} failed."
         )
