@@ -77,7 +77,7 @@ ANNOTATION_MODELS = {
     for model_class in ANNOTATION_CLASSES.values()
 }
 # These act on the picture, which audio does not have.
-VISUAL_ANNOTATION_TYPES = {"blur", "blank", "comment"}
+VISUAL_ANNOTATION_TYPES = {"blur", "blank"}
 
 
 def get_annotation_groups(annotations, is_audio=False):

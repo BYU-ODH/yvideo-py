@@ -201,7 +201,10 @@ class DemoSeedDataTests(TestCase):
         films_dir = Path(self._media_root) / "films-for-audio-test"
         films_dir.mkdir()
         (films_dir / "his_girl_friday.mp4").write_bytes(b"stand-in for the film")
-        with self.settings(DEMO_FILMS_DIR=films_dir):
+        with (
+            self.settings(DEMO_FILMS_DIR=films_dir),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             seed_demo_data()
 
         for playlist in Playlist.objects.all():

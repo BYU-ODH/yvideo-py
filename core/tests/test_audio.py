@@ -48,10 +48,11 @@ class AudioTests(TestCase):
         super().tearDownClass()
 
     def upload_audio(self, name="poem.mp3", payload=None):
-        return ResourceFileFactory(
-            resource=ResourceFactory(media_type=Resource.MediaType.AUDIO),
-            file=SimpleUploadedFile(name, payload or POEM.read_bytes()),
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            return ResourceFileFactory(
+                resource=ResourceFactory(media_type=Resource.MediaType.AUDIO),
+                file=SimpleUploadedFile(name, payload or POEM.read_bytes()),
+            )
 
     def audio_content(self, waveform_peaks=b"\x00\x80\xff"):
         # Saved as video first, so ffmpeg isn't run on the factory's stand-in bytes.
@@ -109,14 +110,14 @@ class AudioTests(TestCase):
         self.assertIn('data-audio="true"', page)
         self.assertNotIn("--waveform", page)
 
-    def test_editor_leaves_out_picture_tools_and_shows_the_waveform(self):
+    def test_editor_leaves_out_blur_and_blank_and_shows_the_waveform(self):
         content = self.audio_content()
         page = self.client.get(
             reverse("video_editor", args=[content.pk])
         ).content.decode()
-        for tool in ("skip", "mute", "pause", "clip"):
+        for tool in ("skip", "mute", "pause", "clip", "comment"):
             self.assertIn(f'data-annotation-type="{tool}"', page)
-        for tool in ("blur", "blank", "comment"):
+        for tool in ("blur", "blank"):
             self.assertNotIn(f'data-annotation-type="{tool}"', page)
         self.assertIn('id="timeline-wrapper"', page)
         self.assertEqual(page.count("--waveform: url("), 2)

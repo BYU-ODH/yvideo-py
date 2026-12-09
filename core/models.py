@@ -617,6 +617,15 @@ class PlaylistUserAccess(models.Model):  # "through" model
         return f"{self.user.netid} {self.user.username} | {self.playlist.name}{term}"
 
 
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a"}
+
+
+def media_type_for_file(name):
+    if os.path.splitext(name)[1].lower() in AUDIO_EXTENSIONS:
+        return Resource.MediaType.AUDIO
+    return Resource.MediaType.VIDEO
+
+
 def validate_media_file(file):
     """Validate that uploaded file is video, audio, or image."""
     valid_extensions = {
@@ -629,14 +638,6 @@ def validate_media_file(file):
         ".webm",
         ".mkv",
         ".m4v",
-        # Audio
-        ".mp3",
-        ".wav",
-        ".flac",
-        ".aac",
-        ".ogg",
-        ".wma",
-        ".m4a",
         # Image
         ".jpg",
         ".jpeg",
@@ -649,7 +650,7 @@ def validate_media_file(file):
     }
 
     ext = os.path.splitext(file.name)[1].lower()
-    if ext not in valid_extensions:
+    if ext not in valid_extensions | AUDIO_EXTENSIONS:
         raise ValidationError(
             f"File type not supported. Must be video, audio, or image file. Got: {ext}"
         )
@@ -844,7 +845,10 @@ class ResourceFile(models.Model):
             self.checksum_at = timezone.now()
         super().save(*args, **kwargs)
         if new_file and self.resource.media_type == Resource.MediaType.AUDIO:
-            self.update_waveform_peaks()
+            # ffmpeg can be slow, so it waits until the database lock is released.
+            transaction.on_commit(
+                self.update_waveform_peaks, using=kwargs.get("using"), robust=True
+            )
         if replaced_name and replaced_name != self.file.name:
             storage = self.file.storage
             transaction.on_commit(

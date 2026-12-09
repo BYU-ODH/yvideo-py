@@ -51,6 +51,7 @@ from .models import Track
 from .models import User
 from .models import UserCourses
 from .models import YearTerm
+from .models import media_type_for_file
 from .utils import normalize_whitespace
 from .utils import title_sort
 
@@ -936,7 +937,9 @@ class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
                     resource = Resource.objects.create(
                         name=obj.resource_title,
                         name_disambiguator=obj.resource_name_disambiguator,
-                        media_type=Resource.MediaType.VIDEO,
+                        media_type=media_type_for_file(
+                            form.cleaned_data["pending_resource_file"].file.name
+                        ),
                         requester_username=obj.owner.username,
                         physical_copy_exists=True,
                         imdb_id=form.cleaned_data["resolved_new_resource_imdb_id"],
