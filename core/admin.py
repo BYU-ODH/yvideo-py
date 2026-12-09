@@ -535,6 +535,15 @@ class ResourceIntakeRequestAdminForm(forms.ModelForm):
         uploaded_file = cleaned_data.get("new_resource_file")
         if not uploaded_file:
             return None
+        if selected_resource and (
+            media_type_for_file(uploaded_file.name) == Resource.MediaType.AUDIO
+        ) != (selected_resource.media_type == Resource.MediaType.AUDIO):
+            self.add_error(
+                "new_resource_file",
+                f"This file's type does not match the selected "
+                f"{selected_resource.get_media_type_display()} Resource.",
+            )
+            return None
 
         version = cleaned_data.get("new_resource_file_version")
         audio_language = cleaned_data.get("new_resource_file_audio_language")

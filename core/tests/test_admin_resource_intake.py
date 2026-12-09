@@ -505,6 +505,25 @@ class ResourceIntakeRequestAdminTests(TestCase):
         self.assertContains(response, "File type not supported")
         self.assertFalse(ResourceFile.objects.exists())
 
+    def test_audio_cannot_be_uploaded_to_a_video_resource(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use=str(resource.pk),
+                file_to_use="upload-file",
+                new_resource_file=self.upload(
+                    "radio-play.mp3", content_type="audio/mpeg"
+                ),
+            ),
+        )
+
+        self.assertContains(response, "does not match the selected Video Resource")
+        self.assertFalse(ResourceFile.objects.exists())
+
     def test_approve_creates_new_resource_and_file(self):
         intake_request = self.create_request(
             resource_title="A Brand New Resource",
