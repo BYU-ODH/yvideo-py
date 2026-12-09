@@ -28,6 +28,7 @@ PERMISSION_EXEMPT_VIEWS = {
     "spoof_user_search": "spoof_permission_required; excludes admins for lab assistants",
     # Checked inside the view against per-object state a decorator cannot resolve.
     "stream_file": "ResourceFileKey.can_be_used_by: binds the key to its user and expires it",
+    "stream_waveform": "ResourceFileKey.can_be_used_by, as for stream_file",
     "create_playlist": "instructor_required; there is no object yet",
     # Has complex permissions relevant to only this view.
     "update_playlist_settings": "allows changes to different playlist attributes based on what the user is authorized to edit",
