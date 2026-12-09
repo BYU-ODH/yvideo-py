@@ -353,14 +353,6 @@
   z-index: 2;
 }
 
-.annotation-box .blur.black {
-  background-color: black;
-}
-
-.annotation-box .blur.red {
-  background-color: red;
-}
-
 .annotation-box .blur-position.blur {
   backdrop-filter: blur(var(--blur-radius, 80px));  /* eslint-disable-line css/use-baseline */
 }
