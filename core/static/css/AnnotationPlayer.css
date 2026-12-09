@@ -282,7 +282,7 @@
 }
 
 .annotation-player-container[data-audio="true"] .caption-layer > div {
-  font-size: 1.25rem;
+  font-size: 2rem;
 }
 
 .annotation-player-container video.screen-blurred,
