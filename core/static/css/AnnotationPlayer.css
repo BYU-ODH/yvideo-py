@@ -272,6 +272,11 @@
   background: transparent;
 }
 
+/* Safari still draws a dark backdrop behind invisible cues, so hide its caption box outright. */
+.annotation-player-container[data-audio="true"] video::-webkit-media-text-track-container {
+  display: none;
+}
+
 .annotation-player-container[data-audio="true"] video + .caption-layer {
   display: flex;
   box-sizing: border-box;
