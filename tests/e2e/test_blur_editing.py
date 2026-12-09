@@ -1002,7 +1002,7 @@ def test_the_scrubber_is_still_clickable_while_a_blur_is_selected(page, open_edi
     _select(page, MOVING_BLUR)
     _seek(page, 4.0)
 
-    scrubber = page.locator(".video-wrapper .scrubber").first
+    scrubber = page.locator(".annotation-player-container .scrubber").first
     box = scrubber.bounding_box()
     page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] / 2)
     page.wait_for_timeout(400)

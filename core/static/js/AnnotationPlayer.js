@@ -1,6 +1,6 @@
 import { SubtitleSidebar } from "./SubtitleSidebar.js";
 import { formatSecondsToString, animateDuringPlayback, applyBlurMaskRect, drawCues } from "./utils.js";
-import { contentRect, rectAtTime } from "./video-geometry.js";
+import { rectAtTime } from "./video-geometry.js";
 
 export class AnnotationPlayer {
   constructor(options = {}) {
@@ -72,12 +72,12 @@ export class AnnotationPlayer {
       this.annotationBox.appendChild(bezelText);
     }
 
+    this.editorMode = options.editorMode === true;
     this.disabledControls = options.disabledControls || [];
     this._createControls();
     this.videoElem.controls = false;
 
     this.allowFastPlayback = options.allowFastPlayback !== false;
-    this.editorMode = options.editorMode === true;
     this.keepInlineOnRotate = options.keepInlineOnRotate === true;
     // Ignore allow_captions restriction in editor mode so subtitles can still be edited/previewed.
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
@@ -152,31 +152,24 @@ export class AnnotationPlayer {
     }
   };
 
-  _syncAnnotationBoxToFrame(elemWidth, elemHeight) {
-    if (!this.annotationBox) return;
-
-    if (elemWidth === undefined || elemHeight === undefined) {
-      const box = this.videoElem.getBoundingClientRect();
-      elemWidth = box.width;
-      elemHeight = box.height;
-    }
-
-    const frame = contentRect(
-      elemWidth,
-      elemHeight,
-      this.videoElem.videoWidth,
-      this.videoElem.videoHeight,
-    );
-    for (const layer of [this.annotationBox, this.captionLayer]) {
-      if (!layer) continue;
-      layer.style.left = `${this.videoElem.offsetLeft + frame.x}px`;
-      layer.style.top = `${this.videoElem.offsetTop + frame.y}px`;
-      layer.style.width = `${frame.width}px`;
-      layer.style.height = `${frame.height}px`;
+  // The annotation box fills the wrapper, so the wrapper is kept the shape of the picture: as wide
+  // as the space allows, or as tall when the space is wider than the video.
+  _fitVideoWrapper() {
+    const aspect = this.videoElem.videoWidth / this.videoElem.videoHeight;
+    if (aspect > 0 && Number.isFinite(aspect)) {
+      this.videoWrapper.style.setProperty('--video-aspect', aspect);
+      const space = this.container.getBoundingClientRect();
+      const width = space.width - (parseFloat(getComputedStyle(this.videoWrapper).marginRight) || 0);
+      const height = space.height - (this.container.querySelector(':scope > .video-controls')?.offsetHeight ?? 0);
+      // The 1px slack keeps a player whose height comes from the video itself from flipping modes.
+      const fullHeight = height * aspect < width - 1;
+      this.videoWrapper.classList.toggle('full-height', fullHeight);
+      // Set explicitly because browsers don't derive the width from a height set by flexbox.
+      this.videoWrapper.style.height = fullHeight ? `${height}px` : '';
     }
     this.videoWrapper.style.setProperty(
-      "--blur-radius",
-      `${frame.height * 0.1}px`,
+      '--blur-radius',
+      `${this.videoWrapper.getBoundingClientRect().height * 0.1}px`,
     );
   }
 
@@ -226,53 +219,55 @@ export class AnnotationPlayer {
       </div>
     `;
 
+    // The editor shows its controls below the picture, so they can't live in the picture-shaped wrapper.
+    const controlsRoot = this.editorMode ? this.container : this.videoWrapper;
     const tempControlsDiv = document.createElement('div');
     tempControlsDiv.innerHTML = controlBarHTML;
     while (tempControlsDiv.firstChild) {
-      this.videoWrapper.appendChild(tempControlsDiv.firstChild);
+      controlsRoot.appendChild(tempControlsDiv.firstChild);
     }
 
     // Store references to controls (skip disabled ones)
     if (!this.disabledControls.includes('playPauseBtn')) {
-      this.controls.playPauseBtn = this.videoWrapper.querySelector('.play-pause-btn');
+      this.controls.playPauseBtn = controlsRoot.querySelector('.play-pause-btn');
       this.controls.playPauseBtn.innerHTML = AnnotationPlayer.icons.playPauseBtn.play;
     }
     if (!this.disabledControls.includes('volume')) {
-        this.controls.volumeBtn = this.videoWrapper.querySelector('.volume-btn');
-        this.controls.volumeSlider = this.videoWrapper.querySelector('.volume-slider');
+        this.controls.volumeBtn = controlsRoot.querySelector('.volume-btn');
+        this.controls.volumeSlider = controlsRoot.querySelector('.volume-slider');
     }
     if (!this.disabledControls.includes('scrubber')) {
-      this.controls.scrubber = this.videoWrapper.querySelector('.scrubber');
-      this.controls.scrubberBuffered = this.videoWrapper.querySelector('.scrubber-buffered');
-      this.controls.scrubberProgress = this.videoWrapper.querySelector('.scrubber-progress');
-      this.controls.scrubberDot = this.videoWrapper.querySelector('.scrubber-dot');
+      this.controls.scrubber = controlsRoot.querySelector('.scrubber');
+      this.controls.scrubberBuffered = controlsRoot.querySelector('.scrubber-buffered');
+      this.controls.scrubberProgress = controlsRoot.querySelector('.scrubber-progress');
+      this.controls.scrubberDot = controlsRoot.querySelector('.scrubber-dot');
     }
     if (!this.disabledControls.includes('playTime')) {
-      this.controls.playTime = this.videoWrapper.querySelector('.play-time');
+      this.controls.playTime = controlsRoot.querySelector('.play-time');
     }
     if (!this.disabledControls.includes('speedBtn')) {
-      this.controls.speedBtnWrapper = this.videoWrapper.querySelector('.speed-btn-wrapper');
-      this.controls.speedBtn = this.videoWrapper.querySelector('.speed-btn');
-      this.controls.speedMenu = this.videoWrapper.querySelector('.speed-menu');
+      this.controls.speedBtnWrapper = controlsRoot.querySelector('.speed-btn-wrapper');
+      this.controls.speedBtn = controlsRoot.querySelector('.speed-btn');
+      this.controls.speedMenu = controlsRoot.querySelector('.speed-menu');
     }
     if (!this.disabledControls.includes('clipsBtn')) {
-      this.controls.clipsBtnWrapper = this.videoWrapper.querySelector('.clips-btn-wrapper');
-      this.controls.clipsBtn = this.videoWrapper.querySelector('.clips-btn');
-      this.controls.clipsMenu = this.videoWrapper.querySelector('.clips-menu');
+      this.controls.clipsBtnWrapper = controlsRoot.querySelector('.clips-btn-wrapper');
+      this.controls.clipsBtn = controlsRoot.querySelector('.clips-btn');
+      this.controls.clipsMenu = controlsRoot.querySelector('.clips-menu');
       this.controls.clipsBtn.innerHTML = AnnotationPlayer.icons.clipsBtn;
     }
     if (!this.disabledControls.includes('captionsBtn')) {
-      this.controls.captionsBtnWrapper = this.videoWrapper.querySelector('.captions-btn-wrapper');
-      this.controls.captionsBtn = this.videoWrapper.querySelector('.captions-btn');
-      this.controls.captionsMenu = this.videoWrapper.querySelector('.captions-menu');
+      this.controls.captionsBtnWrapper = controlsRoot.querySelector('.captions-btn-wrapper');
+      this.controls.captionsBtn = controlsRoot.querySelector('.captions-btn');
+      this.controls.captionsMenu = controlsRoot.querySelector('.captions-menu');
       this.controls.captionsBtn.innerHTML = AnnotationPlayer.icons.captionsBtn;
     }
     if (!this.disabledControls.includes('subtitleSidebarBtn')) {
-      this.controls.subtitleSidebarBtn = this.videoWrapper.querySelector('.subtitle-sidebar-btn');
+      this.controls.subtitleSidebarBtn = controlsRoot.querySelector('.subtitle-sidebar-btn');
       this.controls.subtitleSidebarBtn.innerHTML = AnnotationPlayer.icons.subtitleSidebarBtn;
     }
     if (!this.disabledControls.includes('fullscreenBtn')) {
-      this.controls.fullscreenBtn = this.videoWrapper.querySelector('.fullscreen-btn');
+      this.controls.fullscreenBtn = controlsRoot.querySelector('.fullscreen-btn');
       this.controls.fullscreenBtn.innerHTML = AnnotationPlayer.icons.fullscreenBtn.enter;
     }
 
@@ -293,7 +288,7 @@ export class AnnotationPlayer {
       };
       const selector = classMap[controlName];
       if (selector) {
-        const element = this.videoWrapper.querySelector(selector);
+        const element = controlsRoot.querySelector(selector);
         if (element) element.remove();
       }
     });
@@ -1340,7 +1335,7 @@ export class AnnotationPlayer {
       if (this._lockedOrientation === 'portrait') this._ignoreRotationsUntil = performance.now() + 1000;
       this._forgetOrientationLock();
     }
-    this._syncAnnotationBoxToFrame();
+    this._fitVideoWrapper();
   }
 
   // Only when the phone is held the "wrong" way for the video, since a lock stops the screen
@@ -1395,7 +1390,7 @@ export class AnnotationPlayer {
     this.controls.container.classList.toggle('viewport-fullscreen', on);
     this.state.fullscreen = on;
     this._updateFullscreenIcon();
-    this._syncAnnotationBoxToFrame();
+    this._fitVideoWrapper();
   }
 
   _updateFullscreenIcon() {
@@ -1777,7 +1772,7 @@ export class AnnotationPlayer {
     this.videoElem.addEventListener('loadedmetadata', () => {
       this.renderSkipsOnScrubber();
       this._conditionallyUpdateControlsIconVisibility();
-      this._syncAnnotationBoxToFrame();
+      this._fitVideoWrapper();
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
@@ -1916,18 +1911,10 @@ export class AnnotationPlayer {
 
     document.addEventListener('keydown', (e) => this.onKeydown(e));
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === this.videoElem) {
-          this._syncAnnotationBoxToFrame(
-            entry.contentRect.width,
-            entry.contentRect.height,
-          );
-        }
-      }
-    });
-    resizeObserver.observe(this.videoElem);
-    this.videoElem.addEventListener('resize', () => this._syncAnnotationBoxToFrame());
+    const resizeObserver = new ResizeObserver(() => this._fitVideoWrapper());
+    resizeObserver.observe(this.container);
+    resizeObserver.observe(this.videoWrapper);
+    this.videoElem.addEventListener('resize', () => this._fitVideoWrapper());
 
     if (this.controls.speedBtn && this.controls.speedMenu) {
       this._renderSpeedMenu();

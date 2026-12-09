@@ -44,8 +44,8 @@ def _rect(page, selector):
 # `object-fit: contain` does for a real <video> - so the leftover space is letterbox (or pillarbox)
 # bars, and the element box is not what an annotation's percentages are relative to.
 #
-# Re-derived from the element's reported videoWidth/videoHeight here rather than by calling the
-# app's own contentRect(), so it stays an independent oracle instead of a tautology.
+# Re-derived from the element's reported videoWidth/videoHeight so it doesn't depend on the
+# player's own layout code.
 def _picture_rect(page):
     return page.evaluate(
         """() => {

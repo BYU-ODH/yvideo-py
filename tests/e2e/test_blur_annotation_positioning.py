@@ -40,13 +40,9 @@ def _inject_blur_annotation(page):
     page.wait_for_selector("#blur-mask-1", state="attached")
 
 
-# The rectangle the picture actually occupies inside the video element. Since the video is
-# `object-fit: contain`, its element box is generally *larger* than the picture - the leftover
-# space is letterbox/pillarbox bars - so the element box is not what a blur's percentages are
-# relative to.
-#
-# This is re-derived from videoWidth/videoHeight here rather than by calling the app's own
-# contentRect(), so it stays an independent oracle instead of a tautology.
+# Where an undistorted picture of the video's own shape fits inside the video element. It is the
+# whole element when the layout gets the shape right, so any difference shows up as a mismatch.
+# Re-derived from videoWidth/videoHeight so it doesn't depend on the player's own layout code.
 _CONTENT_RECT_JS = """
     const video = document.querySelector('.annotation-player-container video');
     const v = video.getBoundingClientRect();
@@ -321,32 +317,24 @@ def test_video_fills_the_screen_and_blur_stays_aligned_in_fullscreen(page, open_
     ids=["ultrawide", "portrait", "square"],
 )
 def test_the_picture_is_never_distorted(page, open_player, viewport):
-    """The guarantee the whole sizing approach exists to provide.
-
-    The video is `object-fit: contain`, so the browser - not our layout code - owns the
-    aspect ratio, and the annotation box is sized to the resulting picture. Together those mean a
-    sizing mistake can only ever misplace the annotation box slightly; it can never stretch the
-    picture. This asserts both halves at aspect ratios far from the source's own 16:9.
-    """
+    """The video is stretched to fill its element, so the element must be the picture's shape."""
     open_player(viewport=viewport)
     _inject_blur_annotation(page)
 
     measured = page.evaluate(
         """() => {
             const video = document.querySelector('.annotation-player-container video');
+            const rect = video.getBoundingClientRect();
             const box = document.querySelector('.annotation-box').getBoundingClientRect();
             return {
-                objectFit: getComputedStyle(video).objectFit,
                 intrinsicRatio: video.videoWidth / video.videoHeight,
+                videoRatio: rect.width / rect.height,
                 boxRatio: box.width / box.height,
             };
         }"""
     )
 
-    assert measured["objectFit"] == "contain", (
-        "the picture's aspect ratio must be the browser's responsibility, not ours"
-    )
-    # And the annotation box must track that undistorted picture, not the element box.
+    assert measured["videoRatio"] == pytest.approx(measured["intrinsicRatio"], rel=0.01)
     assert measured["boxRatio"] == pytest.approx(measured["intrinsicRatio"], rel=0.01)
 
 
