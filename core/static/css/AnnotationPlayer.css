@@ -83,22 +83,32 @@
   background-color: black;
 }
 
-/* Shaped like the picture so the annotation box can simply fill it. AnnotationPlayer switches to
-   full-height when the space is wider than the video. */
+/* The space the picture may use. It fills the player when the player has a set height, and is
+   otherwise the picture's shape. --video-aspect is set by AnnotationPlayer. */
 .video-wrapper {
   position: relative;
 
-  flex: none;
+  container-type: size;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
   align-self: stretch;
 
   aspect-ratio: var(--video-aspect, 16 / 9);
   min-width: 0;
+  min-height: 0;
 
   transition: margin-right 0.3s ease;
 }
 
-.video-wrapper.full-height {
-  align-self: center;
+/* The largest rectangle of the picture's shape that fits the wrapper. */
+.video-frame {
+  --blur-radius: 10cqh;
+
+  position: relative;
+  container-type: size;
+  aspect-ratio: var(--video-aspect, 16 / 9);
+  width: min(100cqw, 100cqh * (var(--video-aspect, 16 / 9)));
 }
 
 .video-title {
@@ -199,7 +209,6 @@
 
 .annotation-player-container youtube-video {
   position: relative;
-  aspect-ratio: 16 / 9;
 }
 
 .annotation-player-container youtube-video > * {
@@ -315,6 +324,11 @@
 .annotation-player-container.controls-hidden .subtitle-text {
   pointer-events: none;
   opacity: 0;
+}
+
+/* Keeps the editor's controls right under the picture instead of at the bottom of the player. */
+.annotation-player-container[data-editor-mode="true"] .video-wrapper {
+  flex: 0 1 auto;
 }
 
 .annotation-player-container[data-editor-mode="true"] .video-controls {

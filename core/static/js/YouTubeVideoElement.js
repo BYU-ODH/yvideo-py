@@ -151,7 +151,7 @@ export class YouTubeVideoElement extends HTMLElement {
 
   connectedCallback() {
     // AnnotationPlayer's constructor wraps the video element in a
-    // `.video-wrapper` div via appendChild, which reparents this (already
+    // `.video-frame` div, which reparents this (already
     // connected) element and fires disconnectedCallback/connectedCallback
     // again per the custom-elements spec. Guard so we don't tear down and
     // recreate the player on that reparent.

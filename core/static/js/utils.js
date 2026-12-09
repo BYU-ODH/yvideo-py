@@ -32,14 +32,18 @@ export function applyRect(element, rect) {
   element.style.height = `${rect.height}%`;
 }
 
+// Browsers round where they paint the video's edges separately from the masks over it, which can
+// leave a sliver of picture showing. A mask that reaches an edge of the picture extends 1px past it.
 export function applyBlurMaskRect(mask, rect) {
   applyRect(mask, rect);
-  // Sometimes the width of the annotation box will be rounded such that a
-  // blur that goes to the right edge of the video will not cover the final
-  // 1px column on the right end of the video.
-  if (Math.abs(rect.x + rect.width - 100) < 1e-6) {
-    mask.style.width = `calc(${rect.width}% + 1px)`;
-  }
+  const left = rect.x < 1e-6 ? 1 : 0;
+  const top = rect.y < 1e-6 ? 1 : 0;
+  const right = rect.x + rect.width > 100 - 1e-6 ? 1 : 0;
+  const bottom = rect.y + rect.height > 100 - 1e-6 ? 1 : 0;
+  if (left) mask.style.left = `calc(${rect.x}% - 1px)`;
+  if (top) mask.style.top = `calc(${rect.y}% - 1px)`;
+  if (left || right) mask.style.width = `calc(${rect.width}% + ${left + right}px)`;
+  if (top || bottom) mask.style.height = `calc(${rect.height}% + ${top + bottom}px)`;
 }
 
 export function drawCues(layer, cues) {

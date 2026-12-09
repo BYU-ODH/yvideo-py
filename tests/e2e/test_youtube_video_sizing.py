@@ -39,10 +39,9 @@ def _rect(page, selector):
     return page.eval_on_selector(selector, "el => el.getBoundingClientRect().toJSON()")
 
 
-# Where the picture actually sits inside youtube-video's element box. The box fills whatever space
-# the layout gives it, and the YouTube player fits the picture into the iframe the same way
-# `object-fit: contain` does for a real <video> - so the leftover space is letterbox (or pillarbox)
-# bars, and the element box is not what an annotation's percentages are relative to.
+# Where the picture sits inside youtube-video's element box. The YouTube player fits the picture
+# into the iframe the way `object-fit: contain` does, so any mismatch between the element's shape
+# and the picture's would show up as bars.
 #
 # Re-derived from the element's reported videoWidth/videoHeight so it doesn't depend on the
 # player's own layout code.

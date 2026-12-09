@@ -34,14 +34,21 @@ export class AnnotationPlayer {
     }
     this.videoWrapper = videoWrapper;
 
+    // CSS sizes the frame to the picture. The video and everything drawn over it fill the frame,
+    // so blurs line up with the picture.
+    this.videoFrame = document.createElement('div');
+    this.videoFrame.className = 'video-frame';
+    this.videoElem.replaceWith(this.videoFrame);
+    this.videoFrame.appendChild(this.videoElem);
+
     this.annotationBox = this._getElement(options.annotationBox) ||
                                this.videoWrapper.querySelector('.annotation-box');
     if (!this.annotationBox) {
       this.annotationBox = document.createElement('div');
       this.annotationBox.className = 'annotation-box';
       this.annotationBox.id = "annotation-box";
-      this.videoWrapper.appendChild(this.annotationBox);
     }
+    this.videoFrame.appendChild(this.annotationBox);
     this.messageIsShowing = false;
 
     // Shown only during a blank (see AnnotationPlayer.css); YouTube content has its own layer.
@@ -152,25 +159,11 @@ export class AnnotationPlayer {
     }
   };
 
-  // The annotation box fills the wrapper, so the wrapper is kept the shape of the picture: as wide
-  // as the space allows, or as tall when the space is wider than the video.
-  _fitVideoWrapper() {
+  _setVideoAspect() {
     const aspect = this.videoElem.videoWidth / this.videoElem.videoHeight;
     if (aspect > 0 && Number.isFinite(aspect)) {
       this.videoWrapper.style.setProperty('--video-aspect', aspect);
-      const space = this.container.getBoundingClientRect();
-      const width = space.width - (parseFloat(getComputedStyle(this.videoWrapper).marginRight) || 0);
-      const height = space.height - (this.container.querySelector(':scope > .video-controls')?.offsetHeight ?? 0);
-      // The 1px slack keeps a player whose height comes from the video itself from flipping modes.
-      const fullHeight = height * aspect < width - 1;
-      this.videoWrapper.classList.toggle('full-height', fullHeight);
-      // Set explicitly because browsers don't derive the width from a height set by flexbox.
-      this.videoWrapper.style.height = fullHeight ? `${height}px` : '';
     }
-    this.videoWrapper.style.setProperty(
-      '--blur-radius',
-      `${this.videoWrapper.getBoundingClientRect().height * 0.1}px`,
-    );
   }
 
   _getElement(selector) {
@@ -219,8 +212,8 @@ export class AnnotationPlayer {
       </div>
     `;
 
-    // The editor shows its controls below the picture, so they can't live in the picture-shaped wrapper.
-    const controlsRoot = this.editorMode ? this.container : this.videoWrapper;
+    // The player overlays its controls on the picture; the editor shows them below it.
+    const controlsRoot = this.editorMode ? this.container : this.videoFrame;
     const tempControlsDiv = document.createElement('div');
     tempControlsDiv.innerHTML = controlBarHTML;
     while (tempControlsDiv.firstChild) {
@@ -1335,7 +1328,6 @@ export class AnnotationPlayer {
       if (this._lockedOrientation === 'portrait') this._ignoreRotationsUntil = performance.now() + 1000;
       this._forgetOrientationLock();
     }
-    this._fitVideoWrapper();
   }
 
   // Only when the phone is held the "wrong" way for the video, since a lock stops the screen
@@ -1390,7 +1382,6 @@ export class AnnotationPlayer {
     this.controls.container.classList.toggle('viewport-fullscreen', on);
     this.state.fullscreen = on;
     this._updateFullscreenIcon();
-    this._fitVideoWrapper();
   }
 
   _updateFullscreenIcon() {
@@ -1772,7 +1763,7 @@ export class AnnotationPlayer {
     this.videoElem.addEventListener('loadedmetadata', () => {
       this.renderSkipsOnScrubber();
       this._conditionallyUpdateControlsIconVisibility();
-      this._fitVideoWrapper();
+      this._setVideoAspect();
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
@@ -1911,10 +1902,8 @@ export class AnnotationPlayer {
 
     document.addEventListener('keydown', (e) => this.onKeydown(e));
 
-    const resizeObserver = new ResizeObserver(() => this._fitVideoWrapper());
-    resizeObserver.observe(this.container);
-    resizeObserver.observe(this.videoWrapper);
-    this.videoElem.addEventListener('resize', () => this._fitVideoWrapper());
+    this._setVideoAspect();
+    this.videoElem.addEventListener('resize', () => this._setVideoAspect());
 
     if (this.controls.speedBtn && this.controls.speedMenu) {
       this._renderSpeedMenu();

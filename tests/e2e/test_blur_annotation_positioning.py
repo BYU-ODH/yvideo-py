@@ -259,10 +259,6 @@ def test_video_fills_the_screen_and_blur_stays_aligned_in_fullscreen(page, open_
     # that native resolution, so "fills the screen" can be asserted as an
     # exact match (no letterboxing) while also proving the picture actually
     # scales up past its native pixel size rather than capping out at 1280px.
-    #
-    # Note this is asserted on the *picture*, not the video element's box: under
-    # `object-fit: contain` the element box always fills its wrapper, so an
-    # element-box assertion here would pass vacuously.
     open_player(viewport={"width": 2000, "height": 1125})
     _inject_blur_annotation(page)
 
@@ -284,10 +280,7 @@ def test_video_fills_the_screen_and_blur_stays_aligned_in_fullscreen(page, open_
         "pass vacuously on a viewport smaller than the source"
     )
 
-    # With no bars to leave room for, the annotation box should be flush to the video element. Asserted
-    # against the measured boxes rather than the inline `inset` string, because the annotation box is
-    # positioned by explicit left/top/width/height now -- the video element is not always the same
-    # rectangle as its wrapper, so a symmetric inset could not express where the picture is.
+    # With no bars to leave room for, the annotation box should be flush to the video element.
     offsets = page.evaluate(
         """() => {
             const video = document.querySelector('.annotation-player-container video')

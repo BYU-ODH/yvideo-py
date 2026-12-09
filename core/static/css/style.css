@@ -2495,7 +2495,6 @@ dialog .assignment-search-input {
     .player-page .video-wrapper {
         /* Stretch around the subtitle sidebar's margin instead of overflowing the player. */
         width: auto;
-        min-height: 0;
     }
 
     .player-page > .video-title {
