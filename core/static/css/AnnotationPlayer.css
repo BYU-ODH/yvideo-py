@@ -195,6 +195,29 @@
   aspect-ratio: 16 / 9;
 }
 
+/* Audio has no picture to size the player by. The waveform stands in for it (until one
+   exists, a flat line does), with a band below it for captions so they never sit under
+   the controls. */
+.annotation-player-container[data-audio="true"] {
+  --audio-caption-band: 4.5rem;
+  --audio-controls-band: 0px;
+}
+
+.annotation-player-container[data-audio="true"][data-editor-mode="false"] {
+  --audio-controls-band: 4.5rem;
+}
+
+.annotation-player-container[data-audio="true"] video {
+  background:
+    var(--waveform, linear-gradient(transparent calc(50% - 1px), #8fb3dc calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)))
+    center top 1rem / 100% calc(100% - var(--audio-caption-band) - var(--audio-controls-band) - 1rem) no-repeat,
+    #111;
+}
+
+.annotation-player-container[data-audio="true"][data-editor-mode="false"] video {
+  min-height: calc(10rem + var(--audio-caption-band) + var(--audio-controls-band));
+}
+
 .annotation-player-container youtube-video > * {
   position: absolute;
   inset: 0;
@@ -237,8 +260,29 @@
   position: absolute;
 }
 
-.annotation-player-container video:not(.blanked) + .caption-layer {
+.annotation-player-container:not([data-audio="true"]) video:not(.blanked) + .caption-layer {
   display: none;
+}
+
+/* The browser sizes its own captions by the player's height, which is unreadably small for
+   audio, so the caption layer draws them in the caption band instead. */
+.annotation-player-container[data-audio="true"] video::cue {
+  color: transparent;
+  text-shadow: none;
+  background: transparent;
+}
+
+/* Safari still draws a dark backdrop behind invisible cues, so hide its caption box outright. */
+.annotation-player-container[data-audio="true"] video::-webkit-media-text-track-container {
+  display: none;
+}
+
+.annotation-player-container[data-audio="true"] video + .caption-layer {
+  padding-bottom: calc(var(--audio-controls-band) + 1rem);
+}
+
+.annotation-player-container[data-audio="true"] .caption-layer > div {
+  font-size: 2rem;
 }
 
 .annotation-player-container video.screen-blurred,

@@ -314,6 +314,7 @@ def player(request, content):
         "resource_file_key_id": resource_file_key.id if resource_file_key else None,
         "content_source_url": content_source_url,
         "youtube_video_id": youtube_video_id_for_content(content, content_source_url),
+        **player_media_context(content, resource_file_key),
         "allow_events": True,
         "breadcrumbs": (
             content_details_trail(content, ("Preview", None))
@@ -351,6 +352,47 @@ def stream_file(request, resource_file_key_id):
             resource_file_key_id,
         )
         return HttpResponseServerError("Error streaming file.")
+
+
+@require_GET
+def stream_waveform(request, resource_file_key_id):
+    """The audio file's waveform as an SVG that stretches to fill whatever box shows it."""
+    resource_file_key_obj = get_object_or_404(ResourceFileKey, id=resource_file_key_id)
+    if not resource_file_key_obj.can_be_used_by(request.user):
+        return forbidden("This media key is not valid for you, or has expired.")
+    peaks = resource_file_key_obj.resource_file.waveform_peaks
+    if not peaks:
+        raise Http404("No waveform for this file.")
+    # One bar per peak, mirrored about the middle of a 256-high box. Silence still
+    # gets a thin line so the waveform reads as one continuous track.
+    bars = "".join(
+        f"M{x} {128 - half}v{2 * half}h1v-{2 * half}z"
+        for x, half in enumerate(peak // 2 + 1 for peak in bytes(peaks))
+    )
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {len(peaks)} 256" preserveAspectRatio="none">'
+        f'<path fill="#8fb3dc" d="{bars}"/></svg>'
+    )
+    response = HttpResponse(svg, content_type="image/svg+xml")
+    response["Cache-Control"] = MEDIA_CACHE_CONTROL
+    return response
+
+
+def player_media_context(content, resource_file_key):
+    """What partials/player-wrapper.html needs to show audio instead of video."""
+    is_audio = content.resource.media_type == Resource.MediaType.AUDIO
+    has_waveform = (
+        is_audio
+        and resource_file_key is not None
+        and resource_file_key.resource_file.waveform_peaks
+    )
+    return {
+        "is_audio": is_audio,
+        "waveform_url": reverse("stream_waveform", args=[resource_file_key.pk])
+        if has_waveform
+        else None,
+    }
 
 
 def _stream_content_type(file_obj, file_path):
@@ -1283,6 +1325,7 @@ def display_content_info(request, content):
             "youtube_video_id": youtube_video_id_for_content(
                 content, content_source_url
             ),
+            **player_media_context(content, resource_file_key),
             "content_has_clips": content.has_clips(),
             "subtitle_options": content.get_subtitles(),
             "breadcrumbs": content_details_trail(content),
@@ -1676,7 +1719,11 @@ def _thumbnail_palette(colors, current):
 
 def _render_thumbnail_editor(request, item, save_url):
     stream_url = None
-    if isinstance(item, Content) and item.resource_file_id:
+    if (
+        isinstance(item, Content)
+        and item.resource_file_id
+        and item.resource.media_type != Resource.MediaType.AUDIO
+    ):
         key = request.user.get_resource_filekey(item)
         stream_url = reverse("stream_file", args=[key.pk]) if key else None
     video_id = _thumbnail_youtube_video_id(request, item)

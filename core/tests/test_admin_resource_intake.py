@@ -505,6 +505,25 @@ class ResourceIntakeRequestAdminTests(TestCase):
         self.assertContains(response, "File type not supported")
         self.assertFalse(ResourceFile.objects.exists())
 
+    def test_audio_cannot_be_uploaded_to_a_video_resource(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use=str(resource.pk),
+                file_to_use="upload-file",
+                new_resource_file=self.upload(
+                    "radio-play.mp3", content_type="audio/mpeg"
+                ),
+            ),
+        )
+
+        self.assertContains(response, "does not match the selected Video Resource")
+        self.assertFalse(ResourceFile.objects.exists())
+
     def test_approve_creates_new_resource_and_file(self):
         intake_request = self.create_request(
             resource_title="A Brand New Resource",
@@ -527,6 +546,28 @@ class ResourceIntakeRequestAdminTests(TestCase):
         self.assertEqual(resource.name, "A Brand New Resource")
         self.assertEqual(resource.imdb_id, "tt7654321")
         self.assertEqual(resource_file.resource, resource)
+        self.assertEqual(resource.media_type, Resource.MediaType.VIDEO)
+
+    def test_uploading_audio_creates_an_audio_resource(self):
+        intake_request = self.create_request(
+            resource_title="A Radio Play",
+            imdb_link="https://www.imdb.com/title/tt7654321/",
+        )
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_file=self.upload(
+                    "radio-play.mp3", content_type="audio/mpeg"
+                ),
+            ),
+            follow=True,
+        )
+
+        self.assertEqual(Resource.objects.get().media_type, Resource.MediaType.AUDIO)
 
     def test_new_resource_title_differing_only_by_spacing_is_a_duplicate(self):
         self.create_resource()

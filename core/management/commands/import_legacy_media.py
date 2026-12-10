@@ -16,6 +16,7 @@ from core.legacy_migration import io_limits
 from core.legacy_migration.file_index import compute_checksum
 from core.legacy_migration.io_limits import lower_process_priority
 from core.models import Content
+from core.models import Resource
 from core.models import ResourceFile
 from core.models import Subtitle
 from core.subtitle_uploads import build_subtitle_vtt
@@ -163,6 +164,11 @@ class Command(BaseCommand):
             resource_file.checksum_at = timezone.now()
             resource_file.save()
             self._mark_done(mapping)
+        if (
+            resource_file.resource.media_type == Resource.MediaType.AUDIO
+            and not resource_file.update_waveform_peaks()
+        ):
+            return "link without waveform"
         return "link"
 
     def _check_source(self, path):

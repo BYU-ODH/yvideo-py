@@ -44,7 +44,7 @@ export class AnnotationPlayer {
     }
     this.messageIsShowing = false;
 
-    // Shown only during a blank (see AnnotationPlayer.css); YouTube content has its own layer.
+    // Shown during a blank, and always for audio (see AnnotationPlayer.css); YouTube content has its own layer.
     if (this.videoElem.tagName === 'VIDEO') {
       this.captionLayer = document.createElement('div');
       this.captionLayer.className = 'caption-layer';

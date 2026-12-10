@@ -1,9 +1,10 @@
-"""ffprobe / ffmpeg helpers for projection masters and their SD derivatives.
+"""ffprobe / ffmpeg helpers for projection masters, their SD derivatives, and audio waveforms.
 
 Everything here shells out with argument lists (never a shell string). The media worker
 container runs at idle CPU and I/O priority, which ffmpeg inherits.
 """
 
+from array import array
 from dataclasses import asdict
 from dataclasses import dataclass
 from fractions import Fraction
@@ -11,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 FFPROBE = os.environ.get("FFPROBE", "ffprobe")
@@ -208,3 +210,57 @@ def assert_same_timeline(master, derived):
         raise MediaError(
             "The SD file's first frame is not at the same time as the master's."
         )
+
+
+# The waveform keeps about this many peaks per file however long it is, so the stored
+# bytes stay around 2 KB.
+WAVEFORM_PEAKS = 2000
+# Decoded mono at this rate; a waveform needs far less detail than playback.
+WAVEFORM_SAMPLE_RATE = 8000
+# One peak per this many samples (50 ms) while decoding, merged down to WAVEFORM_PEAKS
+# at the end, so a long file is never held in memory whole.
+_WAVEFORM_STEP = WAVEFORM_SAMPLE_RATE // 20
+
+
+def audio_peaks(path):
+    """Loudness peaks of an audio file, one byte (0-255) each, scaled to its loudest."""
+    # Errors go to a file so a long error stream can't stall ffmpeg.
+    with tempfile.TemporaryFile() as errors:
+        try:
+            process = subprocess.Popen(
+                [
+                    FFMPEG,
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(path),
+                    "-map",
+                    "0:a:0",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    str(WAVEFORM_SAMPLE_RATE),
+                    "-f",
+                    "s16le",
+                    "pipe:1",
+                ],
+                stdout=subprocess.PIPE,
+                stderr=errors,
+            )
+        except FileNotFoundError as exc:
+            raise MediaError("ffmpeg is not installed on this server.") from exc
+        with process:
+            steps = []
+            while chunk := process.stdout.read(_WAVEFORM_STEP * 2):
+                samples = array("h", chunk)
+                steps.append(max(max(samples), -min(samples)))
+            if process.wait() != 0 or not steps:
+                errors.seek(0)
+                message = errors.read(500).decode(errors="replace").strip()
+                raise MediaError(f"ffmpeg could not decode the audio: {message}")
+    if len(steps) > WAVEFORM_PEAKS:
+        bounds = [i * len(steps) // WAVEFORM_PEAKS for i in range(WAVEFORM_PEAKS + 1)]
+        steps = [max(steps[a:b]) for a, b in zip(bounds, bounds[1:])]
+    loudest = max(steps) or 1
+    return bytes(round(peak * 255 / loudest) for peak in steps)
