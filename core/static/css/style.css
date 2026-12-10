@@ -1376,8 +1376,7 @@ button:hover {
 }
 
 #playlist-semester-picker span {
-    width: min-content;
-    text-align: center;
+    white-space: nowrap;
 }
 
 #playlist-semester-picker img {
@@ -1474,7 +1473,7 @@ button:hover {
     margin: 0;
 }
 
-#assigned-students .assignment-search-input {
+.assignment-search-input {
     width: 100%;
     padding: 0.4rem;
     border: 1px solid var(--grey);
@@ -1493,8 +1492,8 @@ button:hover {
     row-gap: 0.75rem;
 }
 
-#assigned-collaborators {
-    margin-bottom: 1rem;
+#assign-collaborator-form p {
+    margin: 0 0 0.5rem;
 }
 
 .playlist-assignment-category-header, .playlist-assignment-item-lead-p {
@@ -1565,17 +1564,6 @@ button:hover {
 
 .playlist-assignment-button {
     align-self: flex-start;
-}
-
-dialog .assignment-search-input:focus {
-    outline: none;
-}
-
-dialog .assignment-search-input {
-    width: 100%;
-    border: none;
-    border-bottom: 2px solid var(--medium-blue);
-    border-radius: 0;
 }
 
 .assignment-search-results {
@@ -1649,21 +1637,35 @@ dialog .assignment-search-input {
 }
 
 #playlist-content {
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    row-gap: 2rem;
-
     padding: 0 2rem;
+}
+
+#playlist-top {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.75rem;
+
+    /* Widen the white backing so tile shadows don't peek out at the sides while scrolling under it. */
+    margin: 0 -1rem;
+    padding: 0.75rem 1rem;
+
+    background-color: white;
+}
+
+#playlist-top h2, #playlist-top h3 {
+    margin: 0;
+}
+
+#playlist-videos-header {
+    column-gap: 1.5rem;
+    align-items: center;
 }
 
 #playlist-lower-content {
     column-gap: 2rem;
     padding-bottom: 1rem;
-}
-
-#playlist-lower-content h2 {
-    margin: 0;
 }
 
 #playlist-videos-content {
@@ -1689,6 +1691,35 @@ dialog .assignment-search-input {
 
 #playlist-publishing-and-collaborators-content {
     align-self: flex-start;
+
+    /* Room for the cards' shadows, which the scroll box would otherwise clip. */
+    padding: 5px;
+}
+
+/*
+ * The playlist header and sidebar stay pinned under the site header while the video list
+ * scrolls past. Short or zoomed-in windows don't have room for that, so they scroll normally.
+ */
+@media (height >= 40rem) {
+    html:has(#playlist-top) {
+        /* Keeps focused videos from landing underneath the pinned header. */
+        scroll-padding-top: calc(var(--site-header-height, var(--header-height)) + var(--playlist-top-height, 0px));
+    }
+
+    #playlist-top {
+        position: sticky;
+        z-index: 10;
+        top: var(--site-header-height, var(--header-height));
+    }
+
+    #playlist-publishing-and-collaborators-content {
+        --sidebar-top: calc(var(--site-header-height, var(--header-height)) + var(--playlist-top-height, 0px));
+
+        position: sticky;
+        top: var(--sidebar-top);
+        overflow-y: auto;
+        max-height: calc(100vh - var(--sidebar-top));
+    }
 }
 
 .playlist-settings-card {

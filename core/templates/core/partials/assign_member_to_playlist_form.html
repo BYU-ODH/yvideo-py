@@ -22,13 +22,11 @@
             <div class="playlist-field-wrapper">
                 <div class="assignment-search-wrapper">
                     <div class="column-flex-half-gap">
-                        {% if dialog_id %}
-                            <label for="assign-{{ assignment_kind }}-search">{{ assign_member_form.search.label }}</label>
-                        {% endif %}
                         <input type="search"
                                id="assign-{{ assignment_kind }}-search"
                                class="assignment-search-input"
-                               {% if dialog_id %} placeholder="Type to search" title="Type to search" autofocus {% else %} placeholder="Search by name or netID" aria-label="Search students to add by name or netID" {% endif %}
+                               placeholder="Search by name or netID"
+                               aria-label="Search {{ assignment_kind }}s to add by name or netID"
                                name="{{ assign_member_form.search.html_name }}"
                                value="{{ assign_member_form.search.value|default_if_none:'' }}"
                                autocomplete="off"
@@ -47,13 +45,5 @@
                    value="{{ assign_member_form.user_id.value|default_if_none:'' }}">
             <div id="assign-{{ assignment_kind }}-user-errors">{{ assign_member_form.user_id.errors }}</div>
         </div>
-        {% if dialog_id %}
-            <div class="row-flex flex-apart-aligned">
-                <button type="button"
-                        class="cancel-button push-right"
-                        command="close"
-                        commandfor="{{ dialog_id }}">Cancel</button>
-            </div>
-        {% endif %}
     </form>
 {% endwith %}

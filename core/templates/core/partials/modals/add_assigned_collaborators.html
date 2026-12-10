@@ -1,7 +1,0 @@
-{% extends "core/partials/modals/user_view_modal.html" %}
-
-{% block modal_title %}Assign collaborator to playlist{% endblock %}
-{% block modal_classes %}narrow-modal{% endblock %}
-{% block modal_body %}
-    {% include "core/partials/assign_member_to_playlist_form.html" with assign_member_form=assign_collaborator_form assignment_kind="collaborator" %}
-{% endblock %}

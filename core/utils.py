@@ -55,14 +55,15 @@ def estimate_current_yearterm(today=None):
 
 
 TERM_NAMES = {"1": "Winter", "3": "Spring", "4": "Summer", "5": "Fall"}
+SHORT_TERM_NAMES = {"1": "Wint", "3": "Spr", "4": "Sum", "5": "Fall"}
 
 
-def display_yearterm(yearterm):
-    """Human-readable yearterm, e.g. "20261" -> "Winter 2026"."""
+def display_yearterm(yearterm, short=False):
+    """Human-readable yearterm, e.g. "20261" -> "Winter 2026", or "Wint 2026" if short."""
     if not yearterm:
         return ""
     try:
-        term_name = TERM_NAMES[yearterm[4:]]
+        term_name = (SHORT_TERM_NAMES if short else TERM_NAMES)[yearterm[4:]]
     except KeyError:
         logger.error(f"Invalid yearterm: {yearterm}")
         return yearterm

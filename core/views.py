@@ -716,7 +716,11 @@ def _playlist_editing_context(request, playlist):
     if not re.fullmatch(r"[0-9]{4}[1345]", yearterm):
         return HttpResponseBadRequest("Select a valid semester.")
     available_yearterms = [
-        {"value": value, "label": display_yearterm(value)}
+        {
+            "value": value,
+            "label": display_yearterm(value),
+            "short_label": display_yearterm(value, short=True),
+        }
         for value in sorted({term.yearterm for term in yearterms} | {yearterm})
     ]
 
@@ -1114,7 +1118,6 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
             "playlist": playlist,
             "assign_member_form": form,
             "assignment_kind": assignment_kind,
-            "dialog_id": "add-assigned-collaborator-modal" if collaborator else None,
         },
         status=400,
     )
