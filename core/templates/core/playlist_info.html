@@ -147,7 +147,21 @@
                         <div id="assigned-collaborators" class="playlist-settings-card">
                             <div class="playlist-settings-card-header">
                                 <h3>Collaborators</h3>
-                                <p>These people can edit</p>
+                                <div class="label-with-info">
+                                    <p>These people can edit</p>
+                                    {% if can_administer %}
+                                        <button type="button"
+                                                class="info-button"
+                                                popovertarget="collaborator-info"
+                                                aria-label="About collaborators"
+                                                title="About collaborators">
+                                            <span aria-hidden="true">ⓘ</span>
+                                        </button>
+                                        <div id="collaborator-info" class="info-popover" popover>
+                                            <p>Assigning a collaborator gives them editing access, including people currently assigned as students.</p>
+                                        </div>
+                                    {% endif %}
+                                </div>
                             </div>
                             {% include "core/partials/member_assignment_list.html" with accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
 
