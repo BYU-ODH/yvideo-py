@@ -11,6 +11,10 @@
             {{ form.non_field_errors }}
             <p>If you chose a media file to upload, choose it again.</p>
         </div>
+    {% elif intake_request.approval_draft %}
+        <p class="intake-approval-notice">
+            Restored the progress saved earlier. If you are uploading a new file, choose the media file again.
+        </p>
     {% endif %}
     <section aria-labelledby="intake-approval-request-heading">
         <h4 id="intake-approval-request-heading">What the instructor asked for</h4>
@@ -286,8 +290,20 @@
     <div class="row-flex">
         <button type="submit" class="blue-button">Approve</button>
         <button type="button"
+                class="white-button-with-border"
+                name="save_draft"
+                value="1"
+                hx-post="{% url 'approve_resource_intake_request' intake_request.pk %}"
+                hx-target="#intake-approval-save-status"
+                aria-describedby="intake-approval-save-help">Save progress</button>
+        <button type="button"
                 class="cancel-button"
                 command="close"
                 commandfor="intake-approval-modal">Cancel</button>
     </div>
+    <p id="intake-approval-save-help" class="intake-approval-meta">
+        Save progress keeps your answers so you or another lab assistant can finish later. It does not keep
+        the media file or the physical copy confirmation.
+    </p>
+    <p id="intake-approval-save-status" role="status"></p>
 </form>

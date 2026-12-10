@@ -2583,6 +2583,8 @@ class ResourceIntakeRequest(ReviewedRequest):
     drug_use = models.BooleanField(default=False)
 
     special_requests = models.TextField(max_length=255, blank=True, default="")
+    # A lab assistant's unfinished answers in the approval form.
+    approval_draft = models.JSONField(default=dict, blank=True)
 
     # Legal compliance
     acknowledged_compliance = models.BooleanField(default=False)

@@ -97,8 +97,12 @@
                                         hx-get="{% url 'approve_resource_intake_request' intake_request.pk %}"
                                         hx-target="#intake-approval-content"
                                         hx-sync="#intake-approval-content:replace"
-                                        aria-label="Process request for {{ intake_request.resource_title }}">
-                                    Process
+                                        aria-label="{% if intake_request.approval_draft %}Continue{% else %}Process{% endif %} request for {{ intake_request.resource_title }}">
+                                    {% if intake_request.approval_draft %}
+                                        Continue
+                                    {% else %}
+                                        Process
+                                    {% endif %}
                                 </button>
                                 <button class="red-button"
                                         type="button"

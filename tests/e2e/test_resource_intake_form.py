@@ -121,3 +121,33 @@ def test_staff_approve_a_new_resource_request_in_a_modal(logged_in_page, live_se
     intake_request.refresh_from_db()
     assert intake_request.status == ResourceIntakeRequest.Status.APPROVED
     assert intake_request.generated_resource.name == "Approval test film, corrected"
+
+
+def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server):
+    ResourceIntakeRequest.objects.create(
+        owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
+        resource_title="Draft test film",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("button", name="Process request for Draft test film").click()
+    modal = page.locator("#intake-approval-modal")
+    modal.get_by_label("Name", exact=True).fill("Draft test film, corrected")
+    modal.get_by_label("This resource is not listed on IMDb").check()
+    modal.get_by_label("Checked out from HBLL").check()
+
+    modal.get_by_role("button", name="Save progress").click()
+
+    expect(modal.get_by_role("status")).to_contain_text("Progress saved")
+    expect(modal.get_by_label("BYU call number")).to_be_enabled()
+    modal.get_by_role("button", name="Cancel").click()
+    page.reload()
+    page.get_by_role("button", name="Continue request for Draft test film").click()
+    expect(modal.get_by_label("Name", exact=True)).to_have_value(
+        "Draft test film, corrected"
+    )
+    expect(modal.get_by_label("This resource is not listed on IMDb")).to_be_checked()
+    expect(modal.get_by_label("IMDb ID")).to_be_hidden()
+    expect(modal.get_by_label("BYU call number")).to_be_visible()

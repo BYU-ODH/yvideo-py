@@ -724,3 +724,43 @@ class ResourceIntakeApprovalTests(TestCase):
         with self.assertRaises(Http404):
             form.approve()
         self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
+
+    def test_saved_progress_is_restored_and_cleared_on_approval(self):
+        intake_request = self.create_request(drug_use=True)
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                omit=("drug_use",),
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_name="Corrected name",
+                save_draft="1",
+            ),
+        )
+
+        self.assertContains(response, "Progress saved")
+        response = self.client.get(self.change_url(intake_request))
+        form = response.context["form"]
+        self.assertContains(response, "Restored the progress saved earlier")
+        self.assertEqual(form["new_resource_name"].value(), "Corrected name")
+        self.assertFalse(form["drug_use"].value())
+        self.assertFalse(form["user_has_shown_proof_of_ownership"].value())
+        requests_page = self.client.get(reverse("resource_access_requests"))
+        self.assertContains(requests_page, "Continue request for")
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                omit=("drug_use",),
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_name="Corrected name",
+                new_resource_file=self.upload("saved.mp4"),
+            ),
+        )
+        intake_request.refresh_from_db()
+        self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
+        self.assertEqual(intake_request.approval_draft, {})

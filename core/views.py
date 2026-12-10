@@ -35,6 +35,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_GET
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
@@ -1635,9 +1636,18 @@ def approve_resource_intake_request(request, intake_request_id):
         pk=intake_request_id,
         status=ResourceIntakeRequest.Status.PENDING,
     )
+    if "save_draft" in request.POST:
+        intake_request.approval_draft = ResourceIntakeApprovalForm.draft_from(
+            request.POST
+        )
+        intake_request.save(update_fields=["approval_draft"])
+        return HttpResponse(
+            f"Progress saved at {date_format(timezone.localtime(), 'TIME_FORMAT')}."
+        )
     form = ResourceIntakeApprovalForm(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
+        initial=intake_request.approval_draft,
         intake_request=intake_request,
     )
     if form.is_bound and form.is_valid():

@@ -52,7 +52,33 @@ if (dialog) {
   };
 
   content.addEventListener("change", (event) => sync(event.target.form));
-  content.addEventListener("htmx:afterSwap", () => {
+  // Saving keeps the answers in hidden sections too, so they are switched on just
+  // long enough to be sent. The file stays off: it is too large to save.
+  content.addEventListener(
+    "click",
+    (event) => {
+      if (event.target.name !== "save_draft") {
+        return;
+      }
+      const { form } = event.target;
+      for (const element of form.querySelectorAll("fieldset:disabled, input:disabled")) {
+        element.disabled = false;
+      }
+      form.elements.new_resource_file.disabled = true;
+    },
+    true,
+  );
+  content.addEventListener("htmx:afterRequest", (event) => {
+    if (event.detail.elt.name === "save_draft") {
+      const { form } = event.detail.elt;
+      form.elements.new_resource_file.disabled = false;
+      sync(form);
+    }
+  });
+  content.addEventListener("htmx:afterSwap", (event) => {
+    if (event.detail.target !== content) {
+      return;
+    }
     showFailure("");
     const form = content.querySelector("form");
     if (form) {
@@ -64,7 +90,7 @@ if (dialog) {
   // htmx leaves the modal as it was when the server refuses or cannot be reached.
   // Listened for on the document because the Process buttons sit outside the modal.
   document.addEventListener("htmx:responseError", (event) => {
-    if (event.detail.target !== content) {
+    if (!dialog.contains(event.detail.target)) {
       return;
     }
     showFailure(
@@ -74,7 +100,7 @@ if (dialog) {
     );
   });
   document.addEventListener("htmx:sendError", (event) => {
-    if (event.detail.target !== content) {
+    if (!dialog.contains(event.detail.target)) {
       return;
     }
     showFailure("Could not reach the server. Check your connection and try again.");

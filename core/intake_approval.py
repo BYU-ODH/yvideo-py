@@ -304,6 +304,23 @@ class ResourceIntakeApprovalForm(forms.Form):
                 or self.data.get("checked_out_from_other_byu_library")
             )
 
+    @classmethod
+    def draft_from(cls, data):
+        """The answers so far, to restore when someone comes back to finish.
+
+        The media file is too large to keep, and whoever approves must confirm
+        the physical copy themselves.
+        """
+        draft = {}
+        for name, field in cls.base_fields.items():
+            if name in ("new_resource_file", "user_has_shown_proof_of_ownership"):
+                continue
+            if isinstance(field, forms.BooleanField):
+                draft[name] = name in data
+            elif name in data:
+                draft[name] = data[name]
+        return draft
+
     def clean(self):
         cleaned_data = super().clean()
         resource_choice = cleaned_data.get("resource_to_use")
@@ -487,6 +504,7 @@ class ResourceIntakeApprovalForm(forms.Form):
             user=intake_request.owner, resource=resource
         )
         intake_request.generated_resource = resource
-        intake_request.save(update_fields=["generated_resource"])
+        intake_request.approval_draft = {}
+        intake_request.save(update_fields=["generated_resource", "approval_draft"])
         intake_request.record_review(ResourceIntakeRequest.Status.APPROVED)
         return resource, resource_file
