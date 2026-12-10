@@ -2504,7 +2504,9 @@ dialog .assignment-search-input {
     }
 
     .player-page .video-wrapper {
-        /* Stretch around the subtitle sidebar's margin instead of overflowing the player. */
+        /* Stretch around the subtitle sidebar's margin instead of overflowing the player.
+        width:auto is explicitly needed here because mobile_styles.css sets .video-wrapper's width: 100%
+        and that doesn't work well for non mobile views */
         width: auto;
     }
 
