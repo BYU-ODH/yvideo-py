@@ -1,5 +1,6 @@
 import logging
 
+from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 
@@ -16,6 +17,11 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
+        # The booth has no BYU API credentials and no course-derived access to serve.
+        if settings.IS_IC_INSTANCE:
+            self.stdout.write("Skipping yearterm refresh on the IC booth.")
+            return
+
         try:
             year_terms = Api().get_year_terms()
         except Exception as e:
