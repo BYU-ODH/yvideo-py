@@ -150,14 +150,14 @@ class LegacyUserIdentityTests(TransactionTestCase):
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(User.objects.get().username, BYU_ID)
 
-    def test_staff_owner_is_an_instructor_for_18_months(self):
+    def test_staff_owner_is_an_instructor_for_4_months(self):
         self._import()
 
         user = User.objects.get()
         self.assertTrue(user.is_instructor)
         self.assertAlmostEqual(
             user.privilege_level_override_expires_at,
-            timezone.now() + timedelta(days=548),
+            timezone.now() + timedelta(days=122),
             delta=timedelta(minutes=1),
         )
 
