@@ -85,7 +85,6 @@ export class AnnotationPlayer {
     this.videoElem.controls = false;
 
     this.allowFastPlayback = options.allowFastPlayback !== false;
-    this.keepInlineOnRotate = options.keepInlineOnRotate === true;
     // Ignore allow_captions restriction in editor mode so subtitles can still be edited/previewed.
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
     // Ignore clips_only restriction in editor mode.
@@ -1374,7 +1373,6 @@ export class AnnotationPlayer {
     // Our own lock turned the screen, not the user.
     if (this._lockedOrientation || performance.now() < this._ignoreRotationsUntil) return;
     const landscape = screen.orientation.type.startsWith('landscape');
-    if (landscape && this.keepInlineOnRotate) return;
     if (landscape !== this.state.fullscreen) this.toggleFullscreen(false);
   }
 

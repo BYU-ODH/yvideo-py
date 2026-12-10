@@ -69,8 +69,7 @@ function attachAnnotationPlayer() {
             allowFastPlayback: playerData.allowFastPlayback !== false,
             allowCaptions: playerData.allowCaptions !== false,
             clipsOnly: playerData.clipsOnly === true,
-            editorMode: container.dataset.editorMode === 'true',
-            keepInlineOnRotate: container.dataset.keepInlineOnRotate === 'true'
+            editorMode: container.dataset.editorMode === 'true'
         });
 
         if (playerData) {
