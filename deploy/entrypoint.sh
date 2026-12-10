@@ -31,7 +31,10 @@ run_gunicorn() {
 case "$YVIDEO_ROLE" in
     web)
         uv run python manage.py migrate --noinput
-        uv run python manage.py refresh_year_terms
+        # The site falls back to estimated yearterms when the cache is stale, so a
+        # BYU API outage should not keep the site down.
+        uv run python manage.py refresh_year_terms \
+            || echo "WARNING: yearterm refresh failed; starting with the existing cache." >&2
         uv run python manage.py collectstatic --noinput
 
         # Restrict the SQLite database files to the deploy user only. The bind mount
