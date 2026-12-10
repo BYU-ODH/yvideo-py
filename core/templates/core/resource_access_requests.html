@@ -90,9 +90,16 @@
                         <td>{{ intake_request.special_requests|linebreaksbr }}</td>
                         <td>
                             <div class="row-flex">
-                                <a class="blue-button"
-                                   href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
-                                   aria-label="Process request for {{ intake_request.resource_title }}">Process</a>
+                                <button class="blue-button"
+                                        type="button"
+                                        command="show-modal"
+                                        commandfor="intake-approval-modal"
+                                        hx-get="{% url 'approve_resource_intake_request' intake_request.pk %}"
+                                        hx-target="#intake-approval-content"
+                                        hx-sync="#intake-approval-content:replace"
+                                        aria-label="Process request for {{ intake_request.resource_title }}">
+                                    Process
+                                </button>
                                 <button class="red-button"
                                         type="button"
                                         command="show-modal"
@@ -113,6 +120,8 @@
             </tbody>
         </table>
         {% include "core/partials/modals/deny_request.html" with dialog_id="deny-request-modal" %}
+        {% include "core/partials/modals/approve_intake_request.html" with dialog_id="intake-approval-modal" %}
     </div>
     <script type="module" src="{% static 'js/request_modal.js' %}"></script>
+    <script type="module" src="{% static 'js/intake_approval.js' %}"></script>
 {% endblock %}

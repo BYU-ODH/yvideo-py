@@ -2,6 +2,7 @@ from datetime import timedelta
 import tempfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import Http404
 from django.test import TestCase
 from django.test import modify_settings
 from django.test import override_settings
@@ -9,6 +10,10 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.factories import UserFactory
+from core.intake_approval import CONTENT_ADVISORY_FIELDS
+from core.intake_approval import LIBRARY_CHECKOUT_FIELDS
+from core.intake_approval import ResourceIntakeApprovalForm
+from core.intake_approval import extract_imdb_id
 from core.models import Language
 from core.models import Resource
 from core.models import ResourceAccess
@@ -16,21 +21,12 @@ from core.models import ResourceFile
 from core.models import ResourceIntakeRequest
 from core.models import User
 
-UPLOAD_FIELDS = (
-    "new_resource_file",
-    "new_resource_file_version",
-    "new_resource_file_audio_language",
-    "new_resource_file_subtitle_language",
-    "new_resource_file_full_video",
-    "new_resource_file_barcode",
-)
-
 
 @modify_settings(
     MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
 )
 @override_settings(DEBUG=True)
-class ResourceIntakeRequestAdminTests(TestCase):
+class ResourceIntakeApprovalTests(TestCase):
     def setUp(self):
         self.media_directory = tempfile.TemporaryDirectory()
         self.media_override = override_settings(MEDIA_ROOT=self.media_directory.name)
@@ -103,28 +99,22 @@ class ResourceIntakeRequestAdminTests(TestCase):
         )
 
     def change_payload(self, intake_request, *, omit=(), **overrides):
-        imdb_id = next(
-            (
-                part
-                for part in intake_request.imdb_link.split("/")
-                if part.startswith("tt")
-            ),
-            "",
-        )
+        # What the browser submits when staff keep the request's values.
         values = {
-            "owner": intake_request.owner_id,
-            "date_needed": intake_request.date_needed.isoformat(),
-            "resource_title": intake_request.resource_title,
-            "imdb_link": intake_request.imdb_link,
-            "audio_language": intake_request.audio_language_id or "",
-            "subtitle_language": intake_request.subtitle_language_id or "",
-            "acknowledged_compliance": "on",
-            "acknowledged_fair_use_limitation": "on",
-            "new_resource_imdb_id": imdb_id,
+            "new_resource_name": intake_request.resource_title,
+            "new_resource_name_disambiguator": (
+                intake_request.resource_name_disambiguator
+            ),
+            "byu_call_number": intake_request.byu_call_number,
+            **{
+                name: "on"
+                for name in (*CONTENT_ADVISORY_FIELDS, *LIBRARY_CHECKOUT_FIELDS[:2])
+                if getattr(intake_request, name)
+            },
+            "new_resource_imdb_id": extract_imdb_id(intake_request.imdb_link),
             "new_resource_file_full_video": "on",
             "new_resource_file_has_no_barcode": "on",
             "user_has_shown_proof_of_ownership": "on",
-            "_approve_request": "Approve request",
         }
         values.update(overrides)
         for field_name in omit:
@@ -132,12 +122,9 @@ class ResourceIntakeRequestAdminTests(TestCase):
         return values
 
     def change_url(self, intake_request):
-        return reverse(
-            "admin:core_resourceintakerequest_change",
-            args=(intake_request.pk,),
-        )
+        return reverse("approve_resource_intake_request", args=(intake_request.pk,))
 
-    def test_change_form_lists_resource_and_file_decisions(self):
+    def test_modal_lists_resource_and_file_choices(self):
         intake_request = self.create_request()
         imdb_match = self.create_resource()
         matching_file = self.create_resource_file(imdb_match, "matching")
@@ -153,29 +140,15 @@ class ResourceIntakeRequestAdminTests(TestCase):
 
         response = self.client.get(self.change_url(intake_request))
 
-        self.assertTemplateUsed(
-            response,
-            "admin/core/resourceintakerequest/change_form.html",
-        )
-        self.assertContains(response, "Intake Decisions")
-        self.assertNotContains(response, 'name="date_needed_1"')
-        self.assertContains(response, "Create from scratch")
-        self.assertContains(response, imdb_match.name)
+        self.assertContains(response, "Create a new resource")
+        self.assertContains(response, f"Use existing: {imdb_match}")
         self.assertContains(response, "https://www.imdb.com/title/tt2278388/")
-        self.assertContains(response, fuzzy_match.name)
-        self.assertContains(response, "Upload new file")
-        self.assertContains(response, matching_file.version)
-        self.assertContains(response, "Audio:</strong> English (en)")
-        self.assertContains(response, "Burned-in subtitles:</strong> Spanish (es)")
-        self.assertContains(response, "Matches requested languages")
-        self.assertContains(response, "Does not match requested languages")
-        form = response.context["adminform"].form
-        self.assertEqual(len(form.fields["resource_to_use"].choices), 3)
-        self.assertEqual(len(form.fields["file_to_use"].choices), 3)
-        self.assertContains(response, "Approve request")
-        self.assertContains(response, 'name="_save"')
-        for field_name in UPLOAD_FIELDS:
-            self.assertFalse(form.fields[field_name].required)
+        self.assertContains(response, f"Use existing: {fuzzy_match}")
+        self.assertContains(response, "Upload a new file")
+        self.assertContains(response, f"Use existing: {matching_file.version}")
+        self.assertContains(response, "Audio: English (en)")
+        self.assertContains(response, "Burned-in subtitles: Spanish (es)")
+        self.assertContains(response, "Languages do not match the request.", count=1)
 
     def test_approve_requires_proof_of_ownership(self):
         intake_request = self.create_request()
@@ -195,7 +168,7 @@ class ResourceIntakeRequestAdminTests(TestCase):
 
         self.assertContains(
             response,
-            "Confirm that the user has shown proof of ownership",
+            "Confirm that you have seen the physical copy before approving.",
         )
         self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
 
@@ -211,8 +184,7 @@ class ResourceIntakeRequestAdminTests(TestCase):
 
         response = self.client.get(self.change_url(intake_request))
 
-        self.assertContains(response, "(no IMDb id)")
-        self.assertNotContains(response, "Search IMDb")
+        self.assertContains(response, "No IMDb ID.")
 
     def test_new_resource_forces_upload_choice(self):
         intake_request = self.create_request()
@@ -220,10 +192,8 @@ class ResourceIntakeRequestAdminTests(TestCase):
         resource_file = self.create_resource_file(resource, "matching")
         payload = self.change_payload(
             intake_request,
-            omit=("_approve_request",),
             resource_to_use="create-resource",
             file_to_use=str(resource_file.pk),
-            _save="Save",
         )
 
         response = self.client.post(
@@ -231,12 +201,12 @@ class ResourceIntakeRequestAdminTests(TestCase):
             payload,
         )
 
-        form = response.context["adminform"].form
+        form = response.context["form"]
         self.assertEqual(form.cleaned_data["file_to_use"], "upload-file")
-        self.assertEqual(list(form.errors), ["new_resource_file"])
+        self.assertIn("new_resource_file", form.errors)
         self.assertEqual(Resource.objects.count(), 1)
 
-    def test_only_file_and_barcode_decision_are_required_for_an_upload(self):
+    def test_upload_is_preselected_when_nothing_matches(self):
         intake_request = self.create_request(
             resource_title="No Existing Resource",
             imdb_link="https://www.imdb.com/title/tt7654321/",
@@ -244,13 +214,9 @@ class ResourceIntakeRequestAdminTests(TestCase):
 
         response = self.client.get(self.change_url(intake_request))
 
-        form = response.context["adminform"].form
-        self.assertEqual(form.fields["file_to_use"].initial, "upload-file")
-        required_fields = {name for name in UPLOAD_FIELDS if form.fields[name].required}
-        self.assertEqual(
-            required_fields,
-            {"new_resource_file", "new_resource_file_barcode"},
-        )
+        form = response.context["form"]
+        self.assertEqual(form["resource_to_use"].value(), "create-resource")
+        self.assertEqual(form["file_to_use"].value(), "upload-file")
 
     def test_approve_existing_file_associates_request_and_grants_access(self):
         intake_request = self.create_request()
@@ -264,16 +230,17 @@ class ResourceIntakeRequestAdminTests(TestCase):
                 resource_to_use=str(resource.pk),
                 file_to_use=str(resource_file.pk),
             ),
-            follow=True,
         )
 
+        self.assertEqual(response["HX-Redirect"], reverse("resource_access_requests"))
         self.assertTrue(
             ResourceAccess.objects.filter(user=self.owner, resource=resource).exists()
         )
         intake_request.refresh_from_db()
         self.assertEqual(intake_request.generated_resource, resource)
         self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
-        self.assertContains(response, "Approved the request")
+        page = self.client.get(reverse("resource_access_requests"))
+        self.assertContains(page, "Approved the request for The Grand Budapest Hotel")
 
     def test_an_approved_request_cannot_be_approved_again(self):
         intake_request = self.create_request()
@@ -285,9 +252,6 @@ class ResourceIntakeRequestAdminTests(TestCase):
         )
         self.client.post(self.change_url(intake_request), approve_with_new_resource)
 
-        response = self.client.get(self.change_url(intake_request))
-        self.assertNotContains(response, 'value="Approve request"')
-
         response = self.client.post(
             self.change_url(intake_request),
             self.change_payload(
@@ -298,10 +262,10 @@ class ResourceIntakeRequestAdminTests(TestCase):
             ),
         )
 
-        self.assertContains(response, "This request has already been approved.")
+        self.assertEqual(response.status_code, 404)
         self.assertEqual(Resource.objects.count(), 1)
 
-    def test_lab_assistant_can_approve_in_the_django_admin(self):
+    def test_lab_assistant_can_approve(self):
         intake_request = self.create_request()
         resource = self.create_resource()
         resource_file = self.create_resource_file(resource, "matching")
@@ -321,6 +285,24 @@ class ResourceIntakeRequestAdminTests(TestCase):
         self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
         self.assertTrue(self.owner.can_access_resource(resource))
 
+    def test_instructor_cannot_approve(self):
+        intake_request = self.create_request()
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_file=self.upload("new.mp4"),
+            ),
+        )
+
+        self.assertEqual(response.status_code, 403)
+        intake_request.refresh_from_db()
+        self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.PENDING)
+
     def test_existing_file_must_belong_to_selected_resource(self):
         intake_request = self.create_request()
         selected_resource = self.create_resource()
@@ -339,7 +321,7 @@ class ResourceIntakeRequestAdminTests(TestCase):
             ),
         )
 
-        self.assertContains(response, "does not belong to the selected Resource")
+        self.assertContains(response, "belongs to the chosen resource")
         self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
 
     def test_existing_file_with_language_mismatch_requires_an_upload(self):
@@ -521,7 +503,7 @@ class ResourceIntakeRequestAdminTests(TestCase):
             ),
         )
 
-        self.assertContains(response, "does not match the selected Video Resource")
+        self.assertContains(response, "does not match the chosen video resource")
         self.assertFalse(ResourceFile.objects.exists())
 
     def test_approve_creates_new_resource_and_file(self):
@@ -586,7 +568,7 @@ class ResourceIntakeRequestAdminTests(TestCase):
             ),
         )
 
-        self.assertContains(response, "A Resource with this exact name already exists")
+        self.assertContains(response, "A resource with this exact name already exists")
         self.assertEqual(Resource.objects.count(), 1)
 
     def test_new_resource_requires_imdb_id_or_not_in_imdb_confirmation(self):
@@ -676,3 +658,69 @@ class ResourceIntakeRequestAdminTests(TestCase):
 
         self.assertContains(response, "This field is required.")
         self.assertFalse(Resource.objects.exists())
+
+    def test_staff_corrections_go_to_the_resource_not_the_request(self):
+        intake_request = self.create_request(
+            resource_title="Grand Budapest",
+            imdb_link="https://www.imdb.com/title/tt7654321/",
+            drug_use=True,
+        )
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                omit=("drug_use",),
+                resource_to_use="create-resource",
+                file_to_use="upload-file",
+                new_resource_name="The Grand Budapest Hotel",
+                new_resource_name_disambiguator="2014",
+                violence_or_blood_and_gore="on",
+                new_resource_file=self.upload("corrected.mp4"),
+            ),
+        )
+
+        resource = Resource.objects.get()
+        self.assertEqual(str(resource), "The Grand Budapest Hotel (2014)")
+        self.assertTrue(resource.violence_or_blood_and_gore)
+        self.assertFalse(resource.drug_use)
+        intake_request.refresh_from_db()
+        self.assertEqual(intake_request.resource_title, "Grand Budapest")
+        self.assertTrue(intake_request.drug_use)
+        self.assertFalse(intake_request.violence_or_blood_and_gore)
+
+    def test_modal_shows_what_the_instructor_requested(self):
+        intake_request = self.create_request(
+            checked_out_from_hbll=True,
+            byu_call_number="PN1997.2 .G73 2014",
+            drug_use=True,
+        )
+
+        response = self.client.get(self.change_url(intake_request))
+
+        self.assertContains(response, "Requested: The Grand Budapest Hotel")
+        self.assertContains(response, "Requested: Drug use")
+        self.assertContains(response, "checked out from HBLL")
+        self.assertContains(response, "Requested: PN1997.2 .G73 2014")
+        self.assertContains(response, "Requested: Spanish (es)")
+
+    def test_a_request_approved_meanwhile_is_not_approved_twice(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+        resource_file = self.create_resource_file(resource, "matching")
+        form = ResourceIntakeApprovalForm(
+            self.change_payload(
+                intake_request,
+                resource_to_use=str(resource.pk),
+                file_to_use=str(resource_file.pk),
+            ),
+            intake_request=intake_request,
+        )
+        self.assertTrue(form.is_valid())
+        ResourceIntakeRequest.objects.filter(pk=intake_request.pk).update(
+            status=ResourceIntakeRequest.Status.DENIED
+        )
+
+        with self.assertRaises(Http404):
+            form.approve()
+        self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())

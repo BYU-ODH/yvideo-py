@@ -48,6 +48,7 @@ from .forms import EditAssignedCoursesForm
 from .forms import LegalComplianceForm
 from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
+from .intake_approval import ResourceIntakeApprovalForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
 from .models import YOUTUBE_RESOURCE_ID_PREFIX
@@ -1621,6 +1622,51 @@ def deny_resource_intake_request(request, intake_request_id):
     )
     return _deny_request(
         request, intake_request, f"the request for {intake_request.resource_title}"
+    )
+
+
+@require_http_methods(["GET", "POST"])
+@lab_assistant_required
+def approve_resource_intake_request(request, intake_request_id):
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest.objects.select_related(
+            "owner", "audio_language", "subtitle_language"
+        ),
+        pk=intake_request_id,
+        status=ResourceIntakeRequest.Status.PENDING,
+    )
+    form = ResourceIntakeApprovalForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        intake_request=intake_request,
+    )
+    if form.is_bound and form.is_valid():
+        try:
+            with transaction.atomic(), reversion.create_revision():
+                resource, _ = form.approve()
+                reversion.set_user(_spoof_actor(request))
+                reversion.set_comment("Approved new resource request")
+        except IntegrityError:
+            logger.exception(
+                "Could not approve resource intake request %s", intake_request.pk
+            )
+            form.add_error(
+                None,
+                "Something else changed while this was being approved. Try again.",
+            )
+        else:
+            messages.success(
+                request,
+                f"Approved the request for {intake_request.resource_title}. "
+                f"{intake_request.owner.get_full_name()} now has access to {resource}.",
+            )
+            response = HttpResponse(status=204)
+            response["HX-Redirect"] = reverse("resource_access_requests")
+            return response
+    return render(
+        request,
+        "core/partials/intake_approval_form.html",
+        {"form": form, "intake_request": intake_request},
     )
 
 

@@ -1084,6 +1084,21 @@ def test_the_request_access_modal_has_no_a11y_violations(
     expect(page.get_by_text("Your request for access")).to_be_visible()
 
 
+def test_the_intake_approval_modal_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("button", name="Process request", exact=False).first.click()
+    modal = page.locator("#intake-approval-modal")
+    modal.get_by_label("Create a new resource", exact=False).check()
+
+    expect(modal.get_by_label("Name", exact=True)).to_be_visible()
+    assert_no_violations(
+        page, "intake approval modal", include=["#intake-approval-modal"]
+    )
+
+
 def test_the_deny_request_modal_has_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
@@ -1135,14 +1150,11 @@ def test_the_spoofing_states_have_no_a11y_violations(
 # ----------------------------------------------------------------------- django admin
 
 # Our own admin templates: the branding and spoof bar every admin page inherits from
-# base_site.html, the add-user form, the two change forms we extend, and the file widget
+# base_site.html, the add-user form, the change form we extend, and the file widget
 # that shows a stored file's name.
 ADMIN_PAGES = {
     "admin_index": lambda d: "/admin/",
     "admin_add_user": lambda d: "/admin/core/user/add/",
-    "admin_resource_intake_request": lambda d: (
-        f"/admin/core/resourceintakerequest/{d.resource_intake_request.pk}/change/"
-    ),
     "admin_resource_file": lambda d: (
         f"/admin/core/resourcefile/{d.birds.resource_file.pk}/change/"
     ),
@@ -1260,6 +1272,8 @@ AUDITED_TEMPLATES = {
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",
     "core/partials/modals/deny_request.html",
+    "core/partials/modals/approve_intake_request.html",
+    "core/partials/intake_approval_form.html",
     "core/partials/modals/request_access.html",
     "core/partials/whats_new_banner.html",
     # message-level color-contrast sweep
@@ -1324,7 +1338,6 @@ AUDITED_TEMPLATES = {
     "core/partials/timeline_base.html",
     # django admin
     "admin/base_site.html",
-    "admin/core/resourceintakerequest/change_form.html",
     "admin/core/user/add_form.html",
     "admin/widgets/file_name_input.html",
 }

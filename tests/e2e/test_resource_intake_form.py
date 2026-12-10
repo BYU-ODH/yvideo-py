@@ -88,3 +88,36 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
         "director."
     )
     expect(page.locator("#title-collision-error")).to_be_in_viewport()
+
+
+def test_staff_approve_a_new_resource_request_in_a_modal(logged_in_page, live_server):
+    intake_request = ResourceIntakeRequest.objects.create(
+        owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
+        resource_title="Approval test film",
+        imdb_link="https://www.imdb.com/title/tt0000999/",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("button", name="Process request for Approval test film").click()
+    modal = page.locator("#intake-approval-modal")
+
+    expect(modal.get_by_label("Create a new resource", exact=False)).to_be_checked()
+    expect(modal.get_by_label("IMDb ID")).to_have_value("tt0000999")
+    expect(modal.get_by_label("BYU call number")).to_be_hidden()
+    modal.get_by_label("Name", exact=True).fill("Approval test film, corrected")
+    modal.get_by_label("Media file").set_input_files(
+        {"name": "approval.mp4", "mimeType": "video/mp4", "buffer": b"unique bytes"}
+    )
+    modal.get_by_label("The physical copy has no barcode").check()
+    expect(modal.get_by_label("Barcode", exact=True)).to_be_hidden()
+    modal.get_by_label("I have seen the physical copy").check()
+    modal.get_by_role("button", name="Approve").click()
+
+    expect(
+        page.get_by_text("Approved the request for Approval test film")
+    ).to_be_visible()
+    intake_request.refresh_from_db()
+    assert intake_request.status == ResourceIntakeRequest.Status.APPROVED
+    assert intake_request.generated_resource.name == "Approval test film, corrected"
