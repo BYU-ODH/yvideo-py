@@ -161,6 +161,38 @@ class LegacyUserIdentityTests(TransactionTestCase):
             delta=timedelta(minutes=1),
         )
 
+    def test_staff_owner_signs_in_as_an_instructor(self):
+        self._import()
+        user = User.objects.get()
+
+        with patch("core.model_utils.Api") as MockApi:
+            api = MockApi.return_value
+            api.get_worker_id_from_byu_id.return_value = "W1"
+            api.get_net_id_from_worker_id.return_value = "jdoe"
+            api.get_student_summary.return_value = None
+            api.get_worker_summary.return_value = {
+                "first_name": "Jane",
+                "last_name": "Doe",
+                "is_faculty": False,
+            }
+            logged_in = OIDCUserAuth().update_user(user, {"byu_id": user.username})
+
+        self.assertEqual(logged_in, user)
+        user.refresh_from_db()
+        self.assertTrue(user.is_instructor)
+
+    def test_staff_owner_with_lapsed_override_is_an_instructor_again(self):
+        User.objects.create(
+            username=BYU_ID,
+            netid="jdoe",
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() - timedelta(days=1),
+        )
+
+        self._import()
+
+        self.assertTrue(User.objects.get().is_instructor)
+
     def test_staff_owner_keeps_explicit_override(self):
         User.objects.create(
             username=BYU_ID,

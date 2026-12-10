@@ -31,6 +31,7 @@ from ..models import ResourceAccess
 from ..models import ResourceFile
 from ..models import Subtitle
 from ..models import User
+from ..models import default_override_expiry
 from ..utils import normalize_whitespace
 from ..youtube_utils import UNTITLED_NAME
 from ..youtube_utils import get_or_create_youtube_resource
@@ -923,14 +924,18 @@ class LegacyBulkImporter:
     def _collection(self, row):
         owner = self._require("users", row["owner"])
         # Legacy let staff own collections, but only instructors can own
-        # playlists here.
-        if not owner.is_instructor:
-            owner.privilege_level = PrivilegeLevel.INSTRUCTOR
-            owner.privilege_level_override = None
+        # playlists here. A student override means an admin chose to keep this
+        # person a student.
+        if (
+            not owner.is_instructor
+            and owner.privilege_level_override != PrivilegeLevel.STUDENT
+        ):
+            owner.privilege_level_override = PrivilegeLevel.INSTRUCTOR
+            owner.privilege_level_override_expires_at = default_override_expiry()
             owner.save(
                 update_fields=[
-                    "privilege_level",
                     "privilege_level_override",
+                    "privilege_level_override_expires_at",
                 ]
             )
         return self._save(
