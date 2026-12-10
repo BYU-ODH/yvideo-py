@@ -641,12 +641,8 @@ def _playlist_editing_context(request, playlist):
 
     yearterms = active_yearterm_objects(now, lookahead=timedelta(days=365))
     if yearterm is None:
-        # Future options should not change the default outside the active window.
-        unfinished = [
-            term
-            for term in yearterms
-            if now < term.end_date_time and term.is_active(now)
-        ]
+        # Between semesters, instructors are preparing for the next one.
+        unfinished = [term for term in yearterms if now < term.end_date_time]
         if unfinished:
             yearterm = min(unfinished, key=lambda term: term.start_date_time).yearterm
         else:
