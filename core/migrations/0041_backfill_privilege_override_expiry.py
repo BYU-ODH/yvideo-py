@@ -1,4 +1,5 @@
 from django.db import migrations
+from django.db import models
 
 from core.models import default_override_expiry
 
@@ -19,5 +20,14 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AlterField(
+            model_name="user",
+            name="privilege_level_override_expires_at",
+            field=models.DateTimeField(
+                blank=True,
+                help_text="If an override is set and this is left blank, it expires 4 months from now.",
+                null=True,
+            ),
+        ),
         migrations.RunPython(backfill_override_expiry, migrations.RunPython.noop),
     ]
