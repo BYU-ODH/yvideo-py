@@ -64,7 +64,8 @@ function filterResources(searchInput, resourceList, searchStatus) {
   let anyMatch = false;
   for (const resourceDetail of resourceDetails) {
     const name = resourceDetail.querySelector(".resource-detail-title").textContent.toLowerCase();
-    resourceDetail.hidden = !name.includes(searchText);
+    const barcodes = resourceDetail.dataset.barcodes.toLowerCase().split(" ");
+    resourceDetail.hidden = !name.includes(searchText) && !barcodes.includes(searchText);
     anyMatch ||= !resourceDetail.hidden;
   }
   searchStatus.textContent = anyMatch || resourceDetails.length === 0 ? "" : "No matching resources.";
@@ -83,6 +84,7 @@ function setupPlaylistResourcePicker() {
   const formModal = document.getElementById("create-from-resource-modal");
   const searchInput = document.getElementById("resource-search");
   const searchStatus = document.getElementById("resource-search-status");
+  let initialSearch = new URLSearchParams(window.location.search).get("resource_search");
   searchInput.addEventListener("input", () => filterResources(searchInput, resourceList, searchStatus));
 
   openButton.addEventListener("click", async () => {
@@ -100,8 +102,8 @@ function setupPlaylistResourcePicker() {
     }
 
     resourceList.innerHTML = resourceListHTML;
-    searchInput.value = "";
-    searchStatus.textContent = "";
+    searchInput.value = initialSearch ?? "";
+    filterResources(searchInput, resourceList, searchStatus);
     setupResourceDetailHandlers(
       resourceList,
       playlistId,
@@ -110,7 +112,19 @@ function setupPlaylistResourcePicker() {
     );
     addVideoModal.close();
     resourcePickerModal.showModal();
+
+    if (initialSearch !== null) {
+      initialSearch = null;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("resource_search");
+      window.history.replaceState(window.history.state, "", url);
+    }
   });
+
+  if (initialSearch !== null) {
+    document.getElementById("add-new-video-button").click();
+    openButton.click();
+  }
 }
 
 function validateForm(playlistIdInput, titleInput, resourceFileInput) {
