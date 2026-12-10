@@ -318,8 +318,9 @@ bash deploy/manage.sh shell           # open an interactive Django shell in the 
 
 The `YearTerm` table caches BYU's term calendar for course-derived playlist
 access. On every main-site web startup, `refresh_year_terms` runs after migrations
-and must succeed before Gunicorn starts. The userless International Cinema booth
-skips the refresh because it has no BYU API credentials.
+and must succeed before Gunicorn starts. On the userless International Cinema
+booth the command exits without calling the API, because the booth has no BYU API
+credentials.
 
 Deployment also enables `<app>-refresh-year-terms.timer` on the main site. The
 first scheduled refresh runs 24 hours after the timer starts, with further
