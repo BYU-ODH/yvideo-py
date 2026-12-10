@@ -2471,11 +2471,22 @@ dialog .assignment-search-input {
 }
 
 .player-page {
-    margin-top: clamp(1rem, 5vw, 5rem);
+    --player-page-top: clamp(1rem, 5vw, 5rem);
+
+    /* Keeps the picture and its controls in the window, with room for a one-line title below. */
+    --player-max-height: calc(100dvh - var(--site-header-height, var(--header-height)) - var(--player-page-top) - 3.25rem);
+
+    margin-top: var(--player-page-top);
+}
+
+.player-page > .annotation-player-container:not(:fullscreen, .viewport-fullscreen) > .video-wrapper {  /* eslint-disable-line css/use-baseline */
+    max-height: var(--player-max-height);
 }
 
 @media (width <= 820px), (height <= 500px), (pointer: coarse) {
     .player-page {
+        --player-max-height: none;
+
         display: grid;
         grid-template-columns: minmax(0, 1fr);
 
