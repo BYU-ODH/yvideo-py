@@ -51,7 +51,11 @@ if (dialog) {
     );
   };
 
-  content.addEventListener("change", (event) => sync(event.target.form));
+  content.addEventListener("change", (event) => {
+    sync(event.target.form);
+    // An old "Progress saved" would suggest this change was saved too.
+    content.querySelector("#intake-approval-save-status").textContent = "";
+  });
   // Saving keeps the answers in hidden sections too, so they are switched on just
   // long enough to be sent. The file stays off: it is too large to save.
   content.addEventListener(
@@ -68,11 +72,17 @@ if (dialog) {
     },
     true,
   );
-  content.addEventListener("htmx:afterRequest", (event) => {
+  // The values have been read by now, so the form can go back to how it looked.
+  content.addEventListener("htmx:configRequest", (event) => {
     if (event.detail.elt.name === "save_draft") {
       const { form } = event.detail.elt;
       form.elements.new_resource_file.disabled = false;
       sync(form);
+    }
+  });
+  content.addEventListener("htmx:afterRequest", (event) => {
+    if (event.detail.elt.name === "save_draft" && event.detail.successful) {
+      showFailure("");
     }
   });
   content.addEventListener("htmx:afterSwap", (event) => {
@@ -107,7 +117,7 @@ if (dialog) {
   });
   content.addEventListener("htmx:xhr:progress", (event) => {
     const progress = content.querySelector("#intake-approval-progress");
-    if (progress && event.detail.lengthComputable) {
+    if (progress && event.detail.lengthComputable && event.target.name !== "save_draft") {
       progress.hidden = false;
       progress.value = (100 * event.detail.loaded) / event.detail.total;
     }

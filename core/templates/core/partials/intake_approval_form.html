@@ -295,6 +295,7 @@
                 value="1"
                 hx-post="{% url 'approve_resource_intake_request' intake_request.pk %}"
                 hx-target="#intake-approval-save-status"
+                hx-disabled-elt="this"
                 aria-describedby="intake-approval-save-help">Save progress</button>
         <button type="button"
                 class="cancel-button"
