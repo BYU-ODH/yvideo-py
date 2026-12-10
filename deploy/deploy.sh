@@ -25,11 +25,6 @@ systemctl --user restart "$web_service" || {
         "CONTAINER_NAME=$APP_NAME" >&2 || true
     exit "$status"
 }
-# International Cinema units start after the main container has migrated.
-while IFS= read -r unit; do
-    [ -n "$unit" ] && systemctl --user restart "$unit.service"
-done < <(ic_unit_names)
-
 if [ "$IC_BOOTH" != "1" ]; then
     systemd_dir="$(user_systemd_dir)"
     refresh_unit="$APP_NAME-refresh-year-terms"
@@ -38,6 +33,11 @@ if [ "$IC_BOOTH" != "1" ]; then
     systemctl --user daemon-reload
     systemctl --user enable --now "$refresh_unit.timer"
 fi
+
+# International Cinema units start after the main container has migrated.
+while IFS= read -r unit; do
+    [ -n "$unit" ] && systemctl --user restart "$unit.service"
+done < <(ic_unit_names)
 
 podman image prune -f
 
