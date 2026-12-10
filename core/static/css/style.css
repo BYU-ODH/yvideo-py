@@ -1689,7 +1689,9 @@ button:hover {
 #playlist-publishing-and-collaborators-content {
     align-self: flex-start;
 
-    /* Room for the cards' shadows, which the scroll box would otherwise clip. */
+    /* Room for the cards' shadows, which the scroll box would otherwise clip,
+       without shifting the cards out of line with the video tiles. */
+    margin: -5px;
     padding: 5px;
 }
 
