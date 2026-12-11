@@ -14,21 +14,24 @@ LEAK_THRESHOLD = 24
 _HIDE_CONTROLS = ".video-controls { display: none !important; }"
 
 # Decodes both screenshots in the page, since the test environment has no image library.
-_COUNT_DIFFERENT_PIXELS = """async ([withVideo, withoutVideo, threshold]) => {
+_COUNT_DIFFERENT_PIXELS = """async ([withVideo, withoutVideo, [left, top, right, bottom], threshold]) => {
     const pixels = async (b64) => {
         const bitmap = await createImageBitmap(
             await (await fetch(`data:image/png;base64,${b64}`)).blob());
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
         const ctx = canvas.getContext('2d');
         ctx.drawImage(bitmap, 0, 0);
-        return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        return [ctx.getImageData(0, 0, bitmap.width, bitmap.height).data, bitmap.width, bitmap.height];
     };
-    const [a, b] = await Promise.all([pixels(withVideo), pixels(withoutVideo)]);
+    const [[a, width, height], [b]] = await Promise.all([pixels(withVideo), pixels(withoutVideo)]);
     let count = 0;
-    for (let i = 0; i < a.length; i += 4) {
-        const diff = Math.max(
-            Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
-        if (diff > threshold) count++;
+    for (let y = Math.max(top, 0); y < Math.min(bottom, height); y++) {
+        for (let x = Math.max(left, 0); x < Math.min(right, width); x++) {
+            const i = (y * width + x) * 4;
+            const diff = Math.max(
+                Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+            if (diff > threshold) count++;
+        }
     }
     return count;
 }"""
@@ -89,25 +92,26 @@ def test_a_full_frame_blur_covers_every_edge(page, open_player, grid_content, vi
     )
 
     # Every device pixel the picture touches, and nothing else: just outside it the blur's soft
-    # edge smears blurred picture over the letterbox, which reveals nothing.
-    clip = page.evaluate(
+    # edge smears blurred picture over the letterbox, which reveals nothing. Whole-page screenshots,
+    # because WebKit resamples a screenshot clipped at a fractional position, blending its edges.
+    picture = page.evaluate(
         """() => {
             const r = document.querySelector('.video-frame').getBoundingClientRect();
             const dpr = devicePixelRatio;
-            const x = Math.floor(r.left * dpr) / dpr, y = Math.floor(r.top * dpr) / dpr;
-            return {x, y, width: Math.ceil(r.right * dpr) / dpr - x,
-                    height: Math.ceil(r.bottom * dpr) / dpr - y};
+            return [Math.floor(r.left * dpr), Math.floor(r.top * dpr),
+                    Math.ceil(r.right * dpr), Math.ceil(r.bottom * dpr)];
         }"""
     )
-    with_video = page.screenshot(clip=clip)
+    with_video = page.screenshot()
     page.locator("video").evaluate("el => { el.style.visibility = 'hidden'; }")
-    without_video = page.screenshot(clip=clip)
+    without_video = page.screenshot()
 
     leaked = page.evaluate(
         _COUNT_DIFFERENT_PIXELS,
         [
             base64.b64encode(with_video).decode(),
             base64.b64encode(without_video).decode(),
+            picture,
             LEAK_THRESHOLD,
         ],
     )
