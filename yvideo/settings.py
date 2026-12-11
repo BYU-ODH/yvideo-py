@@ -197,7 +197,8 @@ LOGIN_REDIRECT_URL = _login_secret("LOGIN_REDIRECT_URL")
 # The default failure page requires login, which would send a refused person
 # straight back through BYU sign-in.
 LOGIN_REDIRECT_URL_FAILURE = "/invalid-login"
-LOGOUT_REDIRECT_URL = _login_secret("LOGOUT_REDIRECT_URL")
+# Left blank in dev and CI, where logging out would otherwise crash.
+LOGOUT_REDIRECT_URL = _login_secret("LOGOUT_REDIRECT_URL") or "/"
 OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = _login_secret(
     "OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS", 43200
 )  # 12 hours in seconds
