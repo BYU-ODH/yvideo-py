@@ -260,7 +260,6 @@ class CustomUserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
 
@@ -295,6 +294,9 @@ class User(AbstractUser):
     courses = models.ManyToManyField("Course", through="UserCourses", blank=True)
 
     objects = CustomUserManager()
+
+    # Django's admin login reads is_staff; admin access is for superusers.
+    is_staff = property(lambda self: self.is_superuser)
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} | {self.netid} {self.username}"

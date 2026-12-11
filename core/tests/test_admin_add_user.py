@@ -63,7 +63,6 @@ class AddUserAdminViewTests(TestCase):
                 "email": "",
                 "is_faculty": True,
                 "is_student": False,
-                "is_odh_employee": False,
             }
             api.get_net_id_from_worker_id.return_value = "jdoe42"
 

@@ -98,7 +98,7 @@ class EditorRuleTests(TestCase):
 class ContentAdminTests(TestCase):
     def setUp(self):
         self.playlist = PlaylistFactory()
-        self.client.force_login(UserFactory(is_superuser=True, is_staff=True))
+        self.client.force_login(UserFactory(admin=True))
 
     def add_content(self, resource_file):
         return self.client.post(

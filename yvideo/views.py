@@ -28,7 +28,6 @@ def dev_quick_login(request):
         admin_user = User.objects.get(
             username=DEMO_ADMIN_USERNAME,
             is_active=True,
-            is_staff=True,
             is_superuser=True,
         )
     except User.DoesNotExist:

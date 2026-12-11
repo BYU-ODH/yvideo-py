@@ -35,7 +35,6 @@ class CreateUserTests(TestCase):
             "email": "",
             "is_faculty": False,
             "is_student": False,
-            "is_odh_employee": False,
         }
         summary.update(overrides)
         return summary
@@ -53,7 +52,6 @@ class CreateUserTests(TestCase):
         self.assertIsNotNone(user)
         self.assertEqual(user.netid, "jdoe42")
         self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
-        self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
         # Guards against regressing the bug where the bound method was called as
         # get_net_id_from_worker_id(self, worker_id).
@@ -76,15 +74,14 @@ class CreateUserTests(TestCase):
         self.assertIsNotNone(user)
         self.assertEqual(user.netid, "sstudent")
         self.assertEqual(user.privilege_level, PrivilegeLevel.STUDENT)
-        self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
         api.get_net_id_from_worker_id.assert_not_called()
 
     @patch("core.model_utils.Api")
-    def test_odh_employee_who_is_not_faculty_or_student_gets_no_account(self, MockApi):
+    def test_worker_who_is_not_faculty_or_student_gets_no_account(self, MockApi):
         api = MockApi.return_value
         api.get_worker_id_from_byu_id.return_value = "W123"
-        api.get_worker_summary.return_value = self._worker_summary(is_odh_employee=True)
+        api.get_worker_summary.return_value = self._worker_summary()
         api.get_student_summary.return_value = None
 
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", []):
@@ -106,7 +103,6 @@ class CreateUserTests(TestCase):
             user = self.backend.create_user({"byu_id": "byu-admin"})
 
         self.assertTrue(user.is_superuser)
-        self.assertTrue(user.is_staff)
 
     @patch("core.model_utils.Api")
     def test_whitelisted_byu_id_without_byu_record_gets_no_account(self, MockApi):
@@ -172,7 +168,6 @@ class UpdateUserTests(TestCase):
                 "last_name": "Doe",
                 "is_faculty": False,
                 "is_student": False,
-                "is_odh_employee": False,
                 **worker_summary,
             }
         with patch.object(secret_settings, "ADMIN_BYUID_WHITELIST", list(whitelist)):
@@ -186,7 +181,6 @@ class UpdateUserTests(TestCase):
 
         self._login(user, MockApi, worker_summary={}, whitelist=["byu-admin"])
 
-        self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
 
     @patch("core.model_utils.Api")
@@ -194,28 +188,13 @@ class UpdateUserTests(TestCase):
         user = User.objects.create_user(
             username="byu-1",
             privilege_level=PrivilegeLevel.INSTRUCTOR,
-            is_staff=True,
             is_superuser=True,
         )
 
         self._login(user, MockApi, worker_summary={"is_faculty": True})
 
         self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
-        self.assertTrue(user.is_staff)
         self.assertTrue(user.is_superuser)
-
-    @patch("core.model_utils.Api")
-    def test_odh_faculty_becomes_staff_at_login(self, MockApi):
-        user = User.objects.create_user(
-            username="byu-3", privilege_level=PrivilegeLevel.INSTRUCTOR
-        )
-
-        self._login(
-            user, MockApi, worker_summary={"is_faculty": True, "is_odh_employee": True}
-        )
-
-        self.assertTrue(user.is_staff)
-        self.assertFalse(user.is_superuser)
 
     @patch("core.model_utils.Api")
     def test_faculty_who_is_also_student_becomes_instructor(self, MockApi):
@@ -252,7 +231,7 @@ class UpdateUserTests(TestCase):
             username="byu-11", privilege_level=PrivilegeLevel.INSTRUCTOR
         )
 
-        logged_in = self._login(user, MockApi, worker_summary={"is_odh_employee": True})
+        logged_in = self._login(user, MockApi, worker_summary={})
 
         self.assertIsNone(logged_in)
         self.assertEqual(user.privilege_level, PrivilegeLevel.INSTRUCTOR)
