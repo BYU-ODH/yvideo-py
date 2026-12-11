@@ -64,10 +64,24 @@ function filterResources(searchInput, resourceList, searchStatus) {
   let anyMatch = false;
   for (const resourceDetail of resourceDetails) {
     const name = resourceDetail.querySelector(".resource-detail-title").textContent.toLowerCase();
-    resourceDetail.hidden = !name.includes(searchText);
+    const barcodes = resourceDetail.dataset.barcodes.toLowerCase().split(" ");
+    resourceDetail.hidden = !name.includes(searchText) && !barcodes.includes(searchText);
     anyMatch ||= !resourceDetail.hidden;
   }
   searchStatus.textContent = anyMatch || resourceDetails.length === 0 ? "" : "No matching resources.";
+}
+
+// A title search would also show resources whose titles contain this one's.
+function showOnlyResource(resourceId, searchInput, resourceList) {
+  const resourceDetails = resourceList.querySelectorAll(".resource-details");
+  const match = [...resourceDetails].find((detail) => detail.dataset.resourceId === resourceId);
+  if (!match) {
+    return;
+  }
+  for (const resourceDetail of resourceDetails) {
+    resourceDetail.hidden = resourceDetail !== match;
+  }
+  searchInput.value = match.querySelector(".resource-detail-title").textContent;
 }
 
 function setupPlaylistResourcePicker() {
@@ -83,6 +97,7 @@ function setupPlaylistResourcePicker() {
   const formModal = document.getElementById("create-from-resource-modal");
   const searchInput = document.getElementById("resource-search");
   const searchStatus = document.getElementById("resource-search-status");
+  let initialResourceId = new URLSearchParams(window.location.search).get("resource_id");
   searchInput.addEventListener("input", () => filterResources(searchInput, resourceList, searchStatus));
 
   openButton.addEventListener("click", async () => {
@@ -101,7 +116,10 @@ function setupPlaylistResourcePicker() {
 
     resourceList.innerHTML = resourceListHTML;
     searchInput.value = "";
-    searchStatus.textContent = "";
+    filterResources(searchInput, resourceList, searchStatus);
+    if (initialResourceId !== null) {
+      showOnlyResource(initialResourceId, searchInput, resourceList);
+    }
     setupResourceDetailHandlers(
       resourceList,
       playlistId,
@@ -110,7 +128,19 @@ function setupPlaylistResourcePicker() {
     );
     addVideoModal.close();
     resourcePickerModal.showModal();
+
+    if (initialResourceId !== null) {
+      initialResourceId = null;
+      const url = new URL(window.location.href);
+      url.searchParams.delete("resource_id");
+      window.history.replaceState(window.history.state, "", url);
+    }
   });
+
+  if (initialResourceId !== null) {
+    document.getElementById("add-new-video-button").click();
+    openButton.click();
+  }
 }
 
 function validateForm(playlistIdInput, titleInput, resourceFileInput) {

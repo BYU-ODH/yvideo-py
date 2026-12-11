@@ -1,7 +1,11 @@
+from urllib.parse import parse_qs
+from urllib.parse import urlsplit
+
 from playwright.sync_api import expect
 import pytest
 
 from core.dev_features import DEMO_ADMIN_USERNAME
+from core.models import Playlist
 from core.models import ResourceIntakeRequest
 from core.models import User
 
@@ -9,6 +13,46 @@ pytestmark = [
     pytest.mark.e2e,
     pytest.mark.django_db(transaction=True),
 ]
+
+
+def test_search_returns_to_the_playlist_with_the_matching_resource(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    playlist = Playlist.objects.get(name="Visual Pattern Lab")
+    playlist_url = f"{live_server.url}/playlists/{playlist.pk}/"
+    page.goto(playlist_url)
+
+    # Use the instructor's resource permissions rather than the demo admin's.
+    page.get_by_label("Act for:").fill("Ben")
+    page.get_by_label("Matching users").select_option(label="Ben Professor (profben)")
+    page.locator("#spoof-user-submit").click()
+    expect(page.locator("#spoof-warning")).to_contain_text("profben")
+
+    page.get_by_role("button", name="Add New Video").click()
+    add_video = page.locator("#add-video-dialog")
+    add_video.get_by_role("link", name="Request a new resource").click()
+    search = page.get_by_role("searchbox", name="Title or barcode")
+    expect(search).to_be_visible()
+    request_url = urlsplit(page.url)
+    assert request_url.path == "/resource-intake-request/"
+    assert parse_qs(request_url.query)["playlist_id"] == [str(playlist.pk)]
+
+    search.fill("Grid")
+    page.get_by_role("search").get_by_role("button", name="Search", exact=True).click()
+    results = page.locator("#resource-search-results")
+    expect(results.get_by_role("cell", name="Grid Border", exact=True)).to_be_visible()
+    expect(results.get_by_role("cell", name="Grid", exact=True)).to_be_visible()
+    assert parse_qs(urlsplit(page.url).query)["playlist_id"] == [str(playlist.pk)]
+    results.get_by_role("link", name="Add to playlist: Grid", exact=True).click()
+
+    picker = page.locator("#select-resource-dialog")
+    expect(picker).to_be_visible()
+    expect(add_video).to_be_hidden()
+    assert urlsplit(page.url).path == urlsplit(playlist_url).path
+    expect(picker.get_by_role("textbox", name="Search resources")).to_have_value("Grid")
+    visible_titles = picker.locator(".resource-details:visible .resource-detail-title")
+    expect(visible_titles).to_have_text(["Grid"])
 
 
 def test_missing_agreements_are_flagged_without_leaving_the_users_place(
