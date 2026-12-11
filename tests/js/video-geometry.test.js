@@ -8,84 +8,11 @@ import test from "node:test";
 import {
   RESIZE_HANDLES,
   clampRect,
-  contentRect,
   edgesForHandle,
   percentWithin,
   rectAtTime,
   resizeRect,
 } from "../../core/static/js/video-geometry.js";
-
-test("contentRect pillarboxes a 16:9 video in a wider box", () => {
-  // 1000x400 box, 16:9 source: height is the binding dimension.
-  const rect = contentRect(1000, 400, 1280, 720);
-  assert.equal(rect.height, 400);
-  assert.equal(rect.width, 400 * (1280 / 720));
-  assert.equal(rect.y, 0, "no letterboxing on the binding axis");
-  assert.equal(rect.x, (1000 - rect.width) / 2, "bars split evenly");
-});
-
-test("contentRect letterboxes a 16:9 video in a taller box", () => {
-  // 640x1000 box, 16:9 source: width is the binding dimension.
-  const rect = contentRect(640, 1000, 1280, 720);
-  assert.equal(rect.width, 640);
-  assert.equal(rect.height, 640 * (720 / 1280));
-  assert.equal(rect.x, 0);
-  assert.equal(rect.y, (1000 - rect.height) / 2);
-});
-
-test("contentRect fills the box exactly when the ratios match", () => {
-  const rect = contentRect(1920, 1080, 1280, 720);
-  assert.deepEqual(rect, { x: 0, y: 0, width: 1920, height: 1080 });
-});
-
-test("contentRect letterboxes a portrait source in a landscape box", () => {
-  // The branch that the seeded 16:9 demo media can never reach on its own.
-  const rect = contentRect(1600, 900, 1080, 1920);
-  assert.equal(rect.height, 900);
-  assert.equal(rect.width, 900 * (1080 / 1920));
-  assert.ok(rect.x > 0, "pillarboxed");
-  assert.equal(rect.y, 0);
-});
-
-test("contentRect preserves the source aspect ratio at aspect extremes", () => {
-  // The property that matters most: the picture is never distorted.
-  for (const [boxWidth, boxHeight] of [
-    [1600, 600],
-    [300, 1600],
-    [2000, 1125],
-    [17, 993],
-  ]) {
-    const rect = contentRect(boxWidth, boxHeight, 1280, 720);
-    assert.ok(
-      Math.abs(rect.width / rect.height - 1280 / 720) < 1e-9,
-      `distorted at ${boxWidth}x${boxHeight}`,
-    );
-    assert.ok(rect.width <= boxWidth + 1e-9, "does not overflow horizontally");
-    assert.ok(rect.height <= boxHeight + 1e-9, "does not overflow vertically");
-  }
-});
-
-test("contentRect falls back to the full element box when intrinsic size is unusable", () => {
-  // Audio-only media, and metadata that has not loaded yet: videoWidth/videoHeight are 0.
-  const fullBox = { x: 0, y: 0, width: 800, height: 450 };
-  assert.deepEqual(contentRect(800, 450, 0, 0), fullBox);
-  assert.deepEqual(contentRect(800, 450, 1280, 0), fullBox);
-  assert.deepEqual(contentRect(800, 450, undefined, undefined), fullBox);
-  assert.deepEqual(contentRect(800, 450, NaN, NaN), fullBox);
-});
-
-test("contentRect never emits NaN for a degenerate element box", () => {
-  for (const [w, h] of [
-    [0, 0],
-    [NaN, NaN],
-    [800, 0],
-  ]) {
-    const rect = contentRect(w, h, 1280, 720);
-    for (const [key, value] of Object.entries(rect)) {
-      assert.ok(!Number.isNaN(value), `${key} is NaN for box ${w}x${h}`);
-    }
-  }
-});
 
 // --- rectAtTime -------------------------------------------------------------
 

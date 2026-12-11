@@ -87,8 +87,7 @@ proves nothing about iOS.
       offset, this transition is where it will show. (iPad uses the real Fullscreen API.)
 - [ ] Leave fullscreen. Still aligned.
 - [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen on its own.
-      Turn it upright: it leaves. The blur stays aligned throughout and tracks the
-      letterbox/pillarbox padding rather than the element box.
+      Turn it upright: it leaves. The blur stays aligned with the picture throughout.
 
 ---
 
@@ -438,8 +437,9 @@ nothing about whether Chrome honours the lock or whether the upright angles feel
 - [ ] With a **vertical** video (taller than wide), hold the phone sideways and tap
       fullscreen. The screen turns upright and stays in fullscreen.
 - [ ] Still with the vertical video, tap the button to leave while holding the phone sideways:
-      fullscreen does not come straight back. Enter again, turn the phone upright to watch, leave,
-      then turn the phone sideways: it enters fullscreen.
+      fullscreen does not come straight back. The video and title are visible in the page.
+      Enter again, turn the phone upright to watch, leave, then turn the phone sideways: it
+      enters fullscreen.
 - [ ] In the video editor, turning the phone sideways does **not** enter fullscreen.
 - [ ] In split-screen, resizing the browser's half does **not** enter fullscreen.
 

@@ -297,7 +297,7 @@ class ChangeUserAdminViewTests(TestCase):
         self.assertTrue(user.is_instructor)
         self.assertAlmostEqual(
             user.privilege_level_override_expires_at,
-            timezone.now() + timedelta(days=548),
+            timezone.now() + timedelta(days=122),
             delta=timedelta(minutes=1),
         )
 

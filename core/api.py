@@ -21,6 +21,9 @@ except ImportError:
 
 from .models import AuthToken
 
+# Keeps a hung BYU API from stalling web startup, which waits on the yearterm refresh.
+REQUEST_TIMEOUT_SECONDS = 30
+
 
 class ApiUnavailable(Exception):
     """A request to one of BYU's APIs failed, so its answer is unknown.
@@ -60,6 +63,7 @@ class Api:
             secret_settings.API_AUTH_TOKEN_URL,
             data={"grant_type": "client_credentials"},
             auth=(secret_settings.API_CLIENT_ID, secret_settings.API_CLIENT_SECRET),
+            timeout=REQUEST_TIMEOUT_SECONDS,
         )
         token_json_result = token_request.json()
         return token_json_result["access_token"]
@@ -109,7 +113,9 @@ class Api:
         """
         url = secret_settings.API_YEARTERM_URL
         headers = {"Authorization": self.build_auth_header()}
-        control_date_request = requests.get(url, headers=headers)
+        control_date_request = requests.get(
+            url, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS
+        )
         control_date_json_response = control_date_request.json()
         response_data = control_date_json_response["data"]
 

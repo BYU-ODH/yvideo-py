@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import timedelta
 from functools import wraps
 import json
 import logging
@@ -7,7 +8,6 @@ import os
 from pathlib import Path
 import re
 from urllib.parse import quote
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -66,7 +66,7 @@ from .models import ResourceIntakeRequest
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
-from .models import YearTerm
+from .models import active_yearterm_objects
 from .models import active_yearterms
 from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
@@ -694,6 +694,10 @@ def playlist_info(request, playlist):
             if isinstance(context_or_error, HttpResponse):
                 return context_or_error
             context.update(context_or_error)
+            if request.user.is_instructor:
+                context["request_resource_url"] = reverse(
+                    "request_resource", query={"playlist_id": playlist.pk}
+                )
         return render(request, "core/playlist_info.html", context)
     except Exception as e:
         logger.error(f"Failed to retrieve playlist info. Exception: {e}")
@@ -707,7 +711,7 @@ def _playlist_editing_context(request, playlist):
     # If the user refreshes the page after selecting yearterm, we want to preserve that selection
     yearterm = request.GET.get("yearterm")
 
-    yearterms = list(YearTerm.objects.all())
+    yearterms = active_yearterm_objects(now, lookahead=timedelta(days=365))
     if yearterm is None:
         # Between semesters, instructors are preparing for the next one.
         unfinished = [term for term in yearterms if now < term.end_date_time]
@@ -1268,6 +1272,7 @@ def render_create_from_resource_resources(request, playlist):
             "resources": request.user.accessible_resources()
             .exclude(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
             .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
+            .prefetch_related(_barcoded_files("resource_files"))
         },
     )
 
@@ -1472,7 +1477,9 @@ SEARCH_RESULT_LIMIT = 25
 def _barcoded_files(lookup):
     return Prefetch(
         lookup,
-        queryset=ResourceFile.objects.filter(is_projection_file=False, barcode__gt=""),
+        queryset=ResourceFile.objects.filter(
+            is_projection_file=False, barcode__gt=""
+        ).only("resource", "barcode"),
         to_attr="barcoded_files",
     )
 
@@ -1537,8 +1544,10 @@ def request_resource_access(request, resource_id):
             "your physical copy of this resource to the Humanities Learning Commons "
             "(HLC) in 1141 JFSB as proof of ownership.",
         )
-    query = request.POST.get("q") or resource.name
-    return redirect(f"{reverse('request_resource')}?{urlencode({'q': query})}")
+    params = {"q": request.POST.get("q") or resource.name}
+    if playlist_id := request.POST.get("playlist_id"):
+        params["playlist_id"] = playlist_id
+    return redirect(reverse("request_resource", query=params))
 
 
 @require_GET
@@ -1723,9 +1732,21 @@ def _requests_by(user):
     )
 
 
+def _resource_request_playlist_id(request):
+    try:
+        playlist_id = int(request.GET.get("playlist_id", ""))
+    except ValueError:
+        return None
+    playlist = Playlist.objects.filter(pk=playlist_id).first()
+    if playlist and playlist.can_be_edited_by(request.user):
+        return playlist.pk
+    return None
+
+
 @require_http_methods(["GET", "POST"])
 @instructor_required
 def request_resource(request):
+    playlist_id = _resource_request_playlist_id(request)
     query = normalize_whitespace(request.GET.get("q", ""))
     title_collision_error = False
     if request.method == "POST":
@@ -1742,7 +1763,8 @@ def request_resource(request):
                 "processing it. If the physical copy is from the library, please "
                 "bring us the library copy.",
             )
-            return redirect("request_resource")
+            params = {"playlist_id": playlist_id} if playlist_id else None
+            return redirect(reverse("request_resource", query=params))
         else:
             title_collision_error = form.has_error(
                 NON_FIELD_ERRORS, code="unique_together"
@@ -1774,6 +1796,7 @@ def request_resource(request):
             "form": form,
             "title_collision_error": title_collision_error,
             "query": query,
+            "playlist_id": playlist_id,
             "results": results,
             "any_requestable": any(
                 not r.user_has_access and not r.access_requested for r in results

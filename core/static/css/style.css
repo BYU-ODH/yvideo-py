@@ -2606,7 +2606,56 @@ dialog .assignment-search-input {
 }
 
 .player-page {
-    margin-top: clamp(1rem, 5vw, 5rem);
+    --player-page-top: clamp(1rem, 5vw, 5rem);
+
+    /* Keeps the picture and its controls in the window, with room for a one-line title below. */
+    --player-max-height: calc(100dvh - var(--site-header-height, var(--header-height)) - var(--player-page-top) - 3.25rem);
+
+    margin-top: var(--player-page-top);
+}
+
+.player-page > .annotation-player-container:not(:fullscreen, .viewport-fullscreen) > .video-wrapper {  /* eslint-disable-line css/use-baseline */
+    max-height: var(--player-max-height);
+}
+
+@media (width <= 820px), (height <= 500px), (pointer: coarse) {
+    .player-page {
+        --player-max-height: none;
+
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+
+        /* Let the page scroll instead of collapsing the player in very short viewports. */
+        grid-template-rows: auto 1fr;
+
+        width: 100%;
+        height: calc(100dvh - var(--site-header-height, var(--header-height)));
+        margin: 0;
+        padding-top: 1rem;
+    }
+
+    .player-page > .annotation-player-container {
+        min-height: 0;
+        background-color: black;
+    }
+
+    .player-page .video-wrapper {
+        /* Stretch around the subtitle sidebar's margin instead of overflowing the player.
+        width:auto is explicitly needed here because mobile_styles.css sets .video-wrapper's width: 100%
+        and that doesn't work well for non mobile views */
+        width: auto;
+    }
+
+    .player-page > .video-title {
+        /* Keep this in the title row even when fullscreen takes the player out of flow. */
+        grid-row: 2;
+        padding-inline: 1rem;
+        overflow-wrap: anywhere;
+    }
+
+    .player-page .video-title h2 {
+        margin-block: 0.5rem;
+    }
 }
 
 .content-setting-toggles {
@@ -2717,6 +2766,7 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     border-radius: 8px;
 
+    font-size: 0.5rem;
     text-decoration: none;
 
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%);

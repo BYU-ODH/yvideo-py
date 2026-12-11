@@ -21,6 +21,8 @@ Environment=XSENDFILE_MEDIA_ROOT=@REPO_ROOT@/media
 Environment=XSENDFILE_IC_PROJECTION_ROOT=@IC_PROJECTION_ROOT@
 Environment=THREADS=@THREADS@
 LogDriver=journald
+# Wait for Gunicorn, which starts only after migrations and the year-term refresh.
+Notify=true
 Pull=never
 
 [Service]
