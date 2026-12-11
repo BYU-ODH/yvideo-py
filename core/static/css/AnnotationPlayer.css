@@ -295,11 +295,17 @@
 }
 
 /* Annotation Container */
+
+/* Paint containment stops a one-device-pixel strip of video showing past a full-frame blur at some
+   fractional sizes and zoom levels. */
 .annotation-box {
   pointer-events: none;
+
   position: absolute;
   z-index: 10;
   inset: 0;
+
+  contain: paint;
 }
 
 /* Video Controls */

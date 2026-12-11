@@ -42,22 +42,30 @@ def grid_content(seeded_demo_data):
     return Content.objects.get(title="Admin Review Warmup")
 
 
-def _scale(factor):
+def _case(width, height, scale):
     return pytest.param(
-        factor,
-        marks=pytest.mark.browser_context_args(device_scale_factor=factor),
-        id=f"x{factor}",
+        (width, height),
+        marks=pytest.mark.browser_context_args(device_scale_factor=scale),
+        id=f"{width}x{height}-x{scale}",
     )
 
 
-# Combinations where a mask that stops exactly at the picture's edge leaves a sliver showing.
-@pytest.mark.parametrize("scale", [_scale(1.25), _scale(1.75)])
+# Combinations where a blur leaked picture at some point. Any layout change moves the picture's
+# edges, so these span desktop and phone layouts and several zoom levels.
 @pytest.mark.parametrize(
-    "viewport", [(577, 997), (641, 361)], ids=lambda v: f"{v[0]}x{v[1]}"
+    "viewport",
+    [
+        _case(577, 997, 1.25),
+        _case(577, 997, 1.75),
+        _case(641, 361, 1.25),
+        _case(641, 361, 1.75),
+        _case(1316, 354, 1.1),
+        _case(1367, 446, 1.25),
+        _case(963, 310, 1.33),
+        _case(445, 658, 1.33),
+    ],
 )
-def test_a_full_frame_blur_covers_every_edge(
-    page, open_player, grid_content, viewport, scale
-):
+def test_a_full_frame_blur_covers_every_edge(page, open_player, grid_content, viewport):
     open_player(grid_content, viewport={"width": viewport[0], "height": viewport[1]})
     page.add_style_tag(content=_HIDE_CONTROLS)
     page.evaluate(
