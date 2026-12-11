@@ -5,161 +5,172 @@
 {% block content %}
     <div class="main-content">
         <div id="playlist-content" class="standard-page-layout column-flex">
-            <header class="video-title">
-                <h2>Playlist</h2>
-                <div id="playlist-name-wrapper">
-                    <h3>{{ playlist.name }}</h3>
-                    {% if can_edit %}
-                        <input type="text"
-                               class="playlist-rename-input hidden"
-                               value="{{ playlist.name }}"
-                               placeholder="{{ playlist.name }}"
-                               aria-label="Rename playlist"
-                               maxlength="255">
-                        <button class="text-edit-icon-button" aria-label="Edit playlist name">
-                            <img src="{% static 'img/edit.svg' %}" alt="">
-                        </button>
-                    {% endif %}
-                </div>
-            </header>
-            {# some settings features should only be visible by editors or ic_player_editor. A user may meet one or both of those conditions #}
-            {% if can_edit or user.is_ic_editor %}
-                <div class="row-flex flex-apart-aligned">
-                    {% include 'core/partials/playlist_settings.html' %}
-
-                    {% if can_edit %}
-                        <div class="row-flex">
-                            <button id="add-new-video-button"
-                                    class="blue-button"
-                                    commandfor="add-video-dialog"
-                                    command="show-modal">+ Add New Video</button>
-                            <button id="playlist-settings-thumbnail"
-                                    class="white-button-with-border"
-                                    data-thumbnail-editor-url="{% url 'playlist_thumbnail_editor' playlist.pk %}">
-                                Change thumbnail
+            <div id="playlist-top">
+                <header class="video-title">
+                    <h2>Playlist</h2>
+                    <div id="playlist-name-wrapper">
+                        <h3>{{ playlist.name }}</h3>
+                        {% if can_edit %}
+                            <input type="text"
+                                   class="playlist-rename-input hidden"
+                                   value="{{ playlist.name }}"
+                                   placeholder="{{ playlist.name }}"
+                                   aria-label="Rename playlist"
+                                   maxlength="255">
+                            <button class="text-edit-icon-button" aria-label="Edit playlist name">
+                                <img src="{% static 'img/edit.svg' %}" alt="">
                             </button>
-                            <button id="playlist-settings-delete"
-                                    class="red-button"
-                                    command="show-modal"
-                                    commandfor="playlist-delete-modal"
-                                    type="button">Delete Playlist</button>
-                        </div>
-                        {% include "core/partials/modals/playlist_delete.html" with dialog_id="playlist-delete-modal" %}
-                        {% include "core/partials/modals/add_video.html" with dialog_id="add-video-dialog" %}
-                        {% include "core/partials/modals/select_resource.html" with dialog_id="select-resource-dialog" previous_dialog_id="add-video-dialog" %}
-                        {% include "core/partials/modals/create_from_resource.html" with dialog_id="create-from-resource-modal" previous_dialog_id="select-resource-dialog" %}
-                    {% endif %}
-                </div>
-            {% endif %}
-            <div>
-                <h2>Playlist Videos</h2>
-                <div id="playlist-lower-content" class="row-flex">
-                    <div id="playlist-videos-content" class="column-flex">
-                        {% include "core/partials/search_wrapper.html" with input_id="video-search" aria_label="Search videos" only %}
+                        {% endif %}
+                    </div>
+                </header>
+                {# some settings features should only be visible by editors or ic_player_editor. A user may meet one or both of those conditions #}
+                {% if can_edit or user.is_ic_editor %}
+                    <div class="row-flex flex-apart-aligned">
+                        {% include 'core/partials/playlist_settings.html' %}
 
-                        <div id="playlist-video-list" class="column-flex">
-                            {% for content, content_thumbnail in contents %}
-                                <div class="playlist-item-tile">
-                                    <div class="row-flex">
-                                        <a class="playlist-thumbnail-link"
-                                           {% if can_edit %} href="{% url 'display_content_info' content.id %}" aria-label="View {{ content.title }} settings"{% else %} href="{% url 'player' content.id %}" aria-label="Play {{ content.title }}"{% endif %}>
-                                            {% include "core/partials/thumbnail.html" with thumbnail=content_thumbnail %}
-                                        </a>
-                                        <div class="column-flex">
-                                            <h3 class="video-item-title">{{ content.title }}</h3>
-                                            <p class="video-item-description">{{ content.description }}</p>
-                                        </div>
-                                    </div>
-                                    <div class="row-flex">
-                                        <button type="button"
-                                                class="copy-video-link-button"
-                                                data-video-url="{% url 'player' content.id %}"
-                                                aria-label="Copy video link for {{ content.title }}"
-                                                title="Copy video link">
-                                            <img src="{% static 'img/link.svg' %}" alt="">
-                                        </button>
-                                        {% if can_edit %}
-                                            {% url 'update_content' content.id as toggle_update_url %}
-                                            {% with toggle_aria_label="Publish "|add:content.title %}
-                                                {% include "core/partials/setting_toggle.html" with update_url=toggle_update_url checked=content.published checked_word="Published" unchecked_word="Unpublished" aria_label=toggle_aria_label only %}
-                                            {% endwith %}
-                                        {% endif %}
+                        {% if can_edit %}
+                            <div class="row-flex">
+                                <button id="add-new-video-button"
+                                        class="blue-button"
+                                        commandfor="add-video-dialog"
+                                        command="show-modal">+ Add New Video</button>
+                                <button id="playlist-settings-thumbnail"
+                                        class="white-button-with-border"
+                                        data-thumbnail-editor-url="{% url 'playlist_thumbnail_editor' playlist.pk %}">
+                                    Change thumbnail
+                                </button>
+                                <button id="playlist-settings-delete"
+                                        class="red-button"
+                                        command="show-modal"
+                                        commandfor="playlist-delete-modal"
+                                        type="button">Delete Playlist</button>
+                            </div>
+                            {% include "core/partials/modals/playlist_delete.html" with dialog_id="playlist-delete-modal" %}
+                            {% include "core/partials/modals/add_video.html" with dialog_id="add-video-dialog" %}
+                            {% include "core/partials/modals/select_resource.html" with dialog_id="select-resource-dialog" previous_dialog_id="add-video-dialog" %}
+                            {% include "core/partials/modals/create_from_resource.html" with dialog_id="create-from-resource-modal" previous_dialog_id="select-resource-dialog" %}
+                        {% endif %}
+                    </div>
+                {% endif %}
+                <div id="playlist-videos-header" class="row-flex">
+                    <h2>Playlist Videos</h2>
+                    {% include "core/partials/search_wrapper.html" with input_id="video-search" aria_label="Search videos" only %}
+                </div>
+            </div>
+            <div id="playlist-lower-content" class="row-flex">
+                <div id="playlist-videos-content" class="column-flex">
+                    <div id="playlist-video-list" class="column-flex">
+                        {% for content, content_thumbnail in contents %}
+                            <div class="playlist-item-tile">
+                                <div class="row-flex">
+                                    <a class="playlist-thumbnail-link"
+                                       {% if can_edit %} href="{% url 'display_content_info' content.id %}" aria-label="View {{ content.title }} settings"{% else %} href="{% url 'player' content.id %}" aria-label="Play {{ content.title }}"{% endif %}>
+                                        {% include "core/partials/thumbnail.html" with thumbnail=content_thumbnail %}
+                                    </a>
+                                    <div class="column-flex">
+                                        <h3 class="video-item-title">{{ content.title }}</h3>
+                                        <p class="video-item-description">{{ content.description }}</p>
                                     </div>
                                 </div>
-                            {% empty %}
-                                <p>There are no videos assigned to this playlist</p>
-                            {% endfor %}
+                                <div class="row-flex">
+                                    <button type="button"
+                                            class="copy-video-link-button"
+                                            data-video-url="{% url 'player' content.id %}"
+                                            aria-label="Copy video link for {{ content.title }}"
+                                            title="Copy video link">
+                                        <img src="{% static 'img/link.svg' %}" alt="">
+                                    </button>
+                                    {% if can_edit %}
+                                        {% url 'update_content' content.id as toggle_update_url %}
+                                        {% with toggle_aria_label="Publish "|add:content.title %}
+                                            {% include "core/partials/setting_toggle.html" with update_url=toggle_update_url checked=content.published checked_word="Published" unchecked_word="Unpublished" aria_label=toggle_aria_label only %}
+                                        {% endwith %}
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% empty %}
+                            <p>There are no videos assigned to this playlist</p>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% if can_edit %}
+                    <div id="playlist-publishing-and-collaborators-content"
+                         class="column-flex">
+                        <div class="playlist-settings-card">
+                            <div class="playlist-settings-card-header">
+                                <h3>Publishing Details</h3>
+                                <p>These people can view</p>
+                            </div>
+                            <div id="publishing-details">
+                                {# The select sits invisibly on top of a label so the closed picker can show a shorter name than its options. #}
+                                <div id="playlist-semester-picker">
+                                    <span aria-hidden="true">
+                                        {% for option in available_yearterms %}
+                                            {% if option.value == selected_yearterm %}{{ option.short_label }}{% endif %}
+                                        {% endfor %}
+                                    </span>
+                                    <img src="{% static 'img/arrow.svg' %}" alt="">
+                                    <select id="playlist-semester-selector" aria-label="Semester">
+                                        {% for option in available_yearterms %}
+                                            <option value="{{ option.value }}"
+                                                    {% if option.value == selected_yearterm %} selected{% endif %}>{{ option.label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="column-flex">
+                                    <div id="assigned-courses">
+                                        {% if assigned_courses %}
+                                            <div class="publishing-course-columns" aria-hidden="true">
+                                                <p>Course</p>
+                                                <p>Sections</p>
+                                            </div>
+                                        {% endif %}
+                                        {% include "core/partials/course_assignment_list.html" %}
+
+                                        <button class="blue-button playlist-assignment-button"
+                                                type="button"
+                                                command="show-modal"
+                                                commandfor="add-assigned-course-modal">+ Add Course</button>
+                                        {% include "core/partials/modals/edit_assigned_course.html" with dialog_id="edit-assigned-course" %}
+                                        {% include "core/partials/modals/delete_assigned_course.html" with dialog_id="delete-assigned-course-modal" %}
+                                        {% include "core/partials/modals/add_assigned_courses.html" with dialog_id="add-assigned-course-modal" %}
+                                    </div>
+                                    <div id="assigned-students">
+                                        <p>Students</p>
+                                        {% include "core/partials/member_assignment_list.html" with accesses=student_accesses can_remove=True hide_header=True empty_message="No students assigned individually." %}
+                                        {% include "core/partials/assign_member_to_playlist_form.html" with assign_member_form=assign_student_form %}
+                                    </div>
+                                    {% include "core/partials/modals/delete_assigned_member.html" with dialog_id="delete-assigned-member-modal" %}
+                                </div>
+                            </div>
+                        </div>
+                        <div id="assigned-collaborators" class="playlist-settings-card">
+                            <div class="playlist-settings-card-header">
+                                <h3>Collaborators</h3>
+                                <div class="label-with-info">
+                                    <p>These people can edit</p>
+                                    {% if can_administer %}
+                                        <button type="button"
+                                                class="info-button"
+                                                popovertarget="collaborator-info"
+                                                aria-label="About collaborators"
+                                                title="About collaborators">
+                                            <span aria-hidden="true">ⓘ</span>
+                                        </button>
+                                        <div id="collaborator-info" class="info-popover" popover>
+                                            <p>Assigning a collaborator gives them editing access, including people currently assigned as students.</p>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% include "core/partials/member_assignment_list.html" with accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
+
+                            {% if can_administer %}
+                                {% include "core/partials/assign_member_to_playlist_form.html" with assign_member_form=assign_collaborator_form assignment_kind="collaborator" %}
+                            {% endif %}
                         </div>
                     </div>
-                    {% if can_edit %}
-                        <div id="playlist-publishing-and-collaborators-content"
-                             class="column-flex">
-                            <div class="playlist-settings-card">
-                                <div class="playlist-settings-card-header">
-                                    <h3>Publishing Details</h3>
-                                    <p>These people can view</p>
-                                </div>
-                                <div id="publishing-details">
-                                    {# A select can't wrap its text, so it sits invisibly on top of a label that can. #}
-                                    <div id="playlist-semester-picker">
-                                        <span aria-hidden="true">
-                                            {% for option in available_yearterms %}
-                                                {% if option.value == selected_yearterm %}{{ option.label }}{% endif %}
-                                            {% endfor %}
-                                        </span>
-                                        <img src="{% static 'img/arrow.svg' %}" alt="">
-                                        <select id="playlist-semester-selector" aria-label="Semester">
-                                            {% for option in available_yearterms %}
-                                                <option value="{{ option.value }}"
-                                                        {% if option.value == selected_yearterm %} selected{% endif %}>{{ option.label }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="column-flex">
-                                        <div id="assigned-courses">
-                                            {% if assigned_courses %}
-                                                <div class="publishing-course-columns" aria-hidden="true">
-                                                    <p>Course</p>
-                                                    <p>Sections</p>
-                                                </div>
-                                            {% endif %}
-                                            {% include "core/partials/course_assignment_list.html" %}
-
-                                            <button class="blue-button playlist-assignment-button"
-                                                    type="button"
-                                                    command="show-modal"
-                                                    commandfor="add-assigned-course-modal">+ Add Course</button>
-                                            {% include "core/partials/modals/edit_assigned_course.html" with dialog_id="edit-assigned-course" %}
-                                            {% include "core/partials/modals/delete_assigned_course.html" with dialog_id="delete-assigned-course-modal" %}
-                                            {% include "core/partials/modals/add_assigned_courses.html" with dialog_id="add-assigned-course-modal" %}
-                                        </div>
-                                        <div id="assigned-students">
-                                            <p>Students</p>
-                                            {% include "core/partials/member_assignment_list.html" with accesses=student_accesses can_remove=True hide_header=True empty_message="No students assigned individually." %}
-                                            {% include "core/partials/assign_member_to_playlist_form.html" with assign_member_form=assign_student_form %}
-                                        </div>
-                                        {% include "core/partials/modals/delete_assigned_member.html" with dialog_id="delete-assigned-member-modal" %}
-                                    </div>
-                                </div>
-                            </div>
-                            <div id="assigned-collaborators" class="playlist-settings-card">
-                                <div class="playlist-settings-card-header">
-                                    <h3>Collaborators</h3>
-                                    <p>These people can edit</p>
-                                </div>
-                                {% include "core/partials/member_assignment_list.html" with accesses=collaborator_accesses membership_list_id="assigned-collaborators-list" empty_message="No collaborators assigned." can_remove=can_administer %}
-
-                                {% if can_administer %}
-                                    <button class="blue-button playlist-assignment-button"
-                                            type="button"
-                                            command="show-modal"
-                                            commandfor="add-assigned-collaborator-modal">+ Assign Collaborator</button>
-                                    {% include "core/partials/modals/add_assigned_collaborators.html" with dialog_id="add-assigned-collaborator-modal" %}
-                                {% endif %}
-                            </div>
-                        </div>
-                    {% endif %}
-                </div>
+                {% endif %}
             </div>
         </div>
     </div>

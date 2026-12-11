@@ -505,6 +505,13 @@ class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
 
         self.assertEqual(page.context["selected_yearterm"], "20301")
 
+    def test_the_picker_shows_an_abbreviated_semester(self):
+        page = self.client.get(
+            reverse("playlist_info", args=[self.playlist.pk]), {"yearterm": "20301"}
+        )
+
+        self.assertContains(page, "Wint 2030")
+
     def test_removing_a_student_from_one_semester_keeps_the_others(self):
         self.add_student(self.student, self.past_yearterm)
         past = PlaylistUserAccess.objects.get(
