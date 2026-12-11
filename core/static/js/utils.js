@@ -33,15 +33,17 @@ export function applyRect(element, rect) {
 }
 
 // Browsers round where they paint the video's edges separately from the masks over it, which can
-// leave a sliver of picture showing. A mask that reaches an edge of the picture extends 1px past it.
+// leave a sliver of picture showing. A mask that reaches an edge of the picture extends past it.
+const BLUR_EDGE_OVERHANG_PX = 2;
+
 export function applyBlurMaskRect(mask, rect) {
   applyRect(mask, rect);
-  const left = rect.x < 1e-6 ? 1 : 0;
-  const top = rect.y < 1e-6 ? 1 : 0;
-  const right = rect.x + rect.width > 100 - 1e-6 ? 1 : 0;
-  const bottom = rect.y + rect.height > 100 - 1e-6 ? 1 : 0;
-  if (left) mask.style.left = `calc(${rect.x}% - 1px)`;
-  if (top) mask.style.top = `calc(${rect.y}% - 1px)`;
+  const left = rect.x < 1e-6 ? BLUR_EDGE_OVERHANG_PX : 0;
+  const top = rect.y < 1e-6 ? BLUR_EDGE_OVERHANG_PX : 0;
+  const right = rect.x + rect.width > 100 - 1e-6 ? BLUR_EDGE_OVERHANG_PX : 0;
+  const bottom = rect.y + rect.height > 100 - 1e-6 ? BLUR_EDGE_OVERHANG_PX : 0;
+  if (left) mask.style.left = `calc(${rect.x}% - ${left}px)`;
+  if (top) mask.style.top = `calc(${rect.y}% - ${top}px)`;
   if (left || right) mask.style.width = `calc(${rect.width}% + ${left + right}px)`;
   if (top || bottom) mask.style.height = `calc(${rect.height}% + ${top + bottom}px)`;
 }
