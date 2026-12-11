@@ -48,3 +48,26 @@ def test_sidebar_scrolls_to_its_last_link_in_a_short_window(
     last_link = page.locator(".sidebar").get_by_role("link", name="Cookie Preferences")
     last_link.scroll_into_view_if_needed()
     expect(last_link).to_be_in_viewport()
+
+
+def test_log_out_warns_before_signing_out(logged_in_page, live_server, settings):
+    # Dev and CI have no BYU sign-in to land on, so send the user to a page that needs none.
+    settings.LOGOUT_REDIRECT_URL = "invalid_login"
+    page = logged_in_page
+    page.goto(f"{live_server.url}/playlists/")
+    dialog = page.get_by_role("dialog", name="Log out of all BYU websites?")
+
+    page.get_by_role("button", name="Toggle sidebar").click()
+    page.locator(".sidebar").get_by_role("button", name="Log out").click()
+    expect(dialog).to_be_visible()
+
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(dialog).to_be_hidden()
+
+    page.get_by_role("button", name="Toggle sidebar").click()
+    page.locator(".sidebar").get_by_role("button", name="Log out").click()
+    dialog.get_by_role("button", name="Log out").click()
+    page.wait_for_url("**/invalid-login")
+
+    response = page.request.get(f"{live_server.url}/playlists/", max_redirects=0)
+    assert response.status == 302

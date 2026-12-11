@@ -394,6 +394,11 @@ def test_the_playlists_page_states_have_no_a11y_violations(
     page.wait_for_selector("#help-and-feedback-dialog", state="visible")
     assert_no_violations(page, "the help-and-feedback dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
+
+    page.locator(".sidebar [commandfor='log-out-dialog']").click()
+    page.wait_for_selector("#log-out-dialog", state="visible")
+    assert_no_violations(page, "the log-out dialog", include=["dialog[open]"])
+    page.keyboard.press("Escape")
     page.locator("#sidebar-close").click()
 
     page.locator("[commandfor='add-new-playlist-dialog'][command='show-modal']").click()
@@ -1276,6 +1281,7 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/content_delete.html",
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
+    "core/partials/modals/log_out.html",
     "core/partials/modals/playlist_delete.html",
     "core/partials/modals/add_assigned_collaborators.html",
     "core/partials/assign_member_to_playlist_form.html",
