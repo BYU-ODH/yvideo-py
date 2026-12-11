@@ -209,7 +209,6 @@ class Api:
             "email": "",
             "is_faculty": False,
             "is_student": False,
-            "is_odh_employee": False,
             "worker_id": worker_id,
             "byu_id": byu_id,
             "is_active": False,
@@ -250,12 +249,6 @@ class Api:
                     parsed_summary["is_faculty"] = True
                 elif position_code == "STD":
                     parsed_summary["is_student"] = True
-
-                if (
-                    position["supervisory_org"]
-                    == "Humanities, Dean's - Office of Digital Humanities"
-                ):
-                    parsed_summary["is_odh_employee"] = True
 
             return parsed_summary
         else:

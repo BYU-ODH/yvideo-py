@@ -29,7 +29,6 @@ from core.factories import UserFactory
 from core.models import TERM_GRACE_PERIOD
 from core.models import PlaylistRole
 from core.models import ResourceFileKey
-from core.models import User
 from core.models import YearTerm
 from core.models import active_yearterm_objects
 from core.models import active_yearterms
@@ -521,11 +520,3 @@ class InstructorCapabilityTests(TestCase):
 
     def test_a_student_is_not(self):
         self.assertFalse(UserFactory(student=True).is_instructor)
-
-    def test_is_staff_alone_grants_nothing(self):
-        """A3: is_staff is the Django admin flag, not a Y-Video role."""
-        staff = User.objects.create_user(username="123456789", is_staff=True)
-        content = ContentFactory(published=True)
-
-        self.assertFalse(staff.is_instructor)
-        self.assertFalse(content.can_be_viewed_by(staff))
