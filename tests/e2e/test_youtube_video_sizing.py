@@ -74,16 +74,12 @@ def _assert_annotation_box_tracks_picture(page):
     picture = _picture_rect(page)
 
     assert youtube_video["width"] > 0 and youtube_video["height"] > 0
-    # The embed fills the custom element's box; the player inside it, not the box, is what
-    # letterboxes.
     assert _approx_equal_rects(youtube_video, iframe)
-    # So the annotation box has to be pinned to the picture rather than to the box, or a blur's
-    # percentages land somewhere other than the frame the viewer sees.
     assert _approx_equal_rects(annotation_box, picture)
     assert annotation_box["width"] / annotation_box["height"] == pytest.approx(
         YOUTUBE_ASPECT_RATIO, abs=0.01
     )
-    # ...and the picture is inside the box it was measured from, never spilling past it.
+    # The picture never spills past the box it was measured from.
     assert annotation_box["width"] <= youtube_video["width"] + 1
     assert annotation_box["height"] <= youtube_video["height"] + 1
 
