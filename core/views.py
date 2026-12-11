@@ -1658,11 +1658,6 @@ def request_resource(request):
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
 
     results = _search_resources(request.user, query) if query else []
-    playlist_resource_picker_url = (
-        reverse("playlist_info", args=[playlist_id], query={"resource_search": query})
-        if playlist_id and query
-        else None
-    )
     return render(
         request,
         "core/partials/resource_intake_request.html",
@@ -1671,7 +1666,6 @@ def request_resource(request):
             "title_collision_error": title_collision_error,
             "query": query,
             "playlist_id": playlist_id,
-            "playlist_resource_picker_url": playlist_resource_picker_url,
             "results": results,
             "any_requestable": any(
                 not r.user_has_access and not r.access_requested for r in results

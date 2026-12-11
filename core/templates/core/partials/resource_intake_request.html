@@ -51,8 +51,8 @@
                                     </td>
                                     <td>
                                         {% if resource.user_has_access %}
-                                            {% if playlist_resource_picker_url %}
-                                                <a href="{{ playlist_resource_picker_url }}"
+                                            {% if playlist_id %}
+                                                <a href="{% url 'playlist_info' playlist_id %}?resource_id={{ resource.pk }}"
                                                    aria-label="Add to playlist: {{ resource }}">Add to playlist</a>
                                             {% else %}
                                                 You already have access.

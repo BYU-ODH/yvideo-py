@@ -38,21 +38,21 @@ def test_search_returns_to_the_playlist_with_the_matching_resource(
     assert request_url.path == "/resource-intake-request/"
     assert parse_qs(request_url.query)["playlist_id"] == [str(playlist.pk)]
 
-    query = "rid Bor"
-    search.fill(query)
+    search.fill("Grid")
     page.get_by_role("search").get_by_role("button", name="Search", exact=True).click()
     results = page.locator("#resource-search-results")
     expect(results.get_by_role("cell", name="Grid Border", exact=True)).to_be_visible()
+    expect(results.get_by_role("cell", name="Grid", exact=True)).to_be_visible()
     assert parse_qs(urlsplit(page.url).query)["playlist_id"] == [str(playlist.pk)]
-    results.get_by_role("link", name="Add to playlist: Grid Border").click()
+    results.get_by_role("link", name="Add to playlist: Grid", exact=True).click()
 
     picker = page.locator("#select-resource-dialog")
     expect(picker).to_be_visible()
     expect(add_video).to_be_hidden()
     assert urlsplit(page.url).path == urlsplit(playlist_url).path
-    expect(picker.get_by_role("textbox", name="Search resources")).to_have_value(query)
+    expect(picker.get_by_role("textbox", name="Search resources")).to_have_value("Grid")
     visible_titles = picker.locator(".resource-details:visible .resource-detail-title")
-    expect(visible_titles).to_have_text(["Grid Border"])
+    expect(visible_titles).to_have_text(["Grid"])
 
 
 def test_missing_agreements_are_flagged_without_leaving_the_users_place(
