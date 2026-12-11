@@ -1,8 +1,10 @@
 from difflib import SequenceMatcher
+from functools import cached_property
 import re
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.files import File
 
 from .models import Language
 from .models import Resource
@@ -10,6 +12,7 @@ from .models import ResourceAccess
 from .models import ResourceFile
 from .models import ResourceIntakeRequest
 from .models import media_type_for_file
+from .models import validate_media_file
 from .utils import normalize_whitespace
 
 IMDB_ID_PATTERN = re.compile(r"\btt\d{7,}\b", re.IGNORECASE)
@@ -106,6 +109,20 @@ LIBRARY_CHECKOUT_FIELDS = (
     "checked_out_from_other_byu_library",
     "byu_call_number",
 )
+# The fields inside each section the approval form can hide.
+SECTION_FIELDS = {
+    "new_resource": (
+        "new_resource_name",
+        "new_resource_name_disambiguator",
+        "new_resource_imdb_id",
+        "new_resource_not_in_imdb",
+        *CONTENT_ADVISORY_FIELDS,
+        *LIBRARY_CHECKOUT_FIELDS,
+    ),
+    "imdb_id": ("new_resource_imdb_id",),
+    "call_number": ("byu_call_number",),
+    "barcode": ("new_resource_file_barcode",),
+}
 
 
 class ResourceIntakeApprovalForm(forms.Form):
@@ -117,17 +134,11 @@ class ResourceIntakeApprovalForm(forms.Form):
     """
 
     CREATE_RESOURCE = "create-resource"
-    UPLOAD_FILE = "upload-file"
 
     resource_to_use = forms.ChoiceField(choices=(), widget=forms.RadioSelect)
-    # The browser only checks these when their section is shown. The server
-    # decides whether they are required from the other answers.
-    new_resource_name = forms.CharField(
-        required=False,
-        max_length=255,
-        label="Name",
-        widget=forms.TextInput(attrs={"required": True}),
-    )
+    # Required only while their section is shown: the browser skips disabled
+    # fields, and clean() ignores hidden sections.
+    new_resource_name = forms.CharField(max_length=255, label="Name")
     new_resource_name_disambiguator = forms.CharField(
         required=False, max_length=200, label="Disambiguator (optional)"
     )
@@ -150,26 +161,12 @@ class ResourceIntakeApprovalForm(forms.Form):
     checked_out_from_other_byu_library = forms.BooleanField(
         required=False, label="Checked out from another BYU library"
     )
-    byu_call_number = forms.CharField(
-        required=False,
-        max_length=255,
-        label="BYU call number",
-        widget=forms.TextInput(attrs={"required": True}),
-    )
-    new_resource_imdb_id = forms.CharField(
-        required=False,
-        label="IMDb ID",
-        widget=forms.TextInput(attrs={"required": True}),
-    )
+    byu_call_number = forms.CharField(max_length=255, label="BYU call number")
+    new_resource_imdb_id = forms.CharField(label="IMDb ID")
     new_resource_not_in_imdb = forms.BooleanField(
         required=False, label="This resource is not listed on IMDb"
     )
-    file_to_use = forms.ChoiceField(choices=(), widget=forms.RadioSelect)
-    new_resource_file = forms.FileField(
-        required=False,
-        label="Media file",
-        widget=forms.FileInput(attrs={"required": True}),
-    )
+    new_resource_file = forms.FileField(label="Media file")
     new_resource_file_version = forms.CharField(
         required=False, max_length=100, label="Version (optional)"
     )
@@ -189,10 +186,9 @@ class ResourceIntakeApprovalForm(forms.Form):
         label="This file contains the full work, not just a portion",
     )
     new_resource_file_barcode = forms.CharField(
-        required=False,
         max_length=13,
         label="Barcode",
-        widget=forms.TextInput(attrs={"required": True, "inputmode": "numeric"}),
+        widget=forms.TextInput(attrs={"inputmode": "numeric"}),
     )
     new_resource_file_has_no_barcode = forms.BooleanField(
         required=False, label="The physical copy has no barcode"
@@ -232,42 +228,10 @@ class ResourceIntakeApprovalForm(forms.Form):
             ),
         ]
 
-        self.candidate_files = {}
-        self.file_options = []
-        for option in self.resource_options:
-            for resource_file in (
-                option["resource"]
-                .resource_files.filter(is_projection_file=False)
-                .select_related("audio_language", "burned_in_subtitles_language")
-                .order_by("version", "pk")
-            ):
-                self.candidate_files[str(resource_file.pk)] = resource_file
-                self.file_options.append(
-                    {
-                        "value": str(resource_file.pk),
-                        "resource_value": option["value"],
-                        "resource_file": resource_file,
-                        "matches_request": resource_file_matches_request(
-                            resource_file, intake_request
-                        ),
-                    }
-                )
-        self.fields["file_to_use"].choices = [
-            (self.UPLOAD_FILE, "Upload a new file"),
-            *((option["value"], option["value"]) for option in self.file_options),
-        ]
-
         if len(candidates) == 1:
             self.fields["resource_to_use"].initial = self.resource_options[0]["value"]
         elif not candidates:
             self.fields["resource_to_use"].initial = self.CREATE_RESOURCE
-        matching_files = [
-            option for option in self.file_options if option["matches_request"]
-        ]
-        if len(matching_files) == 1:
-            self.fields["file_to_use"].initial = matching_files[0]["value"]
-        else:
-            self.fields["file_to_use"].initial = self.UPLOAD_FILE
 
         self.fields[
             "new_resource_file_audio_language"
@@ -291,21 +255,34 @@ class ResourceIntakeApprovalForm(forms.Form):
             if getattr(intake_request, name)
         ]
 
-        if self.is_bound:
-            creating = self.data.get("resource_to_use") == self.CREATE_RESOURCE
-            uploading = creating or self.data.get("file_to_use") == self.UPLOAD_FILE
-            self.fields["new_resource_name"].required = creating
-            self.fields["new_resource_imdb_id"].required = creating and not bool(
-                self.data.get("new_resource_not_in_imdb")
-            )
-            self.fields["new_resource_file"].required = uploading
-            self.fields["new_resource_file_barcode"].required = uploading and not bool(
-                self.data.get("new_resource_file_has_no_barcode")
-            )
-            self.fields["byu_call_number"].required = creating and bool(
-                self.data.get("checked_out_from_hbll")
-                or self.data.get("checked_out_from_other_byu_library")
-            )
+        # Checking the other answers first means a large file is only uploaded
+        # once they are right.
+        self.checking = "check_only" in self.data
+        self.fields["new_resource_file"].required = not self.checking
+
+    @cached_property
+    def shown(self):
+        """Which choices and sections apply to the answers so far.
+
+        The page opens in this state, and intake_approval.js keeps it up to date
+        as the answers change.
+        """
+        resource = (
+            self["resource_to_use"].value()
+            if self.resource_options
+            else self.CREATE_RESOURCE
+        )
+        creating = resource == self.CREATE_RESOURCE
+        return {
+            "resource": resource,
+            "new_resource": creating,
+            "imdb_id": creating and not self["new_resource_not_in_imdb"].value(),
+            "call_number": bool(
+                self["checked_out_from_hbll"].value()
+                or self["checked_out_from_other_byu_library"].value()
+            ),
+            "barcode": not self["new_resource_file_has_no_barcode"].value(),
+        }
 
     @classmethod
     def draft_from(cls, data):
@@ -326,8 +303,14 @@ class ResourceIntakeApprovalForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
+        # Answers in hidden sections are sent only so they survive a failed
+        # attempt. They are neither checked nor used.
+        for section, names in SECTION_FIELDS.items():
+            if not self.shown[section]:
+                for name in names:
+                    self.errors.pop(name, None)
+                    cleaned_data[name] = self.fields[name].to_python(None)
         resource_choice = cleaned_data.get("resource_to_use")
-        file_choice = cleaned_data.get("file_to_use")
         intake_request = self.intake_request
 
         if not intake_request.owner:
@@ -339,38 +322,36 @@ class ResourceIntakeApprovalForm(forms.Form):
 
         if resource_choice == self.CREATE_RESOURCE:
             selected_resource = None
-            # A new resource has no files yet.
-            file_choice = cleaned_data["file_to_use"] = self.UPLOAD_FILE
             self._clean_new_resource(cleaned_data)
         else:
             selected_resource = self.candidate_resources.get(resource_choice)
-
-        selected_file = self.candidate_files.get(file_choice)
-        if selected_file and selected_file.resource_id != getattr(
-            selected_resource, "pk", None
-        ):
-            self.add_error(
-                "file_to_use", "Choose a file that belongs to the chosen resource."
-            )
-        elif selected_file and not resource_file_matches_request(
-            selected_file, intake_request
-        ):
-            self.add_error(
-                "file_to_use",
-                "That file does not match the requested audio and subtitle "
-                "languages. Upload a new file instead.",
-            )
-
-        pending_resource_file = None
-        if file_choice == self.UPLOAD_FILE:
-            pending_resource_file = self._clean_uploaded_resource_file(
-                cleaned_data, selected_resource
-            )
+            if selected_resource:
+                self._reject_duplicate_languages(cleaned_data, selected_resource)
 
         cleaned_data["selected_resource"] = selected_resource
-        cleaned_data["selected_resource_file"] = selected_file
-        cleaned_data["pending_resource_file"] = pending_resource_file
+        cleaned_data["pending_resource_file"] = self._clean_uploaded_resource_file(
+            cleaned_data, selected_resource
+        )
         return cleaned_data
+
+    def _reject_duplicate_languages(self, cleaned_data, resource):
+        """An instructor who needs a copy the resource already has should request
+        access to it, not have staff upload it again."""
+        duplicate = resource.resource_files.filter(
+            is_projection_file=False,
+            audio_language=cleaned_data.get("new_resource_file_audio_language"),
+            burned_in_subtitles_language=cleaned_data.get(
+                "new_resource_file_subtitle_language"
+            ),
+        ).first()
+        if duplicate:
+            self.add_error(
+                "new_resource_file_audio_language",
+                f'"{resource}" already has a file with these audio and burned-in '
+                f"subtitle languages ({duplicate.version or 'unversioned'}). "
+                "Deny this request and ask the instructor to request access to "
+                "that resource instead.",
+            )
 
     def _clean_new_resource(self, cleaned_data):
         for name in ("new_resource_name", "new_resource_name_disambiguator"):
@@ -407,11 +388,24 @@ class ResourceIntakeApprovalForm(forms.Form):
 
     def _clean_uploaded_resource_file(self, cleaned_data, selected_resource):
         uploaded_file = cleaned_data.get("new_resource_file")
-        if not uploaded_file:
-            return None
-        if selected_resource and (
-            media_type_for_file(uploaded_file.name) == Resource.MediaType.AUDIO
-        ) != (selected_resource.media_type == Resource.MediaType.AUDIO):
+        # The check before uploading sends only the file's name.
+        file_name = (
+            uploaded_file.name
+            if uploaded_file
+            else self.data.get("new_resource_file_name", "")
+        )
+        if self.checking and file_name:
+            try:
+                validate_media_file(File(None, name=file_name))
+            except ValidationError as error:
+                self.add_error("new_resource_file", error)
+                return None
+        if (
+            file_name
+            and selected_resource
+            and (media_type_for_file(file_name) == Resource.MediaType.AUDIO)
+            != (selected_resource.media_type == Resource.MediaType.AUDIO)
+        ):
             self.add_error(
                 "new_resource_file",
                 f"This file's type does not match the chosen "
@@ -447,12 +441,15 @@ class ResourceIntakeApprovalForm(forms.Form):
         )
         try:
             resource_file.full_clean(
-                exclude=None if selected_resource else ["resource"]
+                exclude=[
+                    *([] if selected_resource else ["resource"]),
+                    *([] if uploaded_file else ["file"]),
+                ]
             )
         except ValidationError as error:
             self._add_resource_file_validation_errors(error)
             return None
-        return resource_file
+        return resource_file if uploaded_file else None
 
     def _add_resource_file_validation_errors(self, error):
         field_map = {
@@ -497,11 +494,9 @@ class ResourceIntakeApprovalForm(forms.Form):
                 },
             )
 
-        resource_file = self.cleaned_data["selected_resource_file"]
-        if resource_file is None:
-            resource_file = self.cleaned_data["pending_resource_file"]
-            resource_file.resource = resource
-            resource_file.save()
+        resource_file = self.cleaned_data["pending_resource_file"]
+        resource_file.resource = resource
+        resource_file.save()
 
         ResourceAccess.objects.get_or_create(
             user=intake_request.owner, resource=resource

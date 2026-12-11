@@ -2,7 +2,6 @@ from playwright.sync_api import expect
 import pytest
 
 from core.dev_features import DEMO_ADMIN_USERNAME
-from core.factories import ResourceFileFactory
 from core.models import ResourceIntakeRequest
 from core.models import User
 
@@ -116,6 +115,13 @@ def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
     form.get_by_label("The physical copy has no barcode").check()
     expect(form.get_by_role("textbox", name="Barcode", exact=True)).to_be_hidden()
     form.get_by_label("I have seen the physical copy").check()
+    form.get_by_label("IMDb ID").fill("not an id")
+    form.get_by_role("button", name="Approve").click()
+
+    expect(form.get_by_text("Enter an IMDb title ID")).to_be_visible()
+    media_file = form.get_by_label("Media file")
+    assert media_file.evaluate("input => input.files[0]?.name") == "approval.mp4"
+    form.get_by_label("IMDb ID").fill("tt0000999")
     form.get_by_role("button", name="Approve").click()
 
     expect(
@@ -155,28 +161,3 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
     expect(form.get_by_label("This resource is not listed on IMDb")).to_be_checked()
     expect(form.get_by_label("IMDb ID")).to_be_hidden()
     expect(form.get_by_label("BYU call number")).to_be_visible()
-
-
-def test_upload_is_offered_as_a_choice_only_when_a_file_could_be_reused(
-    logged_in_page, live_server
-):
-    resource_file = ResourceFileFactory(resource__name="Reuse test film")
-    ResourceIntakeRequest.objects.create(
-        owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
-        resource_title="Reuse test film",
-        acknowledged_compliance=True,
-        acknowledged_fair_use_limitation=True,
-    )
-    page = logged_in_page
-    page.goto(f"{live_server.url}/resource-access-requests/")
-    page.get_by_role("link", name="Process request for Reuse test film").click()
-    form = page.locator("#intake-approval-form")
-    upload = form.get_by_role("radio", name="Upload a new file")
-
-    form.get_by_role("radio", name="Use existing: Reuse test film").check()
-    expect(upload).to_be_visible()
-    expect(form.get_by_role("radio", name=resource_file.version)).to_be_visible()
-
-    form.get_by_role("radio", name="Create a new resource").check()
-    expect(upload).to_be_hidden()
-    expect(form.get_by_text("Upload a new file")).to_be_visible()

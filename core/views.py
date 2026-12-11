@@ -1656,6 +1656,8 @@ def approve_resource_intake_request(request, intake_request_id):
         intake_request=intake_request,
     )
     if form.is_bound and form.is_valid():
+        if form.checking:
+            return HttpResponse(status=204)
         try:
             with transaction.atomic(), reversion.create_revision():
                 resource, _ = form.approve()

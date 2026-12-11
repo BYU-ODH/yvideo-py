@@ -1,5 +1,7 @@
-// Shows only the parts of the approval form that apply to the choices made so far.
-// Disabling a hidden section keeps the browser from requiring or submitting its fields.
+// Keeps the approval form showing only the parts that apply as the choices change.
+// The server renders the starting state, but the browser may restore earlier answers
+// on reload or Back without restoring what was hidden. Disabling a hidden section
+// keeps the browser from requiring or submitting its fields.
 const content = document.getElementById("intake-approval-content");
 const failure = document.getElementById("intake-approval-failure");
 const showFailure = (message) => {
@@ -29,25 +31,7 @@ const sync = (form) => {
   show(form.querySelector("#intake-approval-new-resource"), creating);
   show(form.querySelector("#intake-approval-imdb-id"), creating && !elements.new_resource_not_in_imdb.checked);
 
-  // Only the chosen resource's own files can be reused.
-  let reusableFileShown = false;
-  for (const option of form.querySelectorAll("label[data-resource]")) {
-    const input = option.querySelector("input");
-    option.hidden = option.dataset.resource !== resource;
-    input.disabled = option.hidden || input.hasAttribute("data-mismatch");
-    reusableFileShown ||= !option.hidden;
-  }
-  const upload = form.querySelector('input[name="file_to_use"][value="upload-file"]');
-  if (upload.type === "radio") {
-    if (!form.querySelector('input[name="file_to_use"]:checked:enabled')) {
-      upload.checked = true;
-    }
-    // With no other file to pick, a lone radio button would suggest missing choices.
-    upload.hidden = !reusableFileShown;
-  }
-  const uploading = upload.type === "hidden" || upload.checked;
-  show(form.querySelector("#intake-approval-upload"), uploading);
-  show(form.querySelector("#intake-approval-barcode"), uploading && !elements.new_resource_file_has_no_barcode.checked);
+  show(form.querySelector("#intake-approval-barcode"), !elements.new_resource_file_has_no_barcode.checked);
 };
 
 content.addEventListener("change", (event) => {
@@ -55,28 +39,70 @@ content.addEventListener("change", (event) => {
   // An old "Progress saved" would suggest this change was saved too.
   content.querySelector("#intake-approval-save-status").textContent = "";
 });
-// Saving keeps the answers in hidden sections too, so they are switched on just
-// long enough to be sent. The file stays off: it is too large to save.
-content.addEventListener(
-  "click",
-  (event) => {
-    if (event.target.name !== "save_draft") {
-      return;
-    }
-    const { form } = event.target;
-    for (const element of form.querySelectorAll("fieldset:disabled, input:disabled")) {
-      element.disabled = false;
-    }
-    form.elements.new_resource_file.disabled = true;
-  },
-  true,
-);
-// The values have been read by now, so the form can go back to how it looked.
+// Disabled fields are left out of a form's data, so the hidden sections are switched
+// on just long enough to read them.
+const allAnswers = (form) => {
+  for (const fieldset of form.querySelectorAll("fieldset:disabled")) {
+    fieldset.disabled = false;
+  }
+  const answers = new FormData(form);
+  sync(form);
+  return answers;
+};
+// Answers in hidden sections are sent too, so saved progress and a failed attempt
+// keep them. The server ignores them otherwise.
 content.addEventListener("htmx:configRequest", (event) => {
-  if (event.detail.elt.name === "save_draft") {
-    const { form } = event.detail.elt;
-    form.elements.new_resource_file.disabled = false;
-    sync(form);
+  const { elt, parameters } = event.detail;
+  for (const [name, value] of allAnswers(elt.form ?? elt)) {
+    if (!parameters.has(name)) {
+      parameters.append(name, value);
+    }
+  }
+  // The file is too large to save.
+  if (elt.name === "save_draft") {
+    parameters.delete("new_resource_file");
+  }
+});
+const serverError = "The server could not process this request. Try again, or reload the page.";
+const networkError = "Could not reach the server. Check your connection and try again.";
+// Approving first checks the other answers without the file, so a mistake costs neither
+// a long upload nor the chosen file, which a browser cannot put back into a new form.
+content.addEventListener("htmx:confirm", async (event) => {
+  const form = event.detail.elt;
+  if (form.id !== "intake-approval-form") {
+    return;
+  }
+  event.preventDefault();
+  const answers = allAnswers(form);
+  answers.set("new_resource_file_name", answers.get("new_resource_file")?.name ?? "");
+  answers.delete("new_resource_file");
+  answers.set("check_only", "1");
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  let response;
+  try {
+    response = await fetch(event.detail.path, { method: "POST", body: answers, headers: { "HX-Request": "true" } });
+  } catch {
+    submit.disabled = false;
+    showFailure(networkError);
+    return;
+  }
+  const redirect = response.headers.get("HX-Redirect") ?? (response.redirected && response.url);
+  if (redirect) {
+    window.location.assign(redirect);
+  } else if (response.status === 204) {
+    submit.disabled = false;
+    event.detail.issueRequest(true);
+  } else if (!response.ok) {
+    submit.disabled = false;
+    showFailure(serverError);
+  } else {
+    const fileInput = form.elements.new_resource_file;
+    content.innerHTML = await response.text();
+    window.htmx.process(content);
+    content.querySelector('input[name="new_resource_file"]').replaceWith(fileInput);
+    showFailure("");
+    content.querySelector('[role="alert"]')?.focus();
   }
 });
 content.addEventListener("htmx:afterRequest", (event) => {
@@ -86,17 +112,16 @@ content.addEventListener("htmx:afterRequest", (event) => {
 });
 content.addEventListener("htmx:afterSwap", (event) => {
   if (event.detail.target === content) {
-    sync(content.querySelector("form"));
     // The swap removed the button that had focus, so keyboard users start again at the errors.
     content.querySelector('[role="alert"]')?.focus();
   }
 });
 // htmx leaves the page as it was when the server fails or cannot be reached.
 content.addEventListener("htmx:responseError", () => {
-  showFailure("The server could not process this request. Try again, or reload the page.");
+  showFailure(serverError);
 });
 content.addEventListener("htmx:sendError", () => {
-  showFailure("Could not reach the server. Check your connection and try again.");
+  showFailure(networkError);
 });
 content.addEventListener("htmx:xhr:progress", (event) => {
   const progress = content.querySelector("#intake-approval-progress");

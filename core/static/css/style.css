@@ -2550,8 +2550,8 @@ dialog .assignment-search-input {
     row-gap: 0.25rem;
 }
 
-.intake-approval-details input:not([type="checkbox"]),
-.intake-approval-details select {
+.intake-approval-step input:not([type="checkbox"], [type="radio"]),
+.intake-approval-step select {
     max-width: 320px;
 }
 
@@ -2574,10 +2574,6 @@ dialog .assignment-search-input {
 .intake-approval-meta {
     font-size: 0.9rem;
     color: var(--darker-grey);
-}
-
-.intake-approval-mismatch {
-    color: var(--red);
 }
 
 .intake-approval-alert {

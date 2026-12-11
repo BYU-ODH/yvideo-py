@@ -1,4 +1,5 @@
 from datetime import timedelta
+import re
 import tempfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -124,15 +125,9 @@ class ResourceIntakeApprovalTests(TestCase):
     def change_url(self, intake_request):
         return reverse("approve_resource_intake_request", args=(intake_request.pk,))
 
-    def test_page_lists_resource_and_file_choices(self):
+    def test_page_lists_matching_resources(self):
         intake_request = self.create_request()
         imdb_match = self.create_resource()
-        matching_file = self.create_resource_file(imdb_match, "matching")
-        self.create_resource_file(
-            imdb_match,
-            "wronglang",
-            burned_in_subtitles_language=self.french,
-        )
         fuzzy_match = self.create_resource(
             name="Grand Budapest Hotel",
             imdb_id="tt9999999",
@@ -144,21 +139,15 @@ class ResourceIntakeApprovalTests(TestCase):
         self.assertContains(response, f"Use existing: {imdb_match}")
         self.assertContains(response, "https://www.imdb.com/title/tt2278388/")
         self.assertContains(response, f"Use existing: {fuzzy_match}")
-        self.assertContains(response, "Upload a new file")
-        self.assertContains(response, f"Use existing: {matching_file.version}")
-        self.assertContains(response, "Audio: English (en)")
-        self.assertContains(response, "Burned-in subtitles: Spanish (es)")
-        self.assertContains(response, "Languages do not match the request.", count=1)
 
     def test_approve_requires_proof_of_ownership(self):
         intake_request = self.create_request()
         resource = self.create_resource()
-        resource_file = self.create_resource_file(resource, "matching")
         payload = self.change_payload(
             intake_request,
             omit=("user_has_shown_proof_of_ownership",),
             resource_to_use=str(resource.pk),
-            file_to_use=str(resource_file.pk),
+            new_resource_file=self.upload("new.mp4"),
         )
 
         response = self.client.post(
@@ -186,27 +175,19 @@ class ResourceIntakeApprovalTests(TestCase):
 
         self.assertContains(response, "No IMDb ID.")
 
-    def test_new_resource_forces_upload_choice(self):
+    def test_approval_requires_a_media_file(self):
         intake_request = self.create_request()
         resource = self.create_resource()
-        resource_file = self.create_resource_file(resource, "matching")
-        payload = self.change_payload(
-            intake_request,
-            resource_to_use="create-resource",
-            file_to_use=str(resource_file.pk),
-        )
 
         response = self.client.post(
             self.change_url(intake_request),
-            payload,
+            self.change_payload(intake_request, resource_to_use=str(resource.pk)),
         )
 
-        form = response.context["form"]
-        self.assertEqual(form.cleaned_data["file_to_use"], "upload-file")
-        self.assertIn("new_resource_file", form.errors)
-        self.assertEqual(Resource.objects.count(), 1)
+        self.assertIn("new_resource_file", response.context["form"].errors)
+        self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
 
-    def test_upload_is_preselected_when_nothing_matches(self):
+    def test_create_is_preselected_when_nothing_matches(self):
         intake_request = self.create_request(
             resource_title="No Existing Resource",
             imdb_link="https://www.imdb.com/title/tt7654321/",
@@ -216,31 +197,54 @@ class ResourceIntakeApprovalTests(TestCase):
 
         form = response.context["form"]
         self.assertEqual(form["resource_to_use"].value(), "create-resource")
-        self.assertEqual(form["file_to_use"].value(), "upload-file")
-        # With nothing else to choose, the choices are not offered as radio buttons.
+        # With nothing else to choose, it is not offered as a radio button.
         self.assertNotContains(response, 'type="radio"')
 
-    def test_approve_existing_file_associates_request_and_grants_access(self):
+    @staticmethod
+    def is_hidden(response, element_id):
+        """Hidden and disabled, so its fields are neither shown nor required."""
+        tag = re.search(rf'<[^>]*id="{element_id}"[^>]*>', response.content.decode())
+        attributes = set(re.findall(r"\s([a-z-]+)(?=[\s>=])", tag.group(0)))
+        return {"hidden", "disabled"} <= attributes
+
+    def test_page_opens_showing_only_what_applies_to_a_new_resource(self):
+        intake_request = self.create_request(
+            resource_title="No Existing Resource",
+            imdb_link="",
+            approval_draft={"new_resource_not_in_imdb": True},
+        )
+
+        response = self.client.get(self.change_url(intake_request))
+
+        self.assertFalse(self.is_hidden(response, "intake-approval-new-resource"))
+        self.assertTrue(self.is_hidden(response, "intake-approval-imdb-id"))
+        self.assertTrue(self.is_hidden(response, "intake-approval-call-number"))
+        self.assertFalse(self.is_hidden(response, "intake-approval-barcode"))
+
+    def test_page_opens_on_the_one_matching_resource(self):
+        intake_request = self.create_request()
+        self.create_resource()
+
+        response = self.client.get(self.change_url(intake_request))
+
+        self.assertTrue(self.is_hidden(response, "intake-approval-new-resource"))
+
+    def test_approval_returns_to_the_request_list_with_a_message(self):
         intake_request = self.create_request()
         resource = self.create_resource()
-        resource_file = self.create_resource_file(resource, "matching")
 
         response = self.client.post(
             self.change_url(intake_request),
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use=str(resource_file.pk),
+                new_resource_file=self.upload("new.mp4"),
             ),
             headers={"HX-Request": "true"},
         )
 
         self.assertEqual(response["HX-Redirect"], reverse("resource_access_requests"))
-        self.assertTrue(
-            ResourceAccess.objects.filter(user=self.owner, resource=resource).exists()
-        )
         intake_request.refresh_from_db()
-        self.assertEqual(intake_request.generated_resource, resource)
         self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
         page = self.client.get(reverse("resource_access_requests"))
         self.assertContains(page, "Approved the request for The Grand Budapest Hotel")
@@ -250,7 +254,6 @@ class ResourceIntakeApprovalTests(TestCase):
         approve_with_new_resource = self.change_payload(
             intake_request,
             resource_to_use="create-resource",
-            file_to_use="upload-file",
             new_resource_file=self.upload("new.mp4"),
         )
         self.client.post(self.change_url(intake_request), approve_with_new_resource)
@@ -260,7 +263,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_file=self.upload("again.mp4"),
             ),
             follow=True,
@@ -273,7 +275,6 @@ class ResourceIntakeApprovalTests(TestCase):
     def test_lab_assistant_can_approve(self):
         intake_request = self.create_request()
         resource = self.create_resource()
-        resource_file = self.create_resource_file(resource, "matching")
         lab_assistant = UserFactory(lab_assistant=True, netid="intake_la")
         self.client.force_login(lab_assistant)
 
@@ -282,7 +283,7 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use=str(resource_file.pk),
+                new_resource_file=self.upload("new.mp4"),
             ),
         )
 
@@ -299,7 +300,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_file=self.upload("new.mp4"),
             ),
         )
@@ -308,47 +308,137 @@ class ResourceIntakeApprovalTests(TestCase):
         intake_request.refresh_from_db()
         self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.PENDING)
 
-    def test_existing_file_must_belong_to_selected_resource(self):
+    def test_checking_answers_without_the_file_approves_nothing(self):
         intake_request = self.create_request()
-        selected_resource = self.create_resource()
-        other_resource = self.create_resource(
-            name="Grand Budapest Hotel",
-            imdb_id="tt9999999",
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request, resource_to_use="create-resource", check_only="1"
+            ),
         )
-        other_file = self.create_resource_file(other_resource, "other")
+
+        self.assertEqual(response.status_code, 204)
+        intake_request.refresh_from_db()
+        self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.PENDING)
+        self.assertFalse(Resource.objects.exists())
+
+    def test_checking_answers_reports_problems_before_the_upload(self):
+        intake_request = self.create_request()
+        self.create_resource(name="Other", imdb_id="tt2278388")
 
         response = self.client.post(
             self.change_url(intake_request),
             self.change_payload(
                 intake_request,
-                resource_to_use=str(selected_resource.pk),
-                file_to_use=str(other_file.pk),
+                resource_to_use="create-resource",
+                new_resource_file_has_no_barcode="",
+                new_resource_file_barcode="123",
+                check_only="1",
             ),
         )
 
-        self.assertContains(response, "belongs to the chosen resource")
-        self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
+        self.assertContains(response, "already has this IMDb ID")
+        self.assertContains(response, "Barcode must be a 12- or 13-digit UPC/EAN.")
+        self.assertNotContains(response, "Choose the media file again")
 
-    def test_existing_file_with_language_mismatch_requires_an_upload(self):
+    def test_checking_answers_reports_a_wrong_file_type_before_the_upload(self):
         intake_request = self.create_request()
         resource = self.create_resource()
-        resource_file = self.create_resource_file(
-            resource,
-            "wronglang",
-            burned_in_subtitles_language=self.french,
+
+        for file_name, message in (
+            ("notes.txt", "File type not supported"),
+            ("song.mp3", "does not match the chosen video resource"),
+        ):
+            response = self.client.post(
+                self.change_url(intake_request),
+                self.change_payload(
+                    intake_request,
+                    resource_to_use=str(resource.pk),
+                    new_resource_file_name=file_name,
+                    check_only="1",
+                ),
+            )
+            self.assertContains(response, message)
+
+    def test_answers_in_hidden_sections_survive_a_failed_attempt(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                omit=("user_has_shown_proof_of_ownership",),
+                resource_to_use=str(resource.pk),
+                new_resource_name="Typed before switching",
+                new_resource_file=self.upload("new.mp4"),
+            ),
         )
+
+        self.assertEqual(
+            response.context["form"]["new_resource_name"].value(),
+            "Typed before switching",
+        )
+
+    def test_answers_in_hidden_sections_are_not_checked_or_used(self):
+        intake_request = self.create_request()
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                new_resource_imdb_id="not an id",
+                new_resource_not_in_imdb="on",
+                byu_call_number="Left over from a library copy",
+                new_resource_file=self.upload("new.mp4"),
+            ),
+        )
+
+        resource = Resource.objects.get()
+        self.assertEqual(resource.byu_call_number, "")
+        intake_request.refresh_from_db()
+        self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
+
+    def test_upload_with_the_languages_of_an_existing_file_is_blocked(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+        self.create_resource_file(resource, "existing")
 
         response = self.client.post(
             self.change_url(intake_request),
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use=str(resource_file.pk),
+                new_resource_file=self.upload("duplicate.mp4"),
+                new_resource_file_audio_language=self.english.pk,
+                new_resource_file_subtitle_language=self.spanish.pk,
             ),
         )
 
-        self.assertContains(response, "does not match the requested audio")
+        self.assertContains(response, "already has a file with these audio")
+        self.assertEqual(ResourceFile.objects.count(), 1)
         self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
+
+    def test_upload_with_new_languages_is_added_to_the_existing_resource(self):
+        intake_request = self.create_request()
+        resource = self.create_resource()
+        self.create_resource_file(resource, "existing")
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use=str(resource.pk),
+                new_resource_file=self.upload("french.mp4"),
+                new_resource_file_audio_language=self.english.pk,
+                new_resource_file_subtitle_language=self.french.pk,
+            ),
+        )
+
+        self.assertEqual(resource.resource_files.count(), 2)
+        self.assertTrue(self.owner.can_access_resource(resource))
 
     def test_approve_upload_creates_validated_file_and_grants_access(self):
         intake_request = self.create_request()
@@ -359,7 +449,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use="upload-file",
                 new_resource_file=self.upload("requested-version.mp4"),
                 new_resource_file_version="Spanish subtitle edition",
                 new_resource_file_audio_language=self.english.pk,
@@ -391,7 +480,6 @@ class ResourceIntakeApprovalTests(TestCase):
             intake_request,
             omit=("new_resource_file_full_video",),
             resource_to_use=str(resource.pk),
-            file_to_use="upload-file",
             new_resource_file=self.upload("silent-film.mp4"),
         )
 
@@ -414,7 +502,6 @@ class ResourceIntakeApprovalTests(TestCase):
             intake_request,
             omit=("new_resource_file_has_no_barcode",),
             resource_to_use=str(resource.pk),
-            file_to_use="upload-file",
             new_resource_file=self.upload("barcoded.mp4"),
             new_resource_file_barcode="012345678901",
         )
@@ -434,7 +521,6 @@ class ResourceIntakeApprovalTests(TestCase):
             intake_request,
             omit=("new_resource_file_has_no_barcode",),
             resource_to_use=str(resource.pk),
-            file_to_use="upload-file",
             new_resource_file=self.upload("missing-barcode.mp4"),
         )
 
@@ -464,7 +550,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use="upload-file",
                 new_resource_file=self.upload("duplicate.mp4", duplicate_content),
             ),
         )
@@ -481,7 +566,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use="upload-file",
                 new_resource_file=self.upload(
                     "not-media.exe",
                     content_type="application/octet-stream",
@@ -501,7 +585,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use=str(resource.pk),
-                file_to_use="upload-file",
                 new_resource_file=self.upload(
                     "radio-play.mp3", content_type="audio/mpeg"
                 ),
@@ -522,7 +605,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_file=self.upload("brand-new.mp4"),
             ),
             follow=True,
@@ -546,7 +628,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_file=self.upload(
                     "radio-play.mp3", content_type="audio/mpeg"
                 ),
@@ -568,7 +649,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_file=self.upload("spaced.mp4"),
             ),
         )
@@ -587,7 +667,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_file=self.upload("unidentified.mp4"),
             ),
         )
@@ -603,7 +682,6 @@ class ResourceIntakeApprovalTests(TestCase):
         payload = self.change_payload(
             intake_request,
             resource_to_use="create-resource",
-            file_to_use="upload-file",
             new_resource_not_in_imdb="on",
             new_resource_file=self.upload("not-in-imdb.mp4"),
         )
@@ -630,7 +708,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_imdb_id="tt1111111",
                 new_resource_file=self.upload("library-film.mp4"),
                 checked_out_from_hbll="on",
@@ -654,7 +731,6 @@ class ResourceIntakeApprovalTests(TestCase):
             self.change_payload(
                 intake_request,
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_imdb_id="tt1111111",
                 new_resource_file=self.upload("library-film.mp4"),
                 checked_out_from_hbll="on",
@@ -677,7 +753,6 @@ class ResourceIntakeApprovalTests(TestCase):
                 intake_request,
                 omit=("drug_use",),
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_name="The Grand Budapest Hotel",
                 new_resource_name_disambiguator="2014",
                 violence_or_blood_and_gore="on",
@@ -712,13 +787,9 @@ class ResourceIntakeApprovalTests(TestCase):
     def test_a_request_approved_meanwhile_is_not_approved_twice(self):
         intake_request = self.create_request()
         resource = self.create_resource()
-        resource_file = self.create_resource_file(resource, "matching")
         form = ResourceIntakeApprovalForm(
-            self.change_payload(
-                intake_request,
-                resource_to_use=str(resource.pk),
-                file_to_use=str(resource_file.pk),
-            ),
+            self.change_payload(intake_request, resource_to_use=str(resource.pk)),
+            {"new_resource_file": self.upload("new.mp4")},
             intake_request=intake_request,
         )
         self.assertTrue(form.is_valid())
@@ -739,7 +810,6 @@ class ResourceIntakeApprovalTests(TestCase):
                 intake_request,
                 omit=("drug_use",),
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_name="Corrected name",
                 save_draft="1",
             ),
@@ -761,7 +831,6 @@ class ResourceIntakeApprovalTests(TestCase):
                 intake_request,
                 omit=("drug_use",),
                 resource_to_use="create-resource",
-                file_to_use="upload-file",
                 new_resource_name="Corrected name",
                 new_resource_file=self.upload("saved.mp4"),
             ),

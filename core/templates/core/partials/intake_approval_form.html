@@ -9,11 +9,11 @@
         <div class="intake-approval-alert" role="alert" tabindex="-1">
             <p>The request was not approved. Fix the problems marked below and try again.</p>
             {{ form.non_field_errors }}
-            <p>If you chose a media file to upload, choose it again.</p>
+            {% if not form.checking %}<p>Choose the media file again.</p>{% endif %}
         </div>
     {% elif intake_request.approval_draft %}
         <p class="intake-approval-notice">
-            Restored the progress saved earlier. If you are uploading a new file, choose the media file again.
+            Restored the progress saved earlier. The media file is not saved, so choose it again.
         </p>
     {% endif %}
     <p>Fields marked <span class="resource-intake-required-marker">*</span> are required.</p>
@@ -77,7 +77,7 @@
                            name="resource_to_use"
                            value="{{ option.value }}"
                            required
-                           {% if form.resource_to_use.value|stringformat:"s" == option.value %}checked{% endif %}>
+                           {% if form.shown.resource == option.value %}checked{% endif %}>
                     <span>
                         <strong>Use existing: {{ option.resource }}</strong>
                         <span class="intake-approval-meta">{{ option.description }}.
@@ -97,7 +97,7 @@
                        name="resource_to_use"
                        value="{{ form.CREATE_RESOURCE }}"
                        required
-                       {% if form.resource_to_use.value == form.CREATE_RESOURCE %}checked{% endif %}>
+                       {% if form.shown.new_resource %}checked{% endif %}>
                 <span>
                     <strong>Create a new resource</strong>
                     <span class="intake-approval-meta">Filled in from the request. Correct anything the physical copy shows differently.</span>
@@ -112,7 +112,9 @@
                 <span class="intake-approval-meta">No existing resource matches this request. Filled in from the request. Correct anything the physical copy shows differently.</span>
             </p>
         {% endif %}
-        <fieldset id="intake-approval-new-resource" class="intake-approval-details">
+        <fieldset id="intake-approval-new-resource"
+                  class="intake-approval-details"
+                  {% if not form.shown.new_resource %}hidden disabled{% endif %}>
             <div class="intake-approval-field">
                 <label for="{{ form.new_resource_name.id_for_label }}">{{ form.new_resource_name.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                 {{ form.new_resource_name }}
@@ -131,7 +133,8 @@
                 </p>
             </div>
             <fieldset id="intake-approval-imdb-id"
-                      class="intake-approval-details intake-approval-nested">
+                      class="intake-approval-details intake-approval-nested"
+                      {% if not form.shown.imdb_id %}hidden disabled{% endif %}>
                 <label for="{{ form.new_resource_imdb_id.id_for_label }}">{{ form.new_resource_imdb_id.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                 {{ form.new_resource_imdb_id }}
                 {{ form.new_resource_imdb_id.errors }}
@@ -178,7 +181,8 @@
                     {% endif %}
                 </p>
                 <fieldset id="intake-approval-call-number"
-                          class="intake-approval-details intake-approval-nested">
+                          class="intake-approval-details intake-approval-nested"
+                          {% if not form.shown.call_number %}hidden disabled{% endif %}>
                     <label for="{{ form.byu_call_number.id_for_label }}">{{ form.byu_call_number.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                     {{ form.byu_call_number }}
                     {{ form.byu_call_number.errors }}
@@ -202,89 +206,52 @@
     <fieldset class="intake-approval-step">
         <legend>2. File</legend>
         <p>
-            A file is one digitized copy of the resource. An existing file can only be reused if its audio
-            and burned-in subtitles match the request; otherwise upload a new one.
+            A file is one digitized copy of the resource, uploaded from the physical copy. If an existing
+            resource already has a file with the same audio and burned-in subtitle languages, deny the request
+            instead; the instructor can request access to that resource.
         </p>
-        {{ form.file_to_use.errors }}
-        {% if form.file_options %}
-            {% for option in form.file_options %}
-                <label class="intake-approval-choice"
-                       data-resource="{{ option.resource_value }}">
-                    <input type="radio"
-                           name="file_to_use"
-                           value="{{ option.value }}"
-                           required
-                           {% if not option.matches_request %}disabled data-mismatch{% endif %}
-                           {% if form.file_to_use.value|stringformat:"s" == option.value %}checked{% endif %}>
-                    <span>
-                        <strong>Use existing: {{ option.resource_file.version|default:"Unversioned file" }}</strong>
-                        <span class="intake-approval-meta">
-                            Audio: {{ option.resource_file.audio_language|default:"none" }}.
-                            Burned-in subtitles: {{ option.resource_file.burned_in_subtitles_language|default:"none" }}.
-                            {% if option.resource_file.full_video %}Full work{% else %}Portion only{% endif %}.
-                            Barcode: {{ option.resource_file.barcode|default:"none" }}.
-                        </span>
-                        {% if not option.matches_request %}
-                            <span class="intake-approval-meta intake-approval-mismatch">Languages do not match the request.</span>
-                        {% endif %}
-                    </span>
-                </label>
-            {% endfor %}
-            <label class="intake-approval-choice">
-                <input type="radio"
-                       name="file_to_use"
-                       value="{{ form.UPLOAD_FILE }}"
-                       required
-                       {% if form.file_to_use.value == form.UPLOAD_FILE %}checked{% endif %}>
-                <span><strong>Upload a new file</strong></span>
-            </label>
-        {% else %}
-            <input type="hidden" name="file_to_use" value="{{ form.UPLOAD_FILE }}">
-            <p><strong>Upload a new file</strong></p>
-        {% endif %}
-        <fieldset id="intake-approval-upload" class="intake-approval-details">
-            <div class="intake-approval-field">
-                <label for="{{ form.new_resource_file.id_for_label }}">{{ form.new_resource_file.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
-                {{ form.new_resource_file }}
-                {{ form.new_resource_file.errors }}
-            </div>
-            <div class="intake-approval-field">
-                <label for="{{ form.new_resource_file_version.id_for_label }}">{{ form.new_resource_file_version.label }}</label>
-                {{ form.new_resource_file_version }}
-                {{ form.new_resource_file_version.errors }}
-                <p>Tells this file apart from other copies of the same work, e.g. "Director's cut".</p>
-            </div>
-            <div class="intake-approval-field">
-                <label for="{{ form.new_resource_file_audio_language.id_for_label }}">{{ form.new_resource_file_audio_language.label }}</label>
-                {{ form.new_resource_file_audio_language }}
-                {{ form.new_resource_file_audio_language.errors }}
-                <p class="intake-approval-meta">Leave blank for media without spoken audio. Requested: {{ intake_request.audio_language|default:"none" }}</p>
-            </div>
-            <div class="intake-approval-field">
-                <label for="{{ form.new_resource_file_subtitle_language.id_for_label }}">{{ form.new_resource_file_subtitle_language.label }}</label>
-                {{ form.new_resource_file_subtitle_language }}
-                {{ form.new_resource_file_subtitle_language.errors }}
-                <p class="intake-approval-meta">Only subtitles that are part of the picture. Leave blank if there are none. Requested: {{ intake_request.subtitle_language|default:"none" }}</p>
-            </div>
-            <label class="intake-approval-choice">
-                {{ form.new_resource_file_full_video }}
-                {{ form.new_resource_file_full_video.label }}
-            </label>
-            <fieldset id="intake-approval-barcode"
-                      class="intake-approval-details intake-approval-nested">
-                <label for="{{ form.new_resource_file_barcode.id_for_label }}">{{ form.new_resource_file_barcode.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
-                {{ form.new_resource_file_barcode }}
-                {{ form.new_resource_file_barcode.errors }}
-                <p>The 12- or 13-digit UPC/EAN barcode on the physical copy's case.</p>
-            </fieldset>
-            <label class="intake-approval-choice">
-                {{ form.new_resource_file_has_no_barcode }}
-                <span>
-                    {{ form.new_resource_file_has_no_barcode.label }}
-                    <span class="intake-approval-meta">Y-Video will give it an internal barcode instead.</span>
-                </span>
-            </label>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file.id_for_label }}">{{ form.new_resource_file.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+            {{ form.new_resource_file }}
+            {{ form.new_resource_file.errors }}
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file_version.id_for_label }}">{{ form.new_resource_file_version.label }}</label>
+            {{ form.new_resource_file_version }}
+            {{ form.new_resource_file_version.errors }}
+            <p>Tells this file apart from other copies of the same work, e.g. "Director's cut".</p>
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file_audio_language.id_for_label }}">{{ form.new_resource_file_audio_language.label }}</label>
+            {{ form.new_resource_file_audio_language }}
+            {{ form.new_resource_file_audio_language.errors }}
+            <p class="intake-approval-meta">Leave blank for media without spoken audio. Requested: {{ intake_request.audio_language|default:"none" }}</p>
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file_subtitle_language.id_for_label }}">{{ form.new_resource_file_subtitle_language.label }}</label>
+            {{ form.new_resource_file_subtitle_language }}
+            {{ form.new_resource_file_subtitle_language.errors }}
+            <p class="intake-approval-meta">Only subtitles that are part of the picture. Leave blank if there are none. Requested: {{ intake_request.subtitle_language|default:"none" }}</p>
+        </div>
+        <label class="intake-approval-choice">
+            {{ form.new_resource_file_full_video }}
+            {{ form.new_resource_file_full_video.label }}
+        </label>
+        <fieldset id="intake-approval-barcode"
+                  class="intake-approval-details intake-approval-nested"
+                  {% if not form.shown.barcode %}hidden disabled{% endif %}>
+            <label for="{{ form.new_resource_file_barcode.id_for_label }}">{{ form.new_resource_file_barcode.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+            {{ form.new_resource_file_barcode }}
+            {{ form.new_resource_file_barcode.errors }}
+            <p>The 12- or 13-digit UPC/EAN barcode on the physical copy's case.</p>
         </fieldset>
+        <label class="intake-approval-choice">
+            {{ form.new_resource_file_has_no_barcode }}
+            <span>
+                {{ form.new_resource_file_has_no_barcode.label }}
+                <span class="intake-approval-meta">Y-Video will give it an internal barcode instead.</span>
+            </span>
+        </label>
     </fieldset>
     <fieldset class="intake-approval-step">
         <legend>3. Confirm</legend>
