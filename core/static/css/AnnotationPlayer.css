@@ -83,15 +83,32 @@
   background-color: black;
 }
 
+/* The space the picture may use. It fills the player when the player has a set height, and is
+   otherwise the picture's shape. --video-aspect is set by AnnotationPlayer. */
 .video-wrapper {
   position: relative;
 
+  container-type: size;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
   align-self: stretch;
 
+  aspect-ratio: var(--video-aspect, 16 / 9);
   min-width: 0;
-  height: 100%;
+  min-height: 0;
 
   transition: margin-right 0.3s ease;
+}
+
+/* The largest rectangle of the picture's shape that fits the wrapper. */
+.video-frame {
+  --blur-radius: 10cqh;
+
+  position: relative;
+  container-type: size;
+  aspect-ratio: var(--video-aspect, 16 / 9);
+  width: min(100cqw, 100cqh * (var(--video-aspect, 16 / 9)));
 }
 
 .video-title {
@@ -187,12 +204,11 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
 }
 
 .annotation-player-container youtube-video {
   position: relative;
-  aspect-ratio: 16 / 9;
 }
 
 /* Audio has no picture to size the player by. The waveform stands in for it (until one
@@ -258,6 +274,7 @@
 /* A <video> draws its own captions, which a blank blacks out with the picture. */
 .annotation-player-container video + .caption-layer {
   position: absolute;
+  inset: 0;
 }
 
 .annotation-player-container:not([data-audio="true"]) video:not(.blanked) + .caption-layer {
@@ -353,20 +370,14 @@
   opacity: 0;
 }
 
+/* Keeps the editor's controls right under the picture instead of at the bottom of the player. */
 .annotation-player-container[data-editor-mode="true"] .video-wrapper {
-  display: flex;
-  flex-direction: column;
-}
-
-.annotation-player-container[data-editor-mode="true"] .video-wrapper video,
-.annotation-player-container[data-editor-mode="true"] .video-wrapper youtube-video {
-  flex: 1;
-  height: auto;
-  min-height: 0;
+  flex: 0 1 auto;
 }
 
 .annotation-player-container[data-editor-mode="true"] .video-controls {
   position: static;
+  align-self: stretch;
   margin: 0 12px;
 }
 
@@ -384,14 +395,6 @@
 
 .annotation-box .comment-text-box {
   z-index: 2;
-}
-
-.annotation-box .blur.black {
-  background-color: black;
-}
-
-.annotation-box .blur.red {
-  background-color: red;
 }
 
 .annotation-box .blur-position.blur {
