@@ -71,3 +71,15 @@ def test_log_out_warns_before_signing_out(logged_in_page, live_server, settings)
 
     response = page.request.get(f"{live_server.url}/playlists/", max_redirects=0)
     assert response.status == 302
+
+
+def test_log_out_from_a_stale_tab_does_not_error(logged_in_page, live_server, settings):
+    settings.LOGOUT_REDIRECT_URL = "invalid_login"
+    page = logged_in_page
+    page.goto(f"{live_server.url}/playlists/")
+    page.context.clear_cookies(name="sessionid")
+
+    page.get_by_role("button", name="Toggle sidebar").click()
+    page.locator(".sidebar").get_by_role("button", name="Log out").click()
+    page.get_by_role("dialog").get_by_role("button", name="Log out").click()
+    page.wait_for_url("**/invalid-login")

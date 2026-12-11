@@ -29,7 +29,9 @@ from yvideo.views import dev_quick_login
 
 # The login + callback views run while the user is still unauthenticated, so
 # they must be exempt from LoginRequiredMiddleware; otherwise it redirects
-# /oidc/authenticate/ to itself in an infinite loop. We wrap the view classes
+# /oidc/authenticate/ to itself in an infinite loop. Logout is exempt too, so a
+# tab whose session already ended does not bounce through sign-in onto a 405
+# (logout only accepts POST). We wrap the view classes
 # directly (rather than include() the package urlconf) to apply the exemption,
 # keeping names flat so reverse("oidc_authentication_init") works. If you set
 # OIDC_CALLBACK_CLASS / OIDC_AUTHENTICATE_CLASS, use those classes here instead.
@@ -44,7 +46,11 @@ oidc_urlpatterns = [
         login_not_required(OIDCAuthenticationRequestView.as_view()),
         name="oidc_authentication_init",
     ),
-    path("logout/", OIDCLogoutView.as_view(), name="oidc_logout"),
+    path(
+        "logout/",
+        login_not_required(OIDCLogoutView.as_view()),
+        name="oidc_logout",
+    ),
 ]
 
 urlpatterns = core_urlpatterns
