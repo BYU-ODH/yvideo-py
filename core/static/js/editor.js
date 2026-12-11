@@ -2906,6 +2906,38 @@ export class Editor {
       subtitlePanelSwitchButton.addEventListener("click", togglePanelVisiblity);
     }
 
+    watchForActiveSubtitleCue(subtitlePanel) {
+      const scrollToActiveCue = ({ currentTarget: track }) => {
+        if (track.id !== this.selectedSubtitleTrackId ||
+            !subtitlePanel.classList.contains("subtitle-editor-panel-visible")) return;
+        const cue = track.activeCues?.[0];
+        const list = subtitlePanel.querySelector("#subtitle-panel-list");
+        if (!cue || !list) return;
+
+        // Match the saved WebVTT times, not the values the user might still be editing.
+        const milliseconds = (time) => Math.round(Number(time) * 1000);
+        const row = Array.from(list.querySelectorAll(".editor-subtitle-cue")).find((el) =>
+          milliseconds(el.dataset.startTime) === milliseconds(cue.startTime) &&
+          milliseconds(el.querySelector(".editor-subtitle-cue-end").dataset.endTime) === milliseconds(cue.endTime)
+        );
+        const activeCue = subtitlePanel.querySelector(".editor-subtitle-cue-active");
+        if (activeCue) {
+          activeCue.classList.remove("editor-subtitle-cue-active");
+        }
+        row?.scrollIntoView({ behavior: "instant", block: "nearest" });
+        row?.classList.add("editor-subtitle-cue-active");
+      };
+
+      const watchTracks = () => {
+        for (const track of this.video.textTracks) {
+          track.addEventListener("cuechange", scrollToActiveCue);
+        }
+      };
+      // The player replaces its <track> children after cue edits.
+      new MutationObserver(watchTracks).observe(this.video, {childList: true});
+      watchTracks();
+    }
+
     setupSubtitleEditor() {
       // NFC-normalized so composed (é) and decomposed (e + ◌́) accents match each other.
       // see https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize
@@ -2929,6 +2961,7 @@ export class Editor {
         displayUserMessage("error", "Failed to setup subtitle editor, you will not be able to make edits to subtitle tracks during this session.");
         return;
       }
+      this.watchForActiveSubtitleCue(subtitlePanel);
 
       // multi option menu
       const subtitleTrackMenu = document.getElementById("subtitle-track-settings-menu-wrapper");
