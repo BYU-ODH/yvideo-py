@@ -477,6 +477,7 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
             "status",
             "reviewed_at",
             "denial_reason",
+            "approval_draft",
         ]
         widgets = {
             "date_needed": forms.DateInput(attrs={"type": "date"}),

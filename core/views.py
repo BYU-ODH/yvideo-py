@@ -35,6 +35,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_GET
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
@@ -48,6 +49,8 @@ from .forms import EditAssignedCoursesForm
 from .forms import LegalComplianceForm
 from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
+from .intake_approval import RequestAlreadyProcessed
+from .intake_approval import ResourceIntakeApprovalForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
 from .models import YOUTUBE_RESOURCE_ID_PREFIX
@@ -1631,6 +1634,90 @@ def deny_resource_intake_request(request, intake_request_id):
     return _deny_request(
         request, intake_request, f"the request for {intake_request.resource_title}"
     )
+
+
+ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
+
+
+@require_http_methods(["GET", "POST"])
+@lab_assistant_required
+def approve_resource_intake_request(request, intake_request_id):
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest.objects.select_related(
+            "owner", "audio_language", "subtitle_language"
+        ),
+        pk=intake_request_id,
+    )
+    if intake_request.status != ResourceIntakeRequest.Status.PENDING:
+        return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+    if "save_draft" in request.POST:
+        intake_request.approval_draft = ResourceIntakeApprovalForm.draft_from(
+            request.POST
+        )
+        intake_request.save(update_fields=["approval_draft"])
+        return HttpResponse(
+            f"Progress saved at {date_format(timezone.localtime(), 'TIME_FORMAT')}."
+        )
+    form = ResourceIntakeApprovalForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        initial=intake_request.approval_draft,
+        intake_request=intake_request,
+    )
+    if form.is_bound and form.is_valid():
+        if form.checking:
+            return HttpResponse(status=204)
+        try:
+            with transaction.atomic(), reversion.create_revision():
+                resource, _ = form.approve()
+                reversion.set_user(_spoof_actor(request))
+                reversion.set_comment("Approved new resource request")
+        except RequestAlreadyProcessed:
+            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+        except IntegrityError:
+            logger.exception(
+                "Could not approve resource intake request %s", intake_request.pk
+            )
+            form.add_error(
+                None,
+                "Something else changed while this was being approved. Try again.",
+            )
+        else:
+            return _back_to_resource_requests(
+                request,
+                f"Approved the request for {intake_request.resource_title}. "
+                f"{intake_request.owner.get_full_name()} now has access to {resource}.",
+                level=messages.SUCCESS,
+            )
+    if request.method == "POST":
+        return render(
+            request,
+            "core/partials/intake_approval_form.html",
+            {"form": form, "intake_request": intake_request},
+        )
+    return render(
+        request,
+        "core/intake_approval.html",
+        {
+            "form": form,
+            "intake_request": intake_request,
+            "breadcrumbs": breadcrumb_trail(
+                ("Resource Requests", reverse("resource_access_requests")),
+                (f"Process {intake_request.resource_title}", None),
+            ),
+        },
+    )
+
+
+def _back_to_resource_requests(request, message, level=messages.INFO):
+    messages.add_message(request, level, message)
+    url = reverse("resource_access_requests")
+    if "HX-Request" not in request.headers:
+        return redirect(url)
+    # Without this, htmx would swap the list page into the approval form.
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = url
+    return response
 
 
 def _requests_by(user):

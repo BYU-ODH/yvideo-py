@@ -91,8 +91,14 @@
                         <td>
                             <div class="row-flex">
                                 <a class="blue-button"
-                                   href="{% url 'admin:core_resourceintakerequest_change' intake_request.pk %}"
-                                   aria-label="Process request for {{ intake_request.resource_title }}">Process</a>
+                                   href="{% url 'approve_resource_intake_request' intake_request.pk %}"
+                                   aria-label="{% if intake_request.approval_draft %}Continue{% else %}Process{% endif %} request for {{ intake_request.resource_title }}">
+                                    {% if intake_request.approval_draft %}
+                                        Continue
+                                    {% else %}
+                                        Process
+                                    {% endif %}
+                                </a>
                                 <button class="red-button"
                                         type="button"
                                         command="show-modal"
