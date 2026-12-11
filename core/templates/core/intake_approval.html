@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}
+
+{% load static %}
+
+{% block title %}Process new resource request{% endblock %}
+{% block content %}
+    <div class="main-content intake-approval-page">
+        <h2>Process new resource request</h2>
+        <p id="intake-approval-failure"
+           class="intake-approval-alert"
+           role="alert"
+           tabindex="-1"
+           hidden></p>
+        <div id="intake-approval-content">
+            {% include "core/partials/intake_approval_form.html" %}
+        </div>
+    </div>
+    <script type="module" src="{% static 'js/intake_approval.js' %}"></script>
+{% endblock %}

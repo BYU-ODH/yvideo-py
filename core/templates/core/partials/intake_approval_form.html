@@ -16,8 +16,9 @@
             Restored the progress saved earlier. If you are uploading a new file, choose the media file again.
         </p>
     {% endif %}
+    <p>Fields marked <span class="resource-intake-required-marker">*</span> are required.</p>
     <section aria-labelledby="intake-approval-request-heading">
-        <h4 id="intake-approval-request-heading">What the instructor asked for</h4>
+        <h3 id="intake-approval-request-heading">What the instructor asked for</h3>
         <dl class="intake-approval-summary">
             <dt>Instructor</dt>
             <dd>
@@ -69,41 +70,51 @@
             it; otherwise create a new resource from the request.
         </p>
         {{ form.resource_to_use.errors }}
-        {% for option in form.resource_options %}
+        {% if form.resource_options %}
+            {% for option in form.resource_options %}
+                <label class="intake-approval-choice">
+                    <input type="radio"
+                           name="resource_to_use"
+                           value="{{ option.value }}"
+                           required
+                           {% if form.resource_to_use.value|stringformat:"s" == option.value %}checked{% endif %}>
+                    <span>
+                        <strong>Use existing: {{ option.resource }}</strong>
+                        <span class="intake-approval-meta">{{ option.description }}.
+                            {% if option.imdb_id %}
+                                <a href="https://www.imdb.com/title/{{ option.imdb_id }}/"
+                                   target="_blank"
+                                   rel="noopener">IMDb {{ option.imdb_id }}</a>
+                            {% else %}
+                                No IMDb ID.
+                            {% endif %}
+                        </span>
+                    </span>
+                </label>
+            {% endfor %}
             <label class="intake-approval-choice">
                 <input type="radio"
                        name="resource_to_use"
-                       value="{{ option.value }}"
+                       value="{{ form.CREATE_RESOURCE }}"
                        required
-                       {% if form.resource_to_use.value|stringformat:"s" == option.value %}checked{% endif %}>
+                       {% if form.resource_to_use.value == form.CREATE_RESOURCE %}checked{% endif %}>
                 <span>
-                    <strong>Use existing: {{ option.resource }}</strong>
-                    <span class="intake-approval-meta">{{ option.description }}.
-                        {% if option.imdb_id %}
-                            <a href="https://www.imdb.com/title/{{ option.imdb_id }}/"
-                               target="_blank"
-                               rel="noopener">IMDb {{ option.imdb_id }}</a>
-                        {% else %}
-                            No IMDb ID.
-                        {% endif %}
-                    </span>
+                    <strong>Create a new resource</strong>
+                    <span class="intake-approval-meta">Filled in from the request. Correct anything the physical copy shows differently.</span>
                 </span>
             </label>
-        {% endfor %}
-        <label class="intake-approval-choice">
-            <input type="radio"
+        {% else %}
+            <input type="hidden"
                    name="resource_to_use"
-                   value="{{ form.CREATE_RESOURCE }}"
-                   required
-                   {% if form.resource_to_use.value == form.CREATE_RESOURCE %}checked{% endif %}>
-            <span>
+                   value="{{ form.CREATE_RESOURCE }}">
+            <p>
                 <strong>Create a new resource</strong>
-                <span class="intake-approval-meta">Filled in from the request. Correct anything the physical copy shows differently.</span>
-            </span>
-        </label>
+                <span class="intake-approval-meta">No existing resource matches this request. Filled in from the request. Correct anything the physical copy shows differently.</span>
+            </p>
+        {% endif %}
         <fieldset id="intake-approval-new-resource" class="intake-approval-details">
             <div class="intake-approval-field">
-                <label for="{{ form.new_resource_name.id_for_label }}">{{ form.new_resource_name.label }}</label>
+                <label for="{{ form.new_resource_name.id_for_label }}">{{ form.new_resource_name.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                 {{ form.new_resource_name }}
                 {{ form.new_resource_name.errors }}
                 <p class="intake-approval-meta">Requested: {{ intake_request.resource_title }}</p>
@@ -115,13 +126,13 @@
                 {{ form.new_resource_name_disambiguator }}
                 {{ form.new_resource_name_disambiguator.errors }}
                 <p class="intake-approval-meta">
-                    Shown in parentheses after the name to tell apart works with the same name, e.g. the release
-                    year or director. Requested: {{ intake_request.resource_name_disambiguator|default:"none" }}
+                    Shown in parentheses after the name to tell works apart when they share the same name, e.g. the
+                    release year or director. Requested: {{ intake_request.resource_name_disambiguator|default:"none" }}
                 </p>
             </div>
             <fieldset id="intake-approval-imdb-id"
                       class="intake-approval-details intake-approval-nested">
-                <label for="{{ form.new_resource_imdb_id.id_for_label }}">{{ form.new_resource_imdb_id.label }}</label>
+                <label for="{{ form.new_resource_imdb_id.id_for_label }}">{{ form.new_resource_imdb_id.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                 {{ form.new_resource_imdb_id }}
                 {{ form.new_resource_imdb_id.errors }}
                 <p class="intake-approval-meta">
@@ -168,7 +179,7 @@
                 </p>
                 <fieldset id="intake-approval-call-number"
                           class="intake-approval-details intake-approval-nested">
-                    <label for="{{ form.byu_call_number.id_for_label }}">{{ form.byu_call_number.label }}</label>
+                    <label for="{{ form.byu_call_number.id_for_label }}">{{ form.byu_call_number.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                     {{ form.byu_call_number }}
                     {{ form.byu_call_number.errors }}
                     <p class="intake-approval-meta">
@@ -195,40 +206,45 @@
             and burned-in subtitles match the request; otherwise upload a new one.
         </p>
         {{ form.file_to_use.errors }}
-        {% for option in form.file_options %}
-            <label class="intake-approval-choice"
-                   data-resource="{{ option.resource_value }}">
+        {% if form.file_options %}
+            {% for option in form.file_options %}
+                <label class="intake-approval-choice"
+                       data-resource="{{ option.resource_value }}">
+                    <input type="radio"
+                           name="file_to_use"
+                           value="{{ option.value }}"
+                           required
+                           {% if not option.matches_request %}disabled data-mismatch{% endif %}
+                           {% if form.file_to_use.value|stringformat:"s" == option.value %}checked{% endif %}>
+                    <span>
+                        <strong>Use existing: {{ option.resource_file.version|default:"Unversioned file" }}</strong>
+                        <span class="intake-approval-meta">
+                            Audio: {{ option.resource_file.audio_language|default:"none" }}.
+                            Burned-in subtitles: {{ option.resource_file.burned_in_subtitles_language|default:"none" }}.
+                            {% if option.resource_file.full_video %}Full work{% else %}Portion only{% endif %}.
+                            Barcode: {{ option.resource_file.barcode|default:"none" }}.
+                        </span>
+                        {% if not option.matches_request %}
+                            <span class="intake-approval-meta intake-approval-mismatch">Languages do not match the request.</span>
+                        {% endif %}
+                    </span>
+                </label>
+            {% endfor %}
+            <label class="intake-approval-choice">
                 <input type="radio"
                        name="file_to_use"
-                       value="{{ option.value }}"
+                       value="{{ form.UPLOAD_FILE }}"
                        required
-                       {% if not option.matches_request %}disabled data-mismatch{% endif %}
-                       {% if form.file_to_use.value|stringformat:"s" == option.value %}checked{% endif %}>
-                <span>
-                    <strong>Use existing: {{ option.resource_file.version|default:"Unversioned file" }}</strong>
-                    <span class="intake-approval-meta">
-                        Audio: {{ option.resource_file.audio_language|default:"none" }}.
-                        Burned-in subtitles: {{ option.resource_file.burned_in_subtitles_language|default:"none" }}.
-                        {% if option.resource_file.full_video %}Full work{% else %}Portion only{% endif %}.
-                        Barcode: {{ option.resource_file.barcode|default:"none" }}.
-                    </span>
-                    {% if not option.matches_request %}
-                        <span class="intake-approval-meta intake-approval-mismatch">Languages do not match the request.</span>
-                    {% endif %}
-                </span>
+                       {% if form.file_to_use.value == form.UPLOAD_FILE %}checked{% endif %}>
+                <span><strong>Upload a new file</strong></span>
             </label>
-        {% endfor %}
-        <label class="intake-approval-choice">
-            <input type="radio"
-                   name="file_to_use"
-                   value="{{ form.UPLOAD_FILE }}"
-                   required
-                   {% if form.file_to_use.value == form.UPLOAD_FILE %}checked{% endif %}>
-            <span><strong>Upload a new file</strong></span>
-        </label>
+        {% else %}
+            <input type="hidden" name="file_to_use" value="{{ form.UPLOAD_FILE }}">
+            <p><strong>Upload a new file</strong></p>
+        {% endif %}
         <fieldset id="intake-approval-upload" class="intake-approval-details">
             <div class="intake-approval-field">
-                <label for="{{ form.new_resource_file.id_for_label }}">{{ form.new_resource_file.label }}</label>
+                <label for="{{ form.new_resource_file.id_for_label }}">{{ form.new_resource_file.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                 {{ form.new_resource_file }}
                 {{ form.new_resource_file.errors }}
             </div>
@@ -256,7 +272,7 @@
             </label>
             <fieldset id="intake-approval-barcode"
                       class="intake-approval-details intake-approval-nested">
-                <label for="{{ form.new_resource_file_barcode.id_for_label }}">{{ form.new_resource_file_barcode.label }}</label>
+                <label for="{{ form.new_resource_file_barcode.id_for_label }}">{{ form.new_resource_file_barcode.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
                 {{ form.new_resource_file_barcode }}
                 {{ form.new_resource_file_barcode.errors }}
                 <p>The 12- or 13-digit UPC/EAN barcode on the physical copy's case.</p>
@@ -275,7 +291,7 @@
         {{ form.user_has_shown_proof_of_ownership.errors }}
         <label class="intake-approval-choice">
             {{ form.user_has_shown_proof_of_ownership }}
-            {{ form.user_has_shown_proof_of_ownership.label }}
+            <span class="resource-intake-required-marker" aria-hidden="true">*</span> {{ form.user_has_shown_proof_of_ownership.label }}
         </label>
         <p>
             Approving gives {{ intake_request.owner.get_full_name }} access to the resource and marks
@@ -297,10 +313,7 @@
                 hx-target="#intake-approval-save-status"
                 hx-disabled-elt="this"
                 aria-describedby="intake-approval-save-help">Save progress</button>
-        <button type="button"
-                class="cancel-button"
-                command="close"
-                commandfor="intake-approval-modal">Cancel</button>
+        <a class="cancel-button" href="{% url 'resource_access_requests' %}">Cancel</a>
     </div>
     <p id="intake-approval-save-help" class="intake-approval-meta">
         Save progress keeps your answers so you or another lab assistant can finish later. It does not keep

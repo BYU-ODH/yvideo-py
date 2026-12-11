@@ -274,6 +274,9 @@ FULL_PAGE_VIEWS = {
     "invalid_login": lambda d, everything: "/invalid-login",
     "request_resource": lambda d, everything: "/resource-intake-request/?q=Grid",
     "resource_access_requests": lambda d, everything: "/resource-access-requests/",
+    "approve_resource_intake_request": lambda d, everything: (
+        f"/resource-intake-requests/{d.resource_intake_request.pk}/approve/"
+    ),
 }
 
 # Pages whose content is drawn by JS after load: auditing them any earlier audits an
@@ -1084,21 +1087,6 @@ def test_the_request_access_modal_has_no_a11y_violations(
     expect(page.get_by_text("Your request for access")).to_be_visible()
 
 
-def test_the_intake_approval_modal_has_no_a11y_violations(
-    logged_in_page: Page, live_server, awkward_data
-):
-    page = logged_in_page
-    page.goto(f"{live_server.url}/resource-access-requests/")
-    page.get_by_role("button", name="Process request", exact=False).first.click()
-    modal = page.locator("#intake-approval-modal")
-    modal.get_by_label("Create a new resource", exact=False).check()
-
-    expect(modal.get_by_label("Name", exact=True)).to_be_visible()
-    assert_no_violations(
-        page, "intake approval modal", include=["#intake-approval-modal"]
-    )
-
-
 def test_the_deny_request_modal_has_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
@@ -1272,7 +1260,7 @@ AUDITED_TEMPLATES = {
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",
     "core/partials/modals/deny_request.html",
-    "core/partials/modals/approve_intake_request.html",
+    "core/intake_approval.html",
     "core/partials/intake_approval_form.html",
     "core/partials/modals/request_access.html",
     "core/partials/whats_new_banner.html",

@@ -2,7 +2,6 @@ from datetime import timedelta
 import tempfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.http import Http404
 from django.test import TestCase
 from django.test import modify_settings
 from django.test import override_settings
@@ -12,6 +11,7 @@ from django.utils import timezone
 from core.factories import UserFactory
 from core.intake_approval import CONTENT_ADVISORY_FIELDS
 from core.intake_approval import LIBRARY_CHECKOUT_FIELDS
+from core.intake_approval import RequestAlreadyProcessed
 from core.intake_approval import ResourceIntakeApprovalForm
 from core.intake_approval import extract_imdb_id
 from core.models import Language
@@ -124,7 +124,7 @@ class ResourceIntakeApprovalTests(TestCase):
     def change_url(self, intake_request):
         return reverse("approve_resource_intake_request", args=(intake_request.pk,))
 
-    def test_modal_lists_resource_and_file_choices(self):
+    def test_page_lists_resource_and_file_choices(self):
         intake_request = self.create_request()
         imdb_match = self.create_resource()
         matching_file = self.create_resource_file(imdb_match, "matching")
@@ -217,6 +217,8 @@ class ResourceIntakeApprovalTests(TestCase):
         form = response.context["form"]
         self.assertEqual(form["resource_to_use"].value(), "create-resource")
         self.assertEqual(form["file_to_use"].value(), "upload-file")
+        # With nothing else to choose, the choices are not offered as radio buttons.
+        self.assertNotContains(response, 'type="radio"')
 
     def test_approve_existing_file_associates_request_and_grants_access(self):
         intake_request = self.create_request()
@@ -230,6 +232,7 @@ class ResourceIntakeApprovalTests(TestCase):
                 resource_to_use=str(resource.pk),
                 file_to_use=str(resource_file.pk),
             ),
+            headers={"HX-Request": "true"},
         )
 
         self.assertEqual(response["HX-Redirect"], reverse("resource_access_requests"))
@@ -260,9 +263,11 @@ class ResourceIntakeApprovalTests(TestCase):
                 file_to_use="upload-file",
                 new_resource_file=self.upload("again.mp4"),
             ),
+            follow=True,
         )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertRedirects(response, reverse("resource_access_requests"))
+        self.assertContains(response, "That request has already been processed.")
         self.assertEqual(Resource.objects.count(), 1)
 
     def test_lab_assistant_can_approve(self):
@@ -689,7 +694,7 @@ class ResourceIntakeApprovalTests(TestCase):
         self.assertTrue(intake_request.drug_use)
         self.assertFalse(intake_request.violence_or_blood_and_gore)
 
-    def test_modal_shows_what_the_instructor_requested(self):
+    def test_page_shows_what_the_instructor_requested(self):
         intake_request = self.create_request(
             checked_out_from_hbll=True,
             byu_call_number="PN1997.2 .G73 2014",
@@ -721,7 +726,7 @@ class ResourceIntakeApprovalTests(TestCase):
             status=ResourceIntakeRequest.Status.DENIED
         )
 
-        with self.assertRaises(Http404):
+        with self.assertRaises(RequestAlreadyProcessed):
             form.approve()
         self.assertFalse(ResourceAccess.objects.filter(user=self.owner).exists())
 

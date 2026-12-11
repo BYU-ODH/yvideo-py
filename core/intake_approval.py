@@ -3,7 +3,6 @@ import re
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.http import Http404
 
 from .models import Language
 from .models import Resource
@@ -16,6 +15,10 @@ from .utils import normalize_whitespace
 IMDB_ID_PATTERN = re.compile(r"\btt\d{7,}\b", re.IGNORECASE)
 FUZZY_RESOURCE_MATCH_THRESHOLD = 80
 MAX_FUZZY_RESOURCE_MATCHES = 5
+
+
+class RequestAlreadyProcessed(Exception):
+    pass
 
 
 def extract_imdb_id(value):
@@ -156,7 +159,7 @@ class ResourceIntakeApprovalForm(forms.Form):
     new_resource_imdb_id = forms.CharField(
         required=False,
         label="IMDb ID",
-        widget=forms.TextInput(attrs={"required": True, "placeholder": "tt1234567"}),
+        widget=forms.TextInput(attrs={"required": True}),
     )
     new_resource_not_in_imdb = forms.BooleanField(
         required=False, label="This resource is not listed on IMDb"
@@ -476,7 +479,7 @@ class ResourceIntakeApprovalForm(forms.Form):
         if not ResourceIntakeRequest.objects.filter(
             pk=intake_request.pk, status=ResourceIntakeRequest.Status.PENDING
         ).update(status=ResourceIntakeRequest.Status.APPROVED):
-            raise Http404("This request has already been processed.")
+            raise RequestAlreadyProcessed
         resource = self.cleaned_data["selected_resource"]
         if resource is None:
             resource = Resource.objects.create(

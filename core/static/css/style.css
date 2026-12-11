@@ -2465,16 +2465,11 @@ dialog .assignment-search-input {
 }
 
 /* new resource request approval */
-.intake-approval-modal {
-    width: min(48rem, 95vw);
+.intake-approval-page {
+    max-width: 48rem;
 }
 
-.intake-approval-modal .user-view-modal-body {
-    overflow-y: auto;
-    max-height: 80vh;
-}
-
-#intake-approval-form h4 {
+#intake-approval-form h3 {
     margin: 0 0 0.5rem;
 }
 

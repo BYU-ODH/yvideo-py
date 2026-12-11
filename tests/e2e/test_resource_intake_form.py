@@ -2,6 +2,7 @@ from playwright.sync_api import expect
 import pytest
 
 from core.dev_features import DEMO_ADMIN_USERNAME
+from core.factories import ResourceFileFactory
 from core.models import ResourceIntakeRequest
 from core.models import User
 
@@ -90,7 +91,7 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
     expect(page.locator("#title-collision-error")).to_be_in_viewport()
 
 
-def test_staff_approve_a_new_resource_request_in_a_modal(logged_in_page, live_server):
+def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
     intake_request = ResourceIntakeRequest.objects.create(
         owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
         resource_title="Approval test film",
@@ -100,20 +101,22 @@ def test_staff_approve_a_new_resource_request_in_a_modal(logged_in_page, live_se
     )
     page = logged_in_page
     page.goto(f"{live_server.url}/resource-access-requests/")
-    page.get_by_role("button", name="Process request for Approval test film").click()
-    modal = page.locator("#intake-approval-modal")
+    page.get_by_role("link", name="Process request for Approval test film").click()
+    form = page.locator("#intake-approval-form")
 
-    expect(modal.get_by_label("Create a new resource", exact=False)).to_be_checked()
-    expect(modal.get_by_label("IMDb ID")).to_have_value("tt0000999")
-    expect(modal.get_by_label("BYU call number")).to_be_hidden()
-    modal.get_by_label("Name", exact=True).fill("Approval test film, corrected")
-    modal.get_by_label("Media file").set_input_files(
+    expect(form.get_by_role("radio")).to_have_count(0)
+    expect(form.get_by_label("IMDb ID")).to_have_value("tt0000999")
+    expect(form.get_by_label("BYU call number")).to_be_hidden()
+    form.get_by_role("textbox", name="Name", exact=True).fill(
+        "Approval test film, corrected"
+    )
+    form.get_by_label("Media file").set_input_files(
         {"name": "approval.mp4", "mimeType": "video/mp4", "buffer": b"unique bytes"}
     )
-    modal.get_by_label("The physical copy has no barcode").check()
-    expect(modal.get_by_label("Barcode", exact=True)).to_be_hidden()
-    modal.get_by_label("I have seen the physical copy").check()
-    modal.get_by_role("button", name="Approve").click()
+    form.get_by_label("The physical copy has no barcode").check()
+    expect(form.get_by_role("textbox", name="Barcode", exact=True)).to_be_hidden()
+    form.get_by_label("I have seen the physical copy").check()
+    form.get_by_role("button", name="Approve").click()
 
     expect(
         page.get_by_text("Approved the request for Approval test film")
@@ -132,22 +135,48 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
     )
     page = logged_in_page
     page.goto(f"{live_server.url}/resource-access-requests/")
-    page.get_by_role("button", name="Process request for Draft test film").click()
-    modal = page.locator("#intake-approval-modal")
-    modal.get_by_label("Name", exact=True).fill("Draft test film, corrected")
-    modal.get_by_label("This resource is not listed on IMDb").check()
-    modal.get_by_label("Checked out from HBLL").check()
-
-    modal.get_by_role("button", name="Save progress").click()
-
-    expect(modal.get_by_role("status")).to_contain_text("Progress saved")
-    expect(modal.get_by_label("BYU call number")).to_be_enabled()
-    modal.get_by_role("button", name="Cancel").click()
-    page.reload()
-    page.get_by_role("button", name="Continue request for Draft test film").click()
-    expect(modal.get_by_label("Name", exact=True)).to_have_value(
+    page.get_by_role("link", name="Process request for Draft test film").click()
+    form = page.locator("#intake-approval-form")
+    form.get_by_role("textbox", name="Name", exact=True).fill(
         "Draft test film, corrected"
     )
-    expect(modal.get_by_label("This resource is not listed on IMDb")).to_be_checked()
-    expect(modal.get_by_label("IMDb ID")).to_be_hidden()
-    expect(modal.get_by_label("BYU call number")).to_be_visible()
+    form.get_by_label("This resource is not listed on IMDb").check()
+    form.get_by_label("Checked out from HBLL").check()
+
+    form.get_by_role("button", name="Save progress").click()
+
+    expect(form.get_by_role("status")).to_contain_text("Progress saved")
+    expect(form.get_by_label("BYU call number")).to_be_enabled()
+    form.get_by_role("link", name="Cancel").click()
+    page.get_by_role("link", name="Continue request for Draft test film").click()
+    expect(form.get_by_role("textbox", name="Name", exact=True)).to_have_value(
+        "Draft test film, corrected"
+    )
+    expect(form.get_by_label("This resource is not listed on IMDb")).to_be_checked()
+    expect(form.get_by_label("IMDb ID")).to_be_hidden()
+    expect(form.get_by_label("BYU call number")).to_be_visible()
+
+
+def test_upload_is_offered_as_a_choice_only_when_a_file_could_be_reused(
+    logged_in_page, live_server
+):
+    resource_file = ResourceFileFactory(resource__name="Reuse test film")
+    ResourceIntakeRequest.objects.create(
+        owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
+        resource_title="Reuse test film",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("link", name="Process request for Reuse test film").click()
+    form = page.locator("#intake-approval-form")
+    upload = form.get_by_role("radio", name="Upload a new file")
+
+    form.get_by_role("radio", name="Use existing: Reuse test film").check()
+    expect(upload).to_be_visible()
+    expect(form.get_by_role("radio", name=resource_file.version)).to_be_visible()
+
+    form.get_by_role("radio", name="Create a new resource").check()
+    expect(upload).to_be_hidden()
+    expect(form.get_by_text("Upload a new file")).to_be_visible()
