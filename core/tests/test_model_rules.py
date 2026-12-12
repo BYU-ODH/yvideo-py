@@ -255,17 +255,36 @@ class IntakeRequestTests(TestCase):
             ResourceIntakeRequest.objects.get().audio_language, self.english
         )
 
-    def test_a_language_not_in_the_list_can_be_described(self):
-        self.submit(audio_language="other", language_notes="Old Norse")
+    def test_languages_not_in_the_list_can_be_described(self):
+        self.submit(
+            audio_language="other",
+            audio_language_other="Old Norse",
+            subtitle_language="other",
+            subtitle_language_other="Faroese",
+        )
 
         intake_request = ResourceIntakeRequest.objects.get()
         self.assertIsNone(intake_request.audio_language)
-        self.assertEqual(intake_request.language_notes, "Old Norse")
+        self.assertEqual(intake_request.audio_language_other, "Old Norse")
+        self.assertIsNone(intake_request.subtitle_language)
+        self.assertEqual(intake_request.subtitle_language_other, "Faroese")
 
-    def test_choosing_other_needs_a_description(self):
-        self.submit(subtitle_language="other")
+    def test_choosing_other_needs_its_own_description(self):
+        response = self.submit(
+            audio_language="other",
+            audio_language_other="Old Norse",
+            subtitle_language="other",
+        )
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
+        self.assertEqual(
+            list(response.context["form"].errors), ["subtitle_language_other"]
+        )
+
+    def test_other_text_is_dropped_when_a_listed_language_is_chosen(self):
+        self.submit(audio_language_other="Old Norse")
+
+        self.assertEqual(ResourceIntakeRequest.objects.get().audio_language_other, "")
 
     def test_a_request_needs_an_audio_language(self):
         self.submit(audio_language="")

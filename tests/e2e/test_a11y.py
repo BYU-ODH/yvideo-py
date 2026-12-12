@@ -561,7 +561,7 @@ def test_the_duplicate_title_message_has_no_a11y_violations(
     page.goto(f"{live_server.url}/resource-intake-request/?q=A11y Duplicate")
     form = page.locator("#resource-intake-form")
     form.get_by_label("Resource Title").fill("A11y Duplicate")
-    form.get_by_label("Audio Language").select_option(index=1)
+    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
     for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
         checkbox.check()
     form.get_by_role("button", name="Submit").click()

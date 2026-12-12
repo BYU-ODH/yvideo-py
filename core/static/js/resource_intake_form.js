@@ -11,6 +11,17 @@ if (form) {
       field.removeAttribute("aria-invalid");
     }
   };
+  for (const name of ["audio_language", "subtitle_language"]) {
+    const select = form.elements[name];
+    const other = form.elements[`${name}_other`];
+    const sync = () => {
+      const choseOther = select.value === "other";
+      other.closest(groupSelector).hidden = !choseOther;
+      other.required = choseOther;
+    };
+    select.addEventListener("change", sync);
+    sync();
+  }
   form.addEventListener("submit", (event) => {
     const fields = [...form.elements].filter((field) => field.willValidate);
     for (const field of fields) {

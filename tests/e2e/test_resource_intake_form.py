@@ -62,7 +62,7 @@ def test_missing_agreements_are_flagged_without_leaving_the_users_place(
     page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
     form = page.locator("#resource-intake-form")
     form.get_by_label("Resource Title").fill("No such film")
-    form.get_by_label("Audio Language").select_option(index=1)
+    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
     submit = form.get_by_role("button", name="Submit")
     submit.scroll_into_view_if_needed()
     scroll_before = page.evaluate("window.scrollY")
@@ -118,7 +118,7 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
     page.goto(f"{live_server.url}/resource-intake-request/?q=Duplicate film")
     form = page.locator("#resource-intake-form")
     form.get_by_label("Resource Title").fill("Duplicate film")
-    form.get_by_label("Audio Language").select_option(index=1)
+    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
     for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
         checkbox.check()
 
@@ -132,3 +132,26 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
         "director."
     )
     expect(page.locator("#title-collision-error")).to_be_in_viewport()
+
+
+def test_each_language_has_its_own_other_field_when_other_is_chosen(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    audio_other = form.get_by_label("Other Audio Language")
+    subtitle_other = form.get_by_label("Other Subtitle Language")
+    expect(audio_other).to_be_hidden()
+    expect(subtitle_other).to_be_hidden()
+
+    form.get_by_role("combobox", name="Subtitle Language").select_option(label="Other")
+
+    expect(audio_other).to_be_hidden()
+    expect(subtitle_other).to_be_visible()
+    expect(subtitle_other).to_have_attribute("required", "")
+
+    form.get_by_role("combobox", name="Subtitle Language").select_option(index=0)
+
+    expect(subtitle_other).to_be_hidden()
+    expect(subtitle_other).not_to_have_attribute("required", "")
