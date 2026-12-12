@@ -866,8 +866,8 @@ class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
                     "resource_title",
                     "resource_name_disambiguator",
                     "imdb_link",
-                    ("audio_language", "subtitle_language"),
-                    "language_notes",
+                    ("audio_language", "audio_language_other"),
+                    ("subtitle_language", "subtitle_language_other"),
                     (
                         "checked_out_from_hbll",
                         "checked_out_from_other_byu_library",

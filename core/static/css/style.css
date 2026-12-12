@@ -1925,6 +1925,10 @@ dialog .assignment-search-input {
     flex-direction: column;
 }
 
+.resource-intake-form-group[hidden] {
+    display: none;
+}
+
 .resource-intake-form-group input,
 .resource-intake-form-group select,
 #resource-search-input {
