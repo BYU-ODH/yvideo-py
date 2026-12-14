@@ -59,10 +59,10 @@ logger = logging.getLogger(__name__)
 
 
 def _admin_site_has_permission(request):
-    # Lab assistants are not staff, but they review resource requests here.
+    # Lab assistants are not superusers, but they review resource requests here.
     # LabAssistantReviewAdmin limits what they can see.
     user = request.user
-    return user.is_active and (user.is_staff or user.is_lab_assistant)
+    return user.is_active and (user.is_superuser or user.is_lab_assistant)
 
 
 admin.site.has_permission = _admin_site_has_permission
@@ -677,7 +677,6 @@ class UserAdmin(AutocompleteTargetAdmin):
         "privilege_level_override",
         "privilege_level_override_expires_at",
         "is_superuser",
-        "is_staff",
         "group_names",
         "date_joined",
     )
@@ -686,7 +685,6 @@ class UserAdmin(AutocompleteTargetAdmin):
         "privilege_level",
         "privilege_level_override",
         "is_superuser",
-        "is_staff",
         "date_joined",
     )
     search_fields = ("username", "netid", "first_name", "last_name")
