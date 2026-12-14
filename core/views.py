@@ -1197,7 +1197,7 @@ def create_content(request, playlist):
         )
         if not created:
             return HttpResponse(
-                "This playlist already has a video with that title.",
+                "This playlist already has a content with that title.",
                 status=409,
                 content_type="text/plain",
             )
@@ -1255,7 +1255,7 @@ def create_content_from_youtube_url(request, playlist):
     except IntegrityError as e:
         logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "This playlist already has a video with that title.", status=409
+            "This playlist already has a content with that title.", status=409
         )
     except Exception as e:
         logger.error(
@@ -1355,7 +1355,7 @@ def update_content_title(request, content):
         content,
         "title",
         item_label="content",
-        duplicate_message="This playlist already has a video with that title.",
+        duplicate_message="This playlist already has a content with that title.",
         extra_update_fields=("updated_at",),
     )
     if error is not None:

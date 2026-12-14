@@ -152,7 +152,7 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
     title.fill("Admin Review Warmup")
     create_button.click()
     expect(title_error).to_have_text(
-        "This playlist already has a video with that title."
+        "This playlist already has a content with that title."
     )
     expect(title).to_have_attribute("aria-invalid", "true")
     expect(resource_form_modal).to_be_visible()

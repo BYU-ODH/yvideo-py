@@ -775,7 +775,7 @@ class OwnerHappyPathTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(
             response.content.decode(),
-            "This playlist already has a video with that title.",
+            "This playlist already has a content with that title.",
         )
         self.assertEqual(
             self.playlist.contents.filter(title=self.content.title).count(), 1
