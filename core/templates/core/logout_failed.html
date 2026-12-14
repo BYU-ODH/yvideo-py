@@ -1,0 +1,29 @@
+{% extends "core/noncsrf_base.html" %}
+
+{% load static %}
+
+{% comment %}
+   Visitors here may have no Y-Video session (a stale tab), so draw only the brand, as on
+   logged_out.html.
+{% endcomment %}
+{% block title %}Logout failed - YVideo{% endblock %}
+{% block headerContent %}
+    <nav class="navbar">
+        <div class="navbar-start">
+            <a class="navbar-brand" href="{% url 'index' %}">
+                <img class="logo" src="{% static 'img/logo.svg' %}" alt="Logo">
+                <h1>Y-VIDEO<sup>2</sup></h1>
+            </a>
+        </div>
+    </nav>
+{% endblock %}
+{% block content %}
+    <div class="main-content">
+        <h2>Logout failed</h2>
+        <p>
+            Y-Video could not log you out, so you are still logged in to BYU websites.
+            Close your browser to end your session, and let the Humanities Learning Commons
+            in 1141 JFSB know about this problem.
+        </p>
+    </div>
+{% endblock %}

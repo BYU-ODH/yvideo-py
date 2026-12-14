@@ -1,0 +1,28 @@
+{% extends "core/noncsrf_base.html" %}
+
+{% load static %}
+
+{% comment %}
+   Visitors here are signed out, so draw only the brand: the header partial's nav and
+   sidebar link to pages that would send them straight back through BYU sign-in.
+{% endcomment %}
+{% block title %}Logged out - YVideo{% endblock %}
+{% block headerContent %}
+    <nav class="navbar">
+        <div class="navbar-start">
+            <a class="navbar-brand" href="{% url 'index' %}">
+                <img class="logo" src="{% static 'img/logo.svg' %}" alt="Logo">
+                <h1>Y-VIDEO<sup>2</sup></h1>
+            </a>
+        </div>
+    </nav>
+{% endblock %}
+{% block content %}
+    <div class="main-content">
+        <h2>You have successfully logged out</h2>
+        <p>
+            You are logged out of Y-Video and all other BYU websites.
+            <a href="{% url 'index' %}">Log in</a>
+        </p>
+    </div>
+{% endblock %}

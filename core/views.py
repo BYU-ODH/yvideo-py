@@ -1411,6 +1411,12 @@ def invalid_login(request):
     return render(request, "core/invalid_login.html", {})
 
 
+@require_GET
+@login_not_required
+def logged_out(request):
+    return render(request, "core/logged_out.html")
+
+
 @require_POST
 @spoof_permission_required
 def spoof_user_start(request):
