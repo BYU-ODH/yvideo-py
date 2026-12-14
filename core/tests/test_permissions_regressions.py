@@ -766,6 +766,21 @@ class OwnerHappyPathTests(TestCase):
             Content.objects.filter(playlist=self.playlist, title="New content").exists()
         )
 
+    def test_creating_content_with_an_existing_playlist_title_returns_conflict(self):
+        response = self.post_json(
+            reverse("create_content", args=[self.playlist.pk]),
+            {"title": self.content.title, "resource_file_id": self.resource_file.pk},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.content.decode(),
+            "This playlist already has a video with that title.",
+        )
+        self.assertEqual(
+            self.playlist.contents.filter(title=self.content.title).count(), 1
+        )
+
     def test_creating_content_from_an_inaccessible_resource_is_refused(self):
         foreign_file = ResourceFileFactory()
 

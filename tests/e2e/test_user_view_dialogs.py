@@ -143,10 +143,26 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
 
     resource_button.click()
     expect(resource_form_modal).to_be_visible()
-    resource_form_modal.locator("#content-title-input").fill("Added in modal chain")
-    resource_form_modal.locator("#resource-file-input").select_option(index=1)
+    title = resource_form_modal.get_by_role("textbox", name="Title")
+    title_error = resource_form_modal.locator("#content-title-error")
+    resource_file = resource_form_modal.get_by_label("Resource File")
+    (selected_file,) = resource_file.select_option(index=1)
+    create_button = resource_form_modal.get_by_role("button", name="Create")
 
-    resource_form_modal.get_by_role("button", name="Create").click()
+    title.fill("Admin Review Warmup")
+    create_button.click()
+    expect(title_error).to_have_text(
+        "This playlist already has a video with that title."
+    )
+    expect(title).to_have_attribute("aria-invalid", "true")
+    expect(resource_form_modal).to_be_visible()
+    expect(title).to_have_value("Admin Review Warmup")
+    expect(resource_file).to_have_value(selected_file)
+
+    title.fill("Added in modal chain")
+    expect(title_error).to_be_empty()
+    expect(title).not_to_have_attribute("aria-invalid", "true")
+    create_button.click()
     thumbnail_editor = logged_in_page.locator("#thumbnail-editor-dialog")
     expect(thumbnail_editor).to_be_visible()
     thumbnail_editor.get_by_role("tab", name="Video frame").click()
