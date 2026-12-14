@@ -296,7 +296,9 @@ class User(AbstractUser):
     objects = CustomUserManager()
 
     # Django's admin login reads is_staff; admin access is for superusers.
-    is_staff = property(lambda self: self.is_superuser)
+    @property
+    def is_staff(self):
+        return self.is_superuser
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} | {self.netid} {self.username}"
