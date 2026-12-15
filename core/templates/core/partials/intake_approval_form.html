@@ -1,0 +1,290 @@
+<form id="intake-approval-form"
+      class="column-flex"
+      hx-post="{% url 'approve_resource_intake_request' intake_request.pk %}"
+      hx-encoding="multipart/form-data"
+      hx-target="#intake-approval-content"
+      hx-disabled-elt="find button[type='submit']">
+    {% csrf_token %}
+    {% if form.errors %}
+        <div class="intake-approval-alert" role="alert" tabindex="-1">
+            <p>The request was not approved. Fix the problems marked below and try again.</p>
+            {{ form.non_field_errors }}
+            {% if not form.checking %}<p>Choose the media file again.</p>{% endif %}
+        </div>
+    {% elif intake_request.approval_draft %}
+        <p class="intake-approval-notice">
+            Restored the progress saved earlier. The media file is not saved, so choose it again.
+        </p>
+    {% endif %}
+    <p>Fields marked <span class="resource-intake-required-marker">*</span> are required.</p>
+    <section aria-labelledby="intake-approval-request-heading">
+        <h3 id="intake-approval-request-heading">What the instructor asked for</h3>
+        <dl class="intake-approval-summary">
+            <dt>Instructor</dt>
+            <dd>
+                {{ intake_request.owner.get_full_name }} ({{ intake_request.owner.netid }})
+            </dd>
+            <dt>Title</dt>
+            <dd>
+                {{ intake_request.resource_title }}
+                {% if intake_request.resource_name_disambiguator %}({{ intake_request.resource_name_disambiguator }}){% endif %}
+            </dd>
+            <dt>IMDb</dt>
+            <dd>
+                {% if intake_request.imdb_link %}
+                    <a href="{{ intake_request.imdb_link }}" target="_blank" rel="noopener">{{ intake_request.imdb_link }}</a>
+                {% else %}
+                    Not given
+                {% endif %}
+            </dd>
+            <dt>Audio language</dt>
+            <dd>
+                {{ intake_request.audio_language|default:"Not given" }}
+            </dd>
+            <dt>Subtitle language</dt>
+            <dd>
+                {{ intake_request.subtitle_language|default:"None" }}
+            </dd>
+            {% if intake_request.language_notes %}
+                <dt>Other languages</dt>
+                <dd>
+                    {{ intake_request.language_notes }}
+                </dd>
+            {% endif %}
+            <dt>Needed by</dt>
+            <dd>
+                {{ intake_request.date_needed|date }}
+            </dd>
+            {% if intake_request.special_requests %}
+                <dt>Special requests</dt>
+                <dd>
+                    {{ intake_request.special_requests|linebreaksbr }}
+                </dd>
+            {% endif %}
+        </dl>
+    </section>
+    <fieldset class="intake-approval-step">
+        <legend>1. Resource</legend>
+        <p>
+            A resource is the work itself, such as a film or album. If Y-Video already has this work, use
+            it; otherwise create a new resource from the request.
+        </p>
+        {{ form.resource_to_use.errors }}
+        {% if form.resource_options %}
+            {% for option in form.resource_options %}
+                <label class="intake-approval-choice">
+                    <input type="radio"
+                           name="resource_to_use"
+                           value="{{ option.value }}"
+                           required
+                           {% if form.shown.resource == option.value %}checked{% endif %}>
+                    <span>
+                        <strong>Use existing: {{ option.resource }}</strong>
+                        <span class="intake-approval-meta">{{ option.description }}.
+                            {% if option.imdb_id %}
+                                <a href="https://www.imdb.com/title/{{ option.imdb_id }}/"
+                                   target="_blank"
+                                   rel="noopener">IMDb {{ option.imdb_id }}</a>
+                            {% else %}
+                                No IMDb ID.
+                            {% endif %}
+                        </span>
+                    </span>
+                </label>
+            {% endfor %}
+            <label class="intake-approval-choice">
+                <input type="radio"
+                       name="resource_to_use"
+                       value="{{ form.CREATE_RESOURCE }}"
+                       required
+                       {% if form.shown.new_resource %}checked{% endif %}>
+                <span>
+                    <strong>Create a new resource</strong>
+                    <span class="intake-approval-meta">Filled in from the request. Correct anything the physical copy shows differently.</span>
+                </span>
+            </label>
+        {% else %}
+            <input type="hidden"
+                   name="resource_to_use"
+                   value="{{ form.CREATE_RESOURCE }}">
+            <p>
+                <strong>Create a new resource</strong>
+                <span class="intake-approval-meta">No existing resource matches this request. Filled in from the request. Correct anything the physical copy shows differently.</span>
+            </p>
+        {% endif %}
+        <fieldset id="intake-approval-new-resource"
+                  class="intake-approval-details"
+                  {% if not form.shown.new_resource %}hidden disabled{% endif %}>
+            <div class="intake-approval-field">
+                <label for="{{ form.new_resource_name.id_for_label }}">{{ form.new_resource_name.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+                {{ form.new_resource_name }}
+                {{ form.new_resource_name.errors }}
+                <p class="intake-approval-meta">Requested: {{ intake_request.resource_title }}</p>
+            </div>
+            <div class="intake-approval-field">
+                <label for="{{ form.new_resource_name_disambiguator.id_for_label }}">
+                    {{ form.new_resource_name_disambiguator.label }}
+                </label>
+                {{ form.new_resource_name_disambiguator }}
+                {{ form.new_resource_name_disambiguator.errors }}
+                <p class="intake-approval-meta">
+                    Shown in parentheses after the name to tell works apart when they share the same name, e.g. the
+                    release year or director. Requested: {{ intake_request.resource_name_disambiguator|default:"none" }}
+                </p>
+            </div>
+            <fieldset id="intake-approval-imdb-id"
+                      class="intake-approval-details intake-approval-nested"
+                      {% if not form.shown.imdb_id %}hidden disabled{% endif %}>
+                <label for="{{ form.new_resource_imdb_id.id_for_label }}">{{ form.new_resource_imdb_id.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+                {{ form.new_resource_imdb_id }}
+                {{ form.new_resource_imdb_id.errors }}
+                <p class="intake-approval-meta">
+                    Find it in the address of the title's IMDb page, e.g. imdb.com/title/<strong>tt2278388</strong>/.
+                    Requested: {{ intake_request.imdb_link|default:"none" }}
+                </p>
+            </fieldset>
+            <label class="intake-approval-choice">
+                {{ form.new_resource_not_in_imdb }}
+                <span>
+                    {{ form.new_resource_not_in_imdb.label }}
+                    <span class="intake-approval-meta">Y-Video will give it an internal ID instead.</span>
+                </span>
+            </label>
+            <fieldset class="intake-approval-group">
+                <legend>Content advisories</legend>
+                {% for field in form.content_advisory_fields %}
+                    <label class="intake-approval-choice">
+                        {{ field }}
+                        {{ field.label }}
+                    </label>
+                {% endfor %}
+                <p class="intake-approval-meta">Requested: {{ form.requested_advisories|join:", "|default:"none" }}</p>
+            </fieldset>
+            <fieldset class="intake-approval-group">
+                <legend>Library copy</legend>
+                <label class="intake-approval-choice">
+                    {{ form.checked_out_from_hbll }}
+                    {{ form.checked_out_from_hbll.label }}
+                </label>
+                <label class="intake-approval-choice">
+                    {{ form.checked_out_from_other_byu_library }}
+                    {{ form.checked_out_from_other_byu_library.label }}
+                </label>
+                <p class="intake-approval-meta">
+                    Requested:
+                    {% if intake_request.checked_out_from_hbll %}
+                        checked out from HBLL
+                    {% elif intake_request.checked_out_from_other_byu_library %}
+                        checked out from another BYU library
+                    {% else %}
+                        not a library copy
+                    {% endif %}
+                </p>
+                <fieldset id="intake-approval-call-number"
+                          class="intake-approval-details intake-approval-nested"
+                          {% if not form.shown.call_number %}hidden disabled{% endif %}>
+                    <label for="{{ form.byu_call_number.id_for_label }}">{{ form.byu_call_number.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+                    {{ form.byu_call_number }}
+                    {{ form.byu_call_number.errors }}
+                    <p class="intake-approval-meta">
+                        Requested: {{ intake_request.byu_call_number|default:"none" }}.
+                        Look it up in the BYU Library catalog:
+                        <a href="https://lib.byu.edu/search/byu/search?q={{ intake_request.resource_title|urlencode }}&type=video"
+                           target="_blank"
+                           rel="noopener">by title</a>
+                        {% if form.new_resource_imdb_id.initial %}
+                            or
+                            <a href="https://lib.byu.edu/search/byu/search?q={{ form.new_resource_imdb_id.initial }}"
+                               target="_blank"
+                               rel="noopener">by IMDb ID</a>
+                        {% endif %}
+                    </p>
+                </fieldset>
+            </fieldset>
+        </fieldset>
+    </fieldset>
+    <fieldset class="intake-approval-step">
+        <legend>2. File</legend>
+        <p>
+            A file is one digitized copy of the resource, uploaded from the physical copy. If an existing
+            resource already has a file with the same audio and burned-in subtitle languages, deny the request
+            instead; the instructor can request access to that resource.
+        </p>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file.id_for_label }}">{{ form.new_resource_file.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+            {{ form.new_resource_file }}
+            {{ form.new_resource_file.errors }}
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file_version.id_for_label }}">{{ form.new_resource_file_version.label }}</label>
+            {{ form.new_resource_file_version }}
+            {{ form.new_resource_file_version.errors }}
+            <p>Tells this file apart from other copies of the same work, e.g. "Director's cut".</p>
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file_audio_language.id_for_label }}">{{ form.new_resource_file_audio_language.label }}</label>
+            {{ form.new_resource_file_audio_language }}
+            {{ form.new_resource_file_audio_language.errors }}
+            <p class="intake-approval-meta">Leave blank for media without spoken audio. Requested: {{ intake_request.audio_language|default:"none" }}</p>
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_file_subtitle_language.id_for_label }}">{{ form.new_resource_file_subtitle_language.label }}</label>
+            {{ form.new_resource_file_subtitle_language }}
+            {{ form.new_resource_file_subtitle_language.errors }}
+            <p class="intake-approval-meta">Only subtitles that are part of the picture. Leave blank if there are none. Requested: {{ intake_request.subtitle_language|default:"none" }}</p>
+        </div>
+        <label class="intake-approval-choice">
+            {{ form.new_resource_file_full_video }}
+            {{ form.new_resource_file_full_video.label }}
+        </label>
+        <fieldset id="intake-approval-barcode"
+                  class="intake-approval-details intake-approval-nested"
+                  {% if not form.shown.barcode %}hidden disabled{% endif %}>
+            <label for="{{ form.new_resource_file_barcode.id_for_label }}">{{ form.new_resource_file_barcode.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+            {{ form.new_resource_file_barcode }}
+            {{ form.new_resource_file_barcode.errors }}
+            <p>The 12- or 13-digit UPC/EAN barcode on the physical copy's case.</p>
+        </fieldset>
+        <label class="intake-approval-choice">
+            {{ form.new_resource_file_has_no_barcode }}
+            <span>
+                {{ form.new_resource_file_has_no_barcode.label }}
+                <span class="intake-approval-meta">Y-Video will give it an internal barcode instead.</span>
+            </span>
+        </label>
+    </fieldset>
+    <fieldset class="intake-approval-step">
+        <legend>3. Confirm</legend>
+        {{ form.user_has_shown_proof_of_ownership.errors }}
+        <label class="intake-approval-choice">
+            {{ form.user_has_shown_proof_of_ownership }}
+            <span class="resource-intake-required-marker" aria-hidden="true">*</span> {{ form.user_has_shown_proof_of_ownership.label }}
+        </label>
+        <p>
+            Approving gives {{ intake_request.owner.get_full_name }} access to the resource and marks
+            their request approved.
+        </p>
+    </fieldset>
+    <progress id="intake-approval-progress"
+              max="100"
+              value="0"
+              aria-label="Upload progress"
+              hidden></progress>
+    <div class="row-flex">
+        <button type="submit" class="blue-button">Approve</button>
+        <button type="button"
+                class="white-button-with-border"
+                name="save_draft"
+                value="1"
+                hx-post="{% url 'approve_resource_intake_request' intake_request.pk %}"
+                hx-target="#intake-approval-save-status"
+                hx-disabled-elt="this"
+                aria-describedby="intake-approval-save-help">Save progress</button>
+        <a class="cancel-button" href="{% url 'resource_access_requests' %}">Cancel</a>
+    </div>
+    <p id="intake-approval-save-help" class="intake-approval-meta">
+        Save progress keeps your answers so you or another lab assistant can finish later. It does not keep
+        the media file or the physical copy confirmation.
+    </p>
+    <p id="intake-approval-save-status" role="status"></p>
+</form>
