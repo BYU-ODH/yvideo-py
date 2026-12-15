@@ -196,6 +196,9 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
     form.get_by_role("button", name="Save progress").click()
 
     expect(form.get_by_role("status")).to_contain_text("Progress saved")
+    expect(page.locator("#django-messages-container")).to_contain_text(
+        "Your progress was saved."
+    )
     expect(form.get_by_label("BYU call number")).to_be_enabled()
     form.get_by_role("link", name="Cancel").click()
     page.get_by_role("link", name="Continue request for Draft test film").click()

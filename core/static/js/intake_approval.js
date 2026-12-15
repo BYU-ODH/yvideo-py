@@ -1,3 +1,5 @@
+import { displayUserMessage } from "./utils.js";
+
 // Keeps the approval form showing only the parts that apply as the choices change.
 // The server renders the starting state, but the browser may restore earlier answers
 // on reload or Back without restoring what was hidden. Disabling a hidden section
@@ -108,6 +110,9 @@ content.addEventListener("htmx:confirm", async (event) => {
 content.addEventListener("htmx:afterRequest", (event) => {
   if (event.detail.successful) {
     showFailure("");
+    if (event.detail.elt.name === "save_draft") {
+      displayUserMessage("success", "Your progress was saved.");
+    }
   }
 });
 content.addEventListener("htmx:afterSwap", (event) => {
