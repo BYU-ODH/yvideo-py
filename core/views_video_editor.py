@@ -179,10 +179,21 @@ def video_editor(request, content):
         subtitle_tracks = subtitle_track_choices(content, request.user)
 
         available_overlay_choices = overlay_choices(content, request.user)
-
-        # Determine if user can edit the active overlay
         overlay = content.overlay
 
+        copy_overlay_disabled_reason = (
+            "" if available_overlay_choices else "No overlays exist for this video yet."
+        )
+        if any(c["overlay"] != overlay for c in available_overlay_choices):
+            use_existing_overlay_disabled_reason = ""
+        elif available_overlay_choices:
+            use_existing_overlay_disabled_reason = (
+                "The only overlay you can use is already on this video."
+            )
+        else:
+            use_existing_overlay_disabled_reason = copy_overlay_disabled_reason
+
+        # Determine if user can edit the active overlay
         can_edit = (
             overlay.can_be_edited_by(request.user) if overlay is not None else True
         )
@@ -220,6 +231,8 @@ def video_editor(request, content):
             **media_context,
             "allow_events": True,
             "available_overlays": available_overlay_choices,
+            "use_existing_overlay_disabled_reason": use_existing_overlay_disabled_reason,
+            "copy_overlay_disabled_reason": copy_overlay_disabled_reason,
             "overlay": overlay,
             "can_edit": can_edit,
             "can_administer_overlay": can_administer_overlay,
