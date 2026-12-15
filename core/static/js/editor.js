@@ -51,6 +51,10 @@ export class Editor {
     constructor() {
         this.video = document.querySelector('#video-player');
         this.duration = this.video.duration;
+        this.MIN_ZOOM_LEVEL = 1;
+        this.MIN_VIEWPORT_SECONDS = 5;
+        this.ZOOM_STEP_FACTOR = 1.5;
+        this.INITIAL_ZOOM_MAX_SECONDS = 120
         this.dragState = null;
         this.contentId = null;
         this.listenForNewItemCreation();
@@ -145,12 +149,11 @@ export class Editor {
         // Capture phase, so the player's bare-key seeking and Escape-to-deselect do not see it.
         document.addEventListener('keydown', this.handleResizeKeyDown.bind(this), true);
 
-        this.placeTrackItems();
         document.body.addEventListener('htmx:afterSettle', this.handleTrackItemPlacementAfterEvent.bind(this));
 
-        this.renderTickMarksAndLabels();
-        this.attachZoomListener();
         this.createtimelineScrubber();
+        this.setInitialZoomLevel(); // runs this.renderTickMarskAndLabels() so a call to that function isn't needed here anymore
+        this.attachZoomListener();
         this.attachTimelineListeners();
         this.attachVideoListeners();
         this.setupTracks();
@@ -2395,20 +2398,19 @@ export class Editor {
       this.placeTrackItems();
     }
 
-    attachZoomListener() {
-      const MIN_ZOOM_LEVEL = 1;
-      const MIN_VIEWPORT_SECONDS = 5;
-      const ZOOM_STEP_FACTOR = 1.5;
-
+    getMaxZoomLevel() {
       // Cap zoom so the visible window can shrink to a few seconds no matter
       // how long the video is, instead of a fixed zoom level that leaves long
       // videos unable to zoom in past several minutes of visible width.
-      const getMaxZoomLevel = () => Math.max(10, this.duration / MIN_VIEWPORT_SECONDS);
+      return Math.max(10, this.duration / this.MIN_VIEWPORT_SECONDS);
+    }
 
+    attachZoomListener() {
       const zoomInButton = document.getElementById("zoom-in-button");
       if (zoomInButton) {
         zoomInButton.addEventListener("click", () => {
-          this.zoomLevel = Math.min(getMaxZoomLevel(), this.zoomLevel * ZOOM_STEP_FACTOR);
+          this.zoomLevel = Math.min(this.getMaxZoomLevel(), this.zoomLevel * this.ZOOM_STEP_FACTOR);
+          console.log(this.zoomLevel);
           this.handleZoom();
         });
       }
@@ -2416,10 +2418,25 @@ export class Editor {
       const zoomOutButton = document.getElementById("zoom-out-button");
       if (zoomOutButton) {
         zoomOutButton.addEventListener("click", () => {
-          this.zoomLevel = Math.max(MIN_ZOOM_LEVEL, this.zoomLevel / ZOOM_STEP_FACTOR);
+          this.zoomLevel = Math.max(this.MIN_ZOOM_LEVEL, this.zoomLevel / this.ZOOM_STEP_FACTOR);
           this.handleZoom();
         });
       }
+    }
+
+    setInitialZoomLevel() {
+      const duration = this.video.duration;
+      const maxZoomLevel = this.getMaxZoomLevel();
+      let tempZoomLevel = this.zoomLevel;
+      let secondsShowing;
+      for (tempZoomLevel; tempZoomLevel < maxZoomLevel; tempZoomLevel *= this.ZOOM_STEP_FACTOR) {
+        secondsShowing = duration / tempZoomLevel;
+        if (secondsShowing <= this.INITIAL_ZOOM_MAX_SECONDS) {
+          break;
+        }
+      }
+      this.zoomLevel = tempZoomLevel;
+      this.handleZoom();
     }
 
     scrollTracksToPoint(scrollValue) {
