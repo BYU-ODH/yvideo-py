@@ -177,6 +177,18 @@ export class Editor {
         this.watchForSubtitleTrackAdding();
         this.watchForSubtitleTrackRemoval();
         this.watchForSubtitleTrackDeletion();
+
+        const pageUrl = new URL(window.location.href);
+        const preDefinedSeek = pageUrl.searchParams.get("videoTime");
+        if (preDefinedSeek !== null && this.video) {
+          const time = Number(preDefinedSeek);
+          if (preDefinedSeek.trim() && Number.isFinite(time)) {
+            this.seekVideoTo(time);
+          }
+          pageUrl.searchParams.delete("videoTime");
+          window.history.replaceState(window.history.state, "", pageUrl);
+        }
+
         this.checkForAndLoadSubtitleTrack();
         this.handleNoOverlay();
     }
@@ -2657,6 +2669,11 @@ export class Editor {
       if (!createResponse.ok) {
         displayUserMessage("error", "Failed to create new overlay");
         return;
+      }
+      if (this.video) {
+        const pageUrl = new URL(window.location.href);
+        pageUrl.searchParams.set("videoTime", this.video.currentTime);
+        window.history.replaceState(window.history.state, "", pageUrl);
       }
       window.location.reload();
     }

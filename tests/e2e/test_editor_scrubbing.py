@@ -35,6 +35,34 @@ def test_clicking_ticks_row_seeks_to_that_time(page, open_editor):
     assert _current_time(page) == pytest.approx(expected, abs=duration * 0.02)
 
 
+def test_creating_an_overlay_restores_the_playhead_after_reload(page, open_editor):
+    open_editor()
+    original_url = page.url
+    video = page.locator("#video-player")
+    video.evaluate("(video) => { video.currentTime = 3.5; }")
+    position = _current_time(page)
+    assert position == pytest.approx(3.5, abs=0.1)
+
+    page.locator("#overlay-menu-button").click()
+    page.locator("#open-overlay-options-modal").evaluate("(button) => button.click()")
+    page.locator("#overlay-view-create").click()
+    page.locator("#create-overlay-name").fill("Playback position test")
+    page.locator("#overlay-create-button").click()
+
+    expect(page.locator("#timeline-wrapper")).to_have_attribute(
+        "data-overlay-name", "Playback position test"
+    )
+    page.wait_for_function(
+        """(time) => {
+            const video = document.getElementById('video-player');
+            return !video.seeking && Math.abs(video.currentTime - time) < 0.1;
+        }""",
+        arg=position,
+        timeout=10_000,
+    )
+    expect(page).to_have_url(original_url)
+
+
 def test_clicking_empty_track_row_seeks(page, open_editor):
     open_editor()
 
