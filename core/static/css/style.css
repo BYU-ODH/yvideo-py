@@ -2563,7 +2563,7 @@ dialog .assignment-search-input {
     max-height: 10rem;
 }
 
-.add-youtube-video-error {
+.add-youtube-video-error, .content-title-error:not(:empty) {
     margin-top: 0.25rem;
     font-size: 0.85rem;
     color: #e74c3c;
