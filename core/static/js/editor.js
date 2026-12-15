@@ -2167,9 +2167,7 @@ export class Editor {
           })
         }
       };
-      const createItemButtons = document.getElementsByClassName("add-item-btn");
       const panelCreateItemButtons = document.getElementsByClassName("annotation-type-add-button");
-      assignListeners(createItemButtons);
       assignListeners(panelCreateItemButtons);
     }
 
