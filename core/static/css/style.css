@@ -2464,6 +2464,141 @@ dialog .assignment-search-input {
     position-anchor: auto;  /* eslint-disable-line css/use-baseline */
 }
 
+/* new resource request approval */
+.intake-approval-page {
+    max-width: 48rem;
+}
+
+#intake-approval-form h3 {
+    margin: 0 0 0.5rem;
+}
+
+.intake-approval-summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0;
+}
+
+.intake-approval-summary dt {
+    font-weight: 600;
+}
+
+.intake-approval-summary dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.intake-approval-step {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+
+    margin: 0;
+    padding: 0.75rem 1rem 1rem;
+    border: 1px solid var(--light-grey);
+    border-radius: var(--basic-border-radius);
+}
+
+.intake-approval-step > legend {
+    padding: 0 0.25rem;
+    font-weight: 600;
+}
+
+.intake-approval-step p {
+    margin: 0;
+}
+
+.intake-approval-details {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+
+    margin: 0 0 0 1.75rem;
+    padding: 0;
+    border: none;
+}
+
+.intake-approval-nested {
+    margin-left: 0;
+}
+
+.intake-approval-group {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.intake-approval-group > legend {
+    margin-bottom: 0.25rem;
+    padding: 0;
+    font-weight: 600;
+}
+
+.intake-approval-details[hidden],
+.intake-approval-choice[hidden] {
+    display: none;
+}
+
+.intake-approval-field {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.25rem;
+}
+
+.intake-approval-step input:not([type="checkbox"], [type="radio"]),
+.intake-approval-step select {
+    max-width: 320px;
+}
+
+.intake-approval-choice {
+    display: flex;
+    column-gap: 0.5rem;
+    align-items: flex-start;
+}
+
+.intake-approval-choice input {
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+}
+
+.intake-approval-choice > span {
+    display: flex;
+    flex-direction: column;
+}
+
+.intake-approval-meta {
+    font-size: 0.9rem;
+    color: var(--darker-grey);
+}
+
+.intake-approval-alert {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--red);
+    border-radius: 6px;
+
+    color: var(--dark-red);
+
+    background-color: var(--pale-red);
+}
+
+.intake-approval-notice {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--primary-blue);
+    border-radius: 6px;
+}
+
+#intake-approval-form .errorlist {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: var(--red);
+}
+
 /* content styles */
 #content-details-video-player, .player-page {
     width: min(100%, max(48vw, 40rem));
