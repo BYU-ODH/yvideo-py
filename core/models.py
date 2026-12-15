@@ -1855,9 +1855,9 @@ class CommentAnnotation(BaseAnnotation):
 
     text = models.TextField(default="This is where your comment will show")
     x = models.FloatField(default=0.0)
-    y = models.FloatField(default=0.0)
+    y = models.FloatField(default=50.0)
     width = models.FloatField(default=100.0)
-    font_size_in_rem = models.FloatField(default=1)
+    font_size_in_rem = models.FloatField(default=1.5)
     font_color = models.CharField(
         max_length=6, default="ffffff", validators=[validate_font_color]
     )
