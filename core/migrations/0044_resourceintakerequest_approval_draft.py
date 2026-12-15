@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('core', '0041_backfill_privilege_override_expiry'),
+        ('core', '0043_alter_commentannotation_font_size_in_rem_and_more'),
     ]
 
     operations = [
