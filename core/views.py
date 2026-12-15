@@ -1193,11 +1193,17 @@ def create_content(request, playlist):
             return forbidden(
                 "Projection masters are for the International Cinema booth only."
             )
-        content = Content.objects.create(
+        content, created = Content.objects.get_or_create(
             playlist=playlist,
             title=parsed_data["title"],
-            resource_file=resource_file,
+            defaults={"resource_file": resource_file},
         )
+        if not created:
+            return HttpResponse(
+                "This playlist already has a content with that title.",
+                status=409,
+                content_type="text/plain",
+            )
         messages.success(request, "Video added to playlist.")
         return thumbnail_editor_response("content_thumbnail_editor", content)
     except ResourceFile.DoesNotExist:
@@ -1252,7 +1258,7 @@ def create_content_from_youtube_url(request, playlist):
     except IntegrityError as e:
         logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "This playlist already has content with that title.", status=409
+            "This playlist already has a content with that title.", status=409
         )
     except Exception as e:
         logger.error(
@@ -1352,7 +1358,7 @@ def update_content_title(request, content):
         content,
         "title",
         item_label="content",
-        duplicate_message="This playlist already has content with that name.",
+        duplicate_message="This playlist already has a content with that title.",
         extra_update_fields=("updated_at",),
     )
     if error is not None:
