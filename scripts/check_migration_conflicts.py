@@ -1,8 +1,10 @@
-"""Warn when this branch adds a migration whose number main has also used since the branch point.
+"""Warn when this branch and main have both added migrations to the same app since the branch point.
 
+Either side's new migration becomes a leaf node, so Django will see conflicting migrations once they meet.
 Fetches main first, but only when this branch adds migrations, so most commits stay offline and fast.
 """
 
+from collections import defaultdict
 from pathlib import PurePosixPath
 import subprocess
 import sys
@@ -17,9 +19,17 @@ def git(*args):
 
 
 def added_migrations(*diff_args):
-    """Map (migrations dir, number) to each migration file added in the given diff."""
-    paths = git("diff", "--name-only", "--diff-filter=A", *diff_args, "--", MIGRATIONS)
-    return {(str(PurePosixPath(p).parent), PurePosixPath(p).name[:4]): p for p in paths}
+    return set(
+        git("diff", "--name-only", "--diff-filter=A", *diff_args, "--", MIGRATIONS)
+        or []
+    )
+
+
+def by_dir(paths):
+    grouped = defaultdict(list)
+    for p in sorted(paths):
+        grouped[str(PurePosixPath(p).parent)].append(p)
+    return grouped
 
 
 def fetch_main():
@@ -48,18 +58,19 @@ def main():
     if not fetch_main():
         print(f"Could not fetch main; comparing against a possibly stale {BASE}.")
     theirs = added_migrations(merge_base[0], BASE)
+    # Mid-merge, the index already holds main's migrations, which aren't ours.
+    ours = by_dir(ours - theirs)
+    theirs = by_dir(theirs)
 
-    clashes = sorted(
-        (ours[k], theirs[k])
-        for k in ours.keys() & theirs.keys()
-        if ours[k] != theirs[k]
-    )
+    clashes = sorted(ours.keys() & theirs.keys())
     if clashes:
         print(
-            f"WARNING: migration numbers also used on {BASE}. Merge it, then renumber or add a merge migration:"
+            f"WARNING: these apps also have new migrations on {BASE}. Merge it, then renumber or add a merge migration:"
         )
-        for mine, other in clashes:
-            print(f"  {mine}  vs  {other}")
+        for d in clashes:
+            print(f"  {d}")
+            print(f"    this branch: {', '.join(ours[d])}")
+            print(f"    {BASE}: {', '.join(theirs[d])}")
     return 0
 
 
