@@ -2305,21 +2305,19 @@ export class Editor {
       const visibleTimeline = this.timelineTicksContent;
       if (!totalTimeline || !visibleTimeline) return;
 
-      const totalScrollableWidth = totalTimeline.getBoundingClientRect().width;
-      const windowWidth = visibleTimeline.getBoundingClientRect().width;
-      const scrollLeft = visibleTimeline.scrollLeft;
-
+      const contentWidth = totalTimeline.getBoundingClientRect().width;
+      const duration = this.video.duration;
       this.scrubberBounds = {
-        windowWidth,
-        leftTime: this.video.duration * (scrollLeft / totalScrollableWidth),
-        rightTime: this.video.duration * ((scrollLeft + windowWidth) / totalScrollableWidth),
+        contentWidth,
+        pixelsPerSecond: duration > 0 ? contentWidth / duration : 0,
+        windowWidth: visibleTimeline.getBoundingClientRect().width,
+        scrollLeft: visibleTimeline.scrollLeft,
+        maxScrollLeft: Math.max(0, visibleTimeline.scrollWidth - visibleTimeline.clientWidth),
       };
     }
 
-    // Position the scrubber from the cached bounds and the current time. Uses a
-    // composited transform and performs no layout reads, so it is cheap enough
-    // to run every animation frame during playback.
-    paintScrubber() {
+    // Use cached dimensions to scroll and paint in the same animation frame.
+    paintScrubber({ followPlayback = false } = {}) {
       if (!this.scrubberBounds || !this.editorScrubber) return;
       // During a drag preview the video shows the dragged edge's frame, but the playhead stays parked.
       let time = this.video.currentTime;
@@ -2328,23 +2326,21 @@ export class Editor {
       } else if (this.isDragging || this.scrubSeekInFlight) {
         time = this.scrubTarget;
       }
+      const bounds = this.scrubberBounds;
+      const playheadX = time * bounds.pixelsPerSecond;
+      const nextScrollLeft = Math.min(playheadX - bounds.windowWidth, bounds.maxScrollLeft);
+      if (followPlayback && nextScrollLeft - bounds.scrollLeft >= 1 &&
+          !this.video.paused && !this.video.seeking && !this.isDragging &&
+          !this.dragPreview && !this.scrubSeekInFlight) {
+        this.scrollTracksToPoint(nextScrollLeft, bounds);
+      }
       this.editorScrubber.style.transform = `translateX(${this.scrubberOffsetFor(time)}px)`;
     }
 
     // Pixel offset of a time within the visible timeline window, pinned to its edges.
     scrubberOffsetFor(time) {
-      const { windowWidth, leftTime, rightTime } = this.scrubberBounds;
-      const span = rightTime - leftTime;
-
-      let ratio;
-      if (span <= 0 || time <= leftTime) {
-        ratio = 0;
-      } else if (time >= rightTime) {
-        ratio = 1;
-      } else {
-        ratio = (time - leftTime) / span;
-      }
-      return ratio * windowWidth;
+      const { windowWidth, pixelsPerSecond, scrollLeft } = this.scrubberBounds;
+      return Math.max(0, Math.min(windowWidth, time * pixelsPerSecond - scrollLeft));
     }
 
     /* DRAG PREVIEW (#443)
@@ -2445,25 +2441,26 @@ export class Editor {
       this.scrollTracksToPoint((time / this.video.duration) * contentWidth - viewportWidth / 2);
     }
 
-    scrollTracksToPoint(scrollValue) {
+    scrollTracksToPoint(scrollValue, bounds) {
       const tracksToAdjust = document.getElementsByClassName("timeline-track-row-right");
       const tickMarksWrapper = this.timelineTicksContent;
       // Tracks copy the ruler's clamped offset rather than scrollValue, so a track whose item
       // overhangs its end (e.g. a pause near the end of the video) can't scroll past the ruler.
       tickMarksWrapper.scrollLeft = scrollValue;
       this.timelineScrollLeft = tickMarksWrapper.scrollLeft;
+      if (this.scrubberBounds) this.scrubberBounds.scrollLeft = this.timelineScrollLeft;
       for (let track of tracksToAdjust) {
         track.scrollLeft = this.timelineScrollLeft;
       }
 
-      const contentWidth = this.tickMarksContainer?.getBoundingClientRect().width;
+      const contentWidth = bounds?.contentWidth ?? this.tickMarksContainer?.getBoundingClientRect().width;
       if (contentWidth > 0) {
-        this.timelineScrollRatio = tickMarksWrapper.scrollLeft / contentWidth;
+        this.timelineScrollRatio = this.timelineScrollLeft / contentWidth;
       }
       if (this.zoomSliderInput) {
-        const maxScrollLeft = tickMarksWrapper.scrollWidth - tickMarksWrapper.clientWidth;
+        const maxScrollLeft = bounds?.maxScrollLeft ?? (tickMarksWrapper.scrollWidth - tickMarksWrapper.clientWidth);
         this.zoomSliderInput.value = maxScrollLeft > 0
-          ? (tickMarksWrapper.scrollLeft / maxScrollLeft) * 100
+          ? (this.timelineScrollLeft / maxScrollLeft) * 100
           : 0;
       }
     }
@@ -2672,9 +2669,8 @@ export class Editor {
             this.adjustScrubberPosition();
         });
         this.adjustScrubberPosition();
-        // During playback, interpolate every animation frame for smooth motion
-        // (shared mechanism with AnnotationPlayer's progress scrubber).
-        animateDuringPlayback(this.video, () => this.paintScrubber());
+        // Follow and position the playhead every frame for smooth playback scrolling.
+        animateDuringPlayback(this.video, () => this.paintScrubber({ followPlayback: true }));
     }
 
     watchAndHandleOverlayMenuOpen() {
