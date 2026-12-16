@@ -5,7 +5,6 @@ from django.db.models import Q
 from core.legacy_migration.bulk_import import BulkImportError
 from core.legacy_migration.bulk_import import LegacyBulkImporter
 from core.legacy_migration.io_limits import lower_process_priority
-from core.legacy_migration.sharing import detect_languages
 from core.models import User
 
 
@@ -174,12 +173,25 @@ class Command(BaseCommand):
         )
 
     def _report_subtitle_languages(self, importer):
-        detection, skipped = detect_languages(importer.subtitle_language_texts())
-        if skipped:
+        if importer.detection_skipped:
             self.stdout.write(
-                self.style.WARNING(f"Subtitle language suggestions skipped: {skipped}")
+                self.style.WARNING(
+                    "Subtitle language detection skipped, so no tracks were "
+                    f"relabelled: {importer.detection_skipped}"
+                )
             )
-        flags = importer.subtitle_language_flags(detection)
+        if importer.relabelled:
+            self.stdout.write(
+                f"{len(importer.relabelled)} subtitle track(s) had the legacy default "
+                "label and were relabelled with their detected language:\n"
+                + "\n".join(
+                    f"  subtitle {track['id']} on {track['editor']} (legacy content "
+                    f"{track['legacy_content']}): {track['from']} -> {track['to']} "
+                    f"({track['confidence']} confidence)"
+                    for track in importer.relabelled
+                )
+            )
+        flags = importer.subtitle_language_flags()
         if not flags:
             return
         lines = []

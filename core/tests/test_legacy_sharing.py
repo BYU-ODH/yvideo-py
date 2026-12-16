@@ -7,6 +7,7 @@ from django.core.management import call_command
 from django.test import TransactionTestCase
 
 from core.factories import LanguageFactory
+from core.models import Clip
 from core.models import Content
 from core.models import Overlay
 from core.models import Subtitle
@@ -73,7 +74,7 @@ class LegacySharingTests(TransactionTestCase):
         output = StringIO()
         detection = {"supported": ["en", "es"], "detected": detected or {}}
         with mock.patch(
-            "core.management.commands.import_legacy_data.detect_languages",
+            "core.legacy_migration.bulk_import.detect_languages",
             return_value=(detection, None),
         ):
             call_command(
@@ -154,6 +155,44 @@ class LegacySharingTests(TransactionTestCase):
             output,
         )
         self.assertIn("subtitle s2 on", output)
+
+    def test_tracks_with_the_legacy_default_label_get_their_detected_language(self):
+        LanguageFactory(bcp47="en", language="English")
+        LanguageFactory(bcp47="cak", language="Cakchiquel")
+        unplaceable = [{"start": 1.0, "end": 2.0, "text": "..."}]
+        with sqlite3.connect(self.source) as db:
+            add_content(db, "k1", "c1", "2021-01-01")
+            add_subtitle(db, "s1", "k1", "Cakchiquel", CUES)
+            add_subtitle(db, "s2", "k1", "Cakchiquel", unplaceable)
+
+        detected = {"s1": {"iso639_1": "en", "iso639_3": "eng", "confidence": 0.95}}
+        output = self.import_source(detected)
+
+        self.assertEqual(
+            sorted(Subtitle.objects.values_list("language__language", flat=True)),
+            ["Cakchiquel", "English"],
+        )
+        self.assertIn("Cakchiquel -> English (high confidence)", output)
+        self.assertIn("labelled 'Cakchiquel': no suggestion", output)
+
+    def test_untitled_clips_are_numbered_in_chronological_order(self):
+        with sqlite3.connect(self.source) as db:
+            add_content(db, "k1", "c1", "2021-01-01")
+            clips = [
+                {"start": 50, "end": 60, "title": ""},
+                {"start": 5, "end": 10},
+                {"start": 20, "end": 30, "title": "Opening"},
+            ]
+            # Legacy stored some clip lists as objects keyed by position.
+            keyed = {str(index): clip for index, clip in enumerate(clips)}
+            db.execute("UPDATE contents SET clips = ?", (json.dumps(keyed),))
+
+        self.import_source()
+
+        self.assertEqual(
+            list(Clip.objects.order_by("start_time").values_list("name", flat=True)),
+            ["Clip 1", "Opening", "Clip 2"],
+        )
 
     def test_a_file_path_used_by_two_resources_is_reported(self):
         with sqlite3.connect(self.source) as db:

@@ -45,10 +45,11 @@ from .legacy_roles import map_legacy_collection_role
 from .models import LegacySourceMap
 from .parsers import LEGACY_URL_ONLY_RESOURCE_ID
 from .parsers import map_legacy_media_type
-from .sharing import HIGH_CONFIDENCE
+from .sharing import DEFAULT_LABEL_CODES
 from .sharing import confidence_level
 from .sharing import describe_overlay_difference
 from .sharing import describe_subtitle_difference
+from .sharing import detect_languages
 from .sharing import detected_code
 from .sharing import overlay_items
 from .sharing import subtitle_cues
@@ -204,6 +205,10 @@ class LegacyBulkImporter:
         self.shared_overlays = {}
         self.shared_subtitles = {}
         self.subtitle_entries = []
+        self.language_guesses = {}
+        self.supported_languages = set()
+        self.detection_skipped = None
+        self.relabelled = []
         self.shared = []
         self.near_misses = []
         self.duplicate_files = []
@@ -244,6 +249,7 @@ class LegacyBulkImporter:
             self._filter_excluded_owned_collections()
             self._filter_unreferenced_resources()
             self._expand_course_sections()
+            self._detect_subtitle_languages()
             with transaction.atomic(durable=True):
                 self._transfer()
                 self._assign_shared_owners()
@@ -1073,13 +1079,18 @@ class LegacyBulkImporter:
                     event.get("title") or event.get("label") or event.get("type", "")
                 )
                 event["title"] = str(label)[:255]
-            for index, clip in enumerate(clips):
-                label = (
-                    clip.get("title")
-                    or clip.get("label")
-                    or f"{target.title} Clip {index + 1}"
-                )
-                clip["title"] = str(label)[:255]
+            untitled = sorted(
+                (
+                    clip
+                    for clip in clips
+                    if not (clip.get("title") or clip.get("label"))
+                ),
+                key=lambda clip: float(clip.get("start") or 0),
+            )
+            for number, clip in enumerate(untitled, start=1):
+                clip["title"] = f"Clip {number}"
+            for clip in clips:
+                clip["title"] = str(clip.get("title") or clip["label"])[:255]
             group_key = (target.resource.pk, json.dumps(items, sort_keys=True))
             shared = self.shared_overlays.get(group_key)
             if shared is None:
@@ -1137,6 +1148,9 @@ class LegacyBulkImporter:
                     remaining = remaining[1:].lstrip()
         if events is None:
             return []
+        if isinstance(events, dict) and all(str(key).isdigit() for key in events):
+            # Legacy saved some clip lists as objects keyed by position.
+            events = [events[key] for key in sorted(events, key=int)]
         if isinstance(events, dict):
             events = [events]
         if not isinstance(events, list) or any(
@@ -1173,6 +1187,23 @@ class LegacyBulkImporter:
                 "expected exactly one matching Language record."
             )
         language = languages[0]
+        guess = self.language_guesses.get(subtitle_cues(row["content"]))
+        if language.bcp47 in DEFAULT_LABEL_CODES and guess is not None:
+            detected = Language.objects.filter(
+                bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
+            ).first()
+            if detected is not None:
+                self.relabelled.append(
+                    {
+                        "id": row["id"],
+                        "from": language.language,
+                        "to": detected.language,
+                        "confidence": confidence_level(guess["confidence"], True),
+                        "editor": reverse("video_editor", args=[content.pk]),
+                        "legacy_content": row["content_id"],
+                    }
+                )
+                language = detected
         owner = content.playlist.owner
         cues = self._add_subtitle_entry(row, content, language)
         group_key = (content.resource.pk, language.pk, cues)
@@ -1212,7 +1243,7 @@ class LegacyBulkImporter:
         self.subtitle_entries.append(
             {
                 "id": row["id"],
-                "label": (row["language"] or "").strip(),
+                "label": language.language if language else "",
                 "bcp47": language.bcp47 if language else None,
                 "cues": cues,
                 "resource_pk": content.resource.pk,
@@ -1327,36 +1358,53 @@ class LegacyBulkImporter:
         groups = defaultdict(list)
         for entry in self.subtitle_entries:
             groups[(entry["resource_pk"], entry["cues"])].append(entry)
-        return {entries[0]["id"]: entries for entries in groups.values()}
+        return groups.values()
 
-    def subtitle_language_texts(self):
-        """Text to detect, once per set of identical cues on a resource."""
-        return {
-            identifier: subtitle_text(entries[0]["cues"])
-            for identifier, entries in self._subtitle_cue_groups().items()
+    def _detect_subtitle_languages(self):
+        """Guess the language of each distinct set of subtitle cues."""
+        self.context = "subtitle language detection"
+        first_with_cues = {}
+        for identifier, row in self.rows["subtitles"].items():
+            first_with_cues.setdefault(subtitle_cues(row["content"]), identifier)
+        texts = {
+            identifier: subtitle_text(cues)
+            for cues, identifier in first_with_cues.items()
+            if subtitle_text(cues).strip()
+        }
+        detection, self.detection_skipped = detect_languages(texts)
+        if detection is None:
+            return
+        self.supported_languages = set(detection["supported"])
+        self.language_guesses = {
+            cues: detection["detected"][identifier]
+            for cues, identifier in first_with_cues.items()
+            if identifier in detection["detected"]
         }
 
-    def subtitle_language_flags(self, detection):
+    def subtitle_language_flags(self):
         """Subtitle tracks whose language label looks wrong, with a suggested label.
 
-        Identical cues labelled differently, a blank label, or a label that
-        disagrees with the detected language all get flagged.
+        Identical cues labelled differently, a blank label, a label the detector
+        can't recognize, or a label that disagrees with the detected language all
+        get flagged.
         """
-        supported = set((detection or {}).get("supported", []))
-        detected = (detection or {}).get("detected", {})
+        supported = self.supported_languages
         flags = []
-        for identifier, entries in self._subtitle_cue_groups().items():
+        for entries in self._subtitle_cue_groups():
             labels = {entry["label"] for entry in entries}
-            guess = detected.get(identifier)
+            guess = self.language_guesses.get(entries[0]["cues"])
             label_codes = {entry["bcp47"] for entry in entries if entry["bcp47"]}
-            labels_supported = label_codes <= supported
-            disagrees = (
-                guess is not None
-                and any(detected_code(guess, code) != code for code in label_codes)
-                and (labels_supported or guess["confidence"] >= HIGH_CONFIDENCE)
+            labels_supported = not supported or label_codes <= supported
+            disagrees = guess is not None and any(
+                detected_code(guess, code) != code for code in label_codes
             )
             resolved = {entry["bcp47"] or "" for entry in entries}
-            if len(resolved) < 2 and "" not in resolved and not disagrees:
+            if (
+                len(resolved) < 2
+                and "" not in resolved
+                and labels_supported
+                and not disagrees
+            ):
                 continue
             suggestion = None
             if guess is not None:
@@ -1365,7 +1413,10 @@ class LegacyBulkImporter:
                 ).first()
                 suggestion = (
                     language.language if language else guess["iso639_3"],
-                    confidence_level(guess["confidence"], labels_supported),
+                    confidence_level(
+                        guess["confidence"],
+                        label_codes - DEFAULT_LABEL_CODES <= supported,
+                    ),
                 )
             flags.append(
                 {

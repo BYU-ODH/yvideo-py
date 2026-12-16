@@ -25,9 +25,8 @@ def codes(language):
 
 def main():
     texts = json.load(sys.stdin)
-    detector = (
-        LanguageDetectorBuilder.from_all_languages().with_low_accuracy_mode().build()
-    )
+    # Low-accuracy mode confidently misreads long English text as e.g. Esperanto.
+    detector = LanguageDetectorBuilder.from_all_languages().build()
     detected = {}
     for identifier, text in texts.items():
         values = detector.compute_language_confidence_values(text)
