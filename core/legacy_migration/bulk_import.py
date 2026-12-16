@@ -4,6 +4,7 @@ from collections import Counter
 from collections import defaultdict
 from contextlib import closing
 import datetime
+import itertools
 import json
 import math
 from pathlib import Path
@@ -15,6 +16,7 @@ from django.db import connection
 from django.db import transaction
 from django.db.models import Model
 from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -43,6 +45,14 @@ from .legacy_roles import map_legacy_collection_role
 from .models import LegacySourceMap
 from .parsers import LEGACY_URL_ONLY_RESOURCE_ID
 from .parsers import map_legacy_media_type
+from .sharing import HIGH_CONFIDENCE
+from .sharing import confidence_level
+from .sharing import describe_overlay_difference
+from .sharing import describe_subtitle_difference
+from .sharing import detected_code
+from .sharing import overlay_items
+from .sharing import subtitle_cues
+from .sharing import subtitle_text
 from .sql_dump import iter_postgres_copy_rows
 
 # Keep the source scope explicit: do not import Django's old auth_user table.
@@ -159,6 +169,10 @@ _LEGACY_ZONE_MINUTES = {
 }
 
 
+# Handlers return created=None for a row that joined a shared object.
+OUTCOMES = {True: "created", False: "reused", None: "shared"}
+
+
 class BulkImportError(ValueError):
     pass
 
@@ -178,13 +192,21 @@ class LegacyBulkImporter:
         self.users_by_netid = defaultdict(list)
         self.source_files_by_version = defaultdict(list)
         self.counts = {
-            name: {"created": 0, "reused": 0, "deleted": 0, "skipped": 0}
+            name: {"created": 0, "reused": 0, "shared": 0, "deleted": 0, "skipped": 0}
             for name in REQUIRED_COLUMNS
         }
         self.skipped_users = {}
         self.unusable_url_contents = []
         self.untitled_youtube_videos = set()
         self._overlay_has_retired_column = None
+        # Contents whose overlay or subtitle track is identical on the same
+        # resource share one, keyed by resource and the normalized items or cues.
+        self.shared_overlays = {}
+        self.shared_subtitles = {}
+        self.subtitle_entries = []
+        self.shared = []
+        self.near_misses = []
+        self.duplicate_files = []
         self.context = "configuration"
 
     def run(self):
@@ -224,6 +246,9 @@ class LegacyBulkImporter:
             self._expand_course_sections()
             with transaction.atomic(durable=True):
                 self._transfer()
+                self._assign_shared_owners()
+                self._find_near_misses()
+                self._find_duplicate_files()
                 self._write_cleaned_dept_map()
                 if not self.commit:
                     transaction.set_rollback(True)
@@ -542,6 +567,10 @@ class LegacyBulkImporter:
                     row["content_id"] not in self.objects["contents"]
                     or not (row["language"] or "").strip()
                 ):
+                    if row["content_id"] in self.objects["contents"]:
+                        self._add_subtitle_entry(
+                            row, self.objects["contents"][row["content_id"]], None
+                        )
                     self.counts[table]["skipped"] += 1
                     continue
                 if table in {"user_collections_assoc", "resource_access"} and (
@@ -568,7 +597,7 @@ class LegacyBulkImporter:
                             "media_pending": table in {"files", "subtitles"},
                         },
                     )
-                    self.counts[table]["created" if created else "reused"] += 1
+                    self.counts[table][OUTCOMES[created]] += 1
                     if created:
                         self._timestamps(target, row)
                 else:
@@ -1038,6 +1067,7 @@ class LegacyBulkImporter:
                     raise BulkImportError(
                         f"Unsupported tool type: {event.get('type')!r}"
                     )
+            items = overlay_items(annotations, clips)
             for event in annotations:
                 label = (
                     event.get("title") or event.get("label") or event.get("type", "")
@@ -1050,22 +1080,35 @@ class LegacyBulkImporter:
                     or f"{target.title} Clip {index + 1}"
                 )
                 clip["title"] = str(label)[:255]
-            # Overlay names are unique per resource/owner, not per playlist.
-            overlay = self._create_overlay(
-                name=self._name(
-                    Overlay.objects.filter(
-                        resource=target.resource, owner=playlist.owner
+            group_key = (target.resource.pk, json.dumps(items, sort_keys=True))
+            shared = self.shared_overlays.get(group_key)
+            if shared is None:
+                # Overlay names are unique per resource/owner, not per playlist.
+                overlay = self._create_overlay(
+                    name=self._name(
+                        Overlay.objects.filter(
+                            resource=target.resource, owner=playlist.owner
+                        ),
+                        "name",
+                        f"Imported {target.title} Overlay",
+                        row["id"],
+                        255,
                     ),
-                    "name",
-                    f"Imported {target.title} Overlay",
-                    row["id"],
-                    255,
-                ),
-                resource=target.resource,
-                owner=playlist.owner,
-            )
+                    resource=target.resource,
+                    owner=playlist.owner,
+                )
+                import_annotations(overlay, target, annotations, clips)
+                self.shared_overlays[group_key] = {
+                    "target": overlay,
+                    "items": items,
+                    "content": target,
+                    "legacy_id": row["id"],
+                }
+            else:
+                overlay = shared["target"]
+                target.overlay = overlay
+                target.save(update_fields=["overlay", "updated_at"])
             self.record("overlay", str(target.pk), overlay, {})
-            import_annotations(overlay, target, annotations, clips)
         return target, True
 
     @staticmethod
@@ -1131,6 +1174,12 @@ class LegacyBulkImporter:
             )
         language = languages[0]
         owner = content.playlist.owner
+        cues = self._add_subtitle_entry(row, content, language)
+        group_key = (content.resource.pk, language.pk, cues)
+        shared = self.shared_subtitles.get(group_key)
+        if shared is not None:
+            content.subtitle_tracks.add(shared["target"])
+            return shared["target"], None
 
         target = Subtitle(
             resource=content.resource,
@@ -1150,7 +1199,186 @@ class LegacyBulkImporter:
         target.subtitles_file.name = ""
         subtitle = self._save(target)
         content.subtitle_tracks.add(subtitle)
+        self.shared_subtitles[group_key] = {
+            "target": subtitle,
+            "items": cues,
+            "content": content,
+            "legacy_id": row["id"],
+        }
         return subtitle, True
+
+    def _add_subtitle_entry(self, row, content, language):
+        cues = subtitle_cues(row["content"])
+        self.subtitle_entries.append(
+            {
+                "id": row["id"],
+                "label": (row["language"] or "").strip(),
+                "bcp47": language.bcp47 if language else None,
+                "cues": cues,
+                "resource_pk": content.resource.pk,
+                "resource": content.resource.name,
+                "editor": reverse("video_editor", args=[content.pk]),
+                "legacy_content": row["content_id"],
+            }
+        )
+        return cues
+
+    @staticmethod
+    def _user_label(user):
+        name = user.get_full_name()
+        return (
+            f"{name} ({user.netid})" if name and user.netid else name or user.username
+        )
+
+    def _assign_shared_owners(self):
+        """Give each shared overlay or subtitle to the owner of its oldest content."""
+        self.context = "shared overlays and subtitles"
+        for kind, groups in (
+            ("overlay", self.shared_overlays),
+            ("subtitles", self.shared_subtitles),
+        ):
+            for group in groups.values():
+                target = group["target"]
+                contents = list(
+                    target.contents.select_related("playlist__owner").order_by(
+                        "created_at", "pk"
+                    )
+                )
+                if len(contents) < 2:
+                    continue
+                owner = contents[0].playlist.owner
+                if target.owner_id != owner.pk:
+                    siblings = type(target).objects.filter(
+                        resource=target.resource, owner=owner
+                    )
+                    if isinstance(target, Subtitle):
+                        siblings = siblings.filter(language=target.language)
+                    target.name = self._name(
+                        siblings, "name", target.name, group["legacy_id"], 255
+                    )
+                    target.owner = owner
+                    target.save(update_fields=["name", "owner", "updated_at"])
+                owner_label = self._user_label(owner)
+                self.shared.append(
+                    {
+                        "kind": kind,
+                        "name": target.name,
+                        "resource": target.resource.name,
+                        "owner": owner_label,
+                        "read_only": sorted(
+                            {self._user_label(c.playlist.owner) for c in contents}
+                            - {owner_label}
+                        ),
+                        "videos": len(contents),
+                    }
+                )
+
+    def _find_near_misses(self):
+        """Pairs of overlays or subtitle tracks on one resource that differ only slightly."""
+        self.context = "near-identical overlays and subtitles"
+        candidates = defaultdict(list)
+        for (resource_pk, _), group in self.shared_overlays.items():
+            candidates[("overlay", resource_pk)].append(group)
+        for (resource_pk, language_pk, _), group in self.shared_subtitles.items():
+            candidates[("subtitles", resource_pk, language_pk)].append(group)
+        for (kind, *_), groups in candidates.items():
+            describe = (
+                describe_overlay_difference
+                if kind == "overlay"
+                else describe_subtitle_difference
+            )
+            for first, second in itertools.combinations(groups, 2):
+                difference = describe(first["items"], second["items"])
+                if difference:
+                    self.near_misses.append(
+                        {
+                            "kind": kind,
+                            "resource": first["target"].resource.name,
+                            "difference": difference,
+                            "pair": [
+                                (
+                                    reverse("video_editor", args=[g["content"].pk]),
+                                    g["legacy_id"],
+                                )
+                                for g in (first, second)
+                            ],
+                        }
+                    )
+
+    def _find_duplicate_files(self):
+        """Legacy files in different resources that point at the same media file."""
+        self.context = "duplicate legacy files"
+        resources_by_path = defaultdict(set)
+        for identifier in self.objects["files"]:
+            row = self.rows["files"][identifier]
+            path = (row["filepath"] or "").strip()
+            if path:
+                resources_by_path[path].add(row["resource_id"])
+        self.duplicate_files = [
+            (
+                path,
+                sorted(self.objects["resources"][r].name for r in resource_ids),
+            )
+            for path, resource_ids in sorted(resources_by_path.items())
+            if len(resource_ids) > 1
+        ]
+
+    def _subtitle_cue_groups(self):
+        groups = defaultdict(list)
+        for entry in self.subtitle_entries:
+            groups[(entry["resource_pk"], entry["cues"])].append(entry)
+        return {entries[0]["id"]: entries for entries in groups.values()}
+
+    def subtitle_language_texts(self):
+        """Text to detect, once per set of identical cues on a resource."""
+        return {
+            identifier: subtitle_text(entries[0]["cues"])
+            for identifier, entries in self._subtitle_cue_groups().items()
+        }
+
+    def subtitle_language_flags(self, detection):
+        """Subtitle tracks whose language label looks wrong, with a suggested label.
+
+        Identical cues labelled differently, a blank label, or a label that
+        disagrees with the detected language all get flagged.
+        """
+        supported = set((detection or {}).get("supported", []))
+        detected = (detection or {}).get("detected", {})
+        flags = []
+        for identifier, entries in self._subtitle_cue_groups().items():
+            labels = {entry["label"] for entry in entries}
+            guess = detected.get(identifier)
+            label_codes = {entry["bcp47"] for entry in entries if entry["bcp47"]}
+            labels_supported = label_codes <= supported
+            disagrees = (
+                guess is not None
+                and any(detected_code(guess, code) != code for code in label_codes)
+                and (labels_supported or guess["confidence"] >= HIGH_CONFIDENCE)
+            )
+            resolved = {entry["bcp47"] or "" for entry in entries}
+            if len(resolved) < 2 and "" not in resolved and not disagrees:
+                continue
+            suggestion = None
+            if guess is not None:
+                language = Language.objects.filter(
+                    bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
+                ).first()
+                suggestion = (
+                    language.language if language else guess["iso639_3"],
+                    confidence_level(guess["confidence"], labels_supported),
+                )
+            flags.append(
+                {
+                    "resource": entries[0]["resource"],
+                    "labels": sorted(labels),
+                    "subtitles": [
+                        (entry["id"], entry["editor"], entry["legacy_content"])
+                        for entry in entries
+                    ],
+                    "suggestion": suggestion,
+                }
+            )
+        return flags
 
     def _collection_access(self, row):
         user = self._user_by_netid(row["username"])

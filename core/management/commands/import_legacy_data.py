@@ -5,6 +5,7 @@ from django.db.models import Q
 from core.legacy_migration.bulk_import import BulkImportError
 from core.legacy_migration.bulk_import import LegacyBulkImporter
 from core.legacy_migration.io_limits import lower_process_priority
+from core.legacy_migration.sharing import detect_languages
 from core.models import User
 
 
@@ -58,9 +59,15 @@ class Command(BaseCommand):
             if importer is not None and importer.dept_map_written:
                 self.stdout.write(f"Department map written: {importer.dept_map_path}")
         for table, totals in counts.items():
+            shared = (
+                f"{totals['shared']} joined an identical copy, "
+                if totals["shared"]
+                else ""
+            )
             self.stdout.write(
                 f"{table}: {totals['created']} created, {totals['reused']} reused, "
-                f"{totals['deleted']} soft-deleted excluded, {totals['skipped']} filtered out"
+                f"{shared}{totals['deleted']} soft-deleted excluded, "
+                f"{totals['skipped']} filtered out"
             )
         self.stdout.write(
             "New source mappings retain legacy-only fields in metadata, not as app behavior. "
@@ -76,6 +83,10 @@ class Command(BaseCommand):
         self._warn_users_without_netid()
         self._warn_unusable_url_contents(importer.unusable_url_contents)
         self._warn_untitled_youtube_videos(importer.untitled_youtube_videos)
+        self._report_shared(importer.shared)
+        self._report_near_misses(importer.near_misses)
+        self._report_subtitle_languages(importer)
+        self._report_duplicate_files(importer.duplicate_files)
         self.stdout.write(
             self.style.SUCCESS(
                 "Import committed. Run import_legacy_media to transfer files and subtitles."
@@ -122,5 +133,85 @@ class Command(BaseCommand):
                     f"{len(video_ids)} YouTube video(s) are named 'Untitled' because "
                     "YouTube didn't return their title (unreachable, private, or "
                     "removed): " + ", ".join(sorted(video_ids))
+                )
+            )
+
+    def _report_shared(self, shared):
+        if not shared:
+            return
+        lines = []
+        for group in shared:
+            line = (
+                f"  {group['kind']} {group['name']!r} on {group['resource']!r} "
+                f"({group['videos']} videos): owner {group['owner']}"
+            )
+            if group["read_only"]:
+                line += "; read-only for " + ", ".join(group["read_only"])
+            lines.append(line)
+        self.stdout.write(
+            f"{len(shared)} overlay(s)/subtitle track(s) are shared by videos that had "
+            "identical copies. Each belongs to the owner of the oldest video; other "
+            "owners can copy it but not edit it:\n" + "\n".join(lines)
+        )
+
+    def _report_near_misses(self, near_misses):
+        if not near_misses:
+            return
+        self.stdout.write(
+            self.style.WARNING(
+                f"{len(near_misses)} pair(s) of nearly identical overlays/subtitle "
+                "tracks were kept separate; merge them by hand if appropriate:\n"
+                + "\n".join(
+                    f"  {pair['kind']} on {pair['resource']!r}: "
+                    + " and ".join(
+                        f"{path} (legacy {legacy_id})"
+                        for path, legacy_id in pair["pair"]
+                    )
+                    + f": {pair['difference']}"
+                    for pair in near_misses
+                )
+            )
+        )
+
+    def _report_subtitle_languages(self, importer):
+        detection, skipped = detect_languages(importer.subtitle_language_texts())
+        if skipped:
+            self.stdout.write(
+                self.style.WARNING(f"Subtitle language suggestions skipped: {skipped}")
+            )
+        flags = importer.subtitle_language_flags(detection)
+        if not flags:
+            return
+        lines = []
+        for flag in flags:
+            labels = ", ".join(repr(label) for label in flag["labels"])
+            suggestion = (
+                "looks like {} ({} confidence)".format(*flag["suggestion"])
+                if flag["suggestion"]
+                else "no suggestion"
+            )
+            lines.append(f"  {flag['resource']!r} labelled {labels}: {suggestion}")
+            lines.extend(
+                f"    subtitle {subtitle_id} on {path} (legacy content {legacy_content})"
+                for subtitle_id, path, legacy_content in flag["subtitles"]
+            )
+        self.stdout.write(
+            self.style.WARNING(
+                f"{len(flags)} subtitle track(s) may have the wrong language label "
+                "(blank labels are not imported):\n" + "\n".join(lines)
+            )
+        )
+
+    def _report_duplicate_files(self, duplicates):
+        if duplicates:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(duplicates)} legacy file path(s) belong to more than one "
+                    "resource, so their videos can't share overlays or subtitles; "
+                    "consider merging the resources:\n"
+                    + "\n".join(
+                        f"  {path}: " + ", ".join(repr(name) for name in names)
+                        for path, names in duplicates
+                    )
                 )
             )
