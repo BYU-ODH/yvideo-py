@@ -9,10 +9,13 @@ from django.utils import timezone
 from core.legacy_migration.models import LegacySourceMap
 from core.models import Content
 from core.models import Playlist
+from core.models import PlaylistRole
+from core.models import PlaylistUserAccess
 from core.models import PrivilegeLevel
 from core.models import Resource
 from core.models import ResourceAccess
 from core.models import ResourceFile
+from core.models import User
 from core.testing import make_legacy_source
 from core.testing import read_import_report
 
@@ -197,6 +200,73 @@ class LegacyContentImportTests(TransactionTestCase):
         )
         (kept,) = read_import_report(source)["kept_owners"]
         self.assertEqual((kept["netid"], kept["user"]), ("jdoe", owner.pk))
+
+    def test_ta_access_survives_student_accounts_and_netid_typing(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute(
+                "INSERT INTO users (id, username, byu_person_id, email, account_name,"
+                " account_type) VALUES ('u2', 'tstu', '111222333', '', 'Ty Stu', 3),"
+                " ('u3', 'kcase', '222333444', '', 'Kay Case', 3),"
+                " ('u4', 'pupil', '333444555', '', 'Pu Pil', 3)"
+            )
+            db.execute(
+                "INSERT INTO user_collections_assoc (id, username, collection_id,"
+                " account_role) VALUES ('a1', 'tstu', 'c1', 1), ('a2', ' KCase@byu.edu', 'c1', 1),"
+                " ('a3', 'Abi McEuen', 'c1', 1), ('a4', 'pupil', 'c1', 2)"
+            )
+            add_resource(db, "r1")
+            add_file(db, "f1", "r1", "English", "films/one.mp4")
+            db.execute(
+                "INSERT INTO resource_access (id, username, resource_id) VALUES"
+                " ('g1', 'nobody', 'r1')"
+            )
+
+        self.import_source(source)
+
+        self.assertEqual(
+            set(PlaylistUserAccess.objects.values_list("user__netid", "playlist_role")),
+            {("tstu", PlaylistRole.COLLABORATOR), ("kcase", PlaylistRole.COLLABORATOR)},
+        )
+        self.assertFalse(User.objects.filter(netid="pupil").exists())
+        self.assertIsNone(User.objects.get(netid="tstu").privilege_level_override)
+        report = read_import_report(source)
+        self.assertEqual(
+            [kept["netid"] for kept in report["kept_tas"]], ["tstu", "kcase"]
+        )
+        self.assertEqual(
+            [
+                (grant["netid"], grant["kind"], grant["name"])
+                for grant in report["unmatched_access"]
+            ],
+            [
+                ("Abi McEuen", "collection", "Spanish 101"),
+                ("nobody", "resource", "Film r1"),
+            ],
+        )
+
+    def test_videos_with_the_same_title_are_numbered_and_reported(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            add_url_content(
+                db, "k1", "c1", "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+            )
+            add_url_content(
+                db, "k2", "c1", "https://www.youtube.com/watch?v=bbbbbbbbbbb"
+            )
+            db.execute("UPDATE contents SET title = 'Lecture'")
+
+        self.import_source(source)
+
+        self.assertEqual(
+            sorted(Content.objects.values_list("title", flat=True)),
+            ["Lecture", "Lecture (2)"],
+        )
+        (renamed,) = read_import_report(source)["renamed"]
+        self.assertEqual(
+            (renamed["imported_name"], renamed["target"]),
+            ("Lecture (2)", Content.objects.get(title="Lecture (2)").pk),
+        )
 
     def test_a_course_that_fails_validation_is_reported_not_fatal(self):
         source = make_legacy_source(self)

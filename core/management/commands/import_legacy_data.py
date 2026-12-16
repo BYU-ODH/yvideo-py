@@ -17,6 +17,16 @@ REPORT_SECTIONS = {
         "in legacy were kept, with an 18-month instructor override",
         False,
     ),
+    "kept_tas": (
+        "TA(s) marked as students or without a valid BYU Person ID in legacy "
+        "were kept so they keep their collection access",
+        False,
+    ),
+    "unmatched_access": (
+        "TA or resource access grant(s) were left out because no imported user "
+        "has their netid",
+        True,
+    ),
     "long_netids": (
         "legacy user(s) have a netid longer than eight characters and were left "
         "out with their collections; map them with --user-map to keep them",
@@ -27,6 +37,11 @@ REPORT_SECTIONS = {
         "URL-only content(s) were left out because their URL is not a usable "
         "YouTube video URL",
         True,
+    ),
+    "renamed": (
+        "collection(s)/video(s) got a number added to their name because the "
+        "owner or collection already had one by that name",
+        False,
     ),
     "untitled_youtube_videos": (
         "YouTube video(s) are named 'Untitled' because YouTube didn't return "
@@ -125,7 +140,7 @@ class Command(BaseCommand):
         self.stdout.write(
             "New source mappings retain legacy-only fields in metadata, not as app behavior. "
             "Users with account_type=3 (students), an invalid BYU Person ID, no netid, or a netid over eight characters are filtered out, "
-            "along with their access rows, unless --user-map names them or (for the first two) they own a collection. "
+            "along with their access rows, unless --user-map names them or (for the first two) they own a collection or are a TA on one. "
             "Student and auditor collection access is filtered out because it has no semester. "
             "Their owned collections and collection-specific data are also filtered out. "
             "Legacy global privileges are NOT imported. "

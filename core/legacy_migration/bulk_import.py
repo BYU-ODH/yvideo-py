@@ -181,6 +181,11 @@ class BulkImportError(ValueError):
     pass
 
 
+def netid_key(netid):
+    # Legacy stored netids as typed, sometimes capitalized, padded, or as an email.
+    return (netid or "").strip().lower().removesuffix("@byu.edu")
+
+
 class LegacyBulkImporter:
     def __init__(self, *, source, yearterm, user_map=None, commit=False):
         self.source = Path(source).expanduser().resolve()
@@ -212,7 +217,10 @@ class LegacyBulkImporter:
         }
         self.skipped_users = {}
         self.kept_owners = {}
+        self.kept_tas = {}
         self.long_netids = []
+        self.unmatched_access = []
+        self.renamed = []
         self.file_guesses = []
         self.invalid_courses = []
         self.unusable_url_contents = []
@@ -398,6 +406,13 @@ class LegacyBulkImporter:
         # Legacy marks some faculty as students or without a BYU ID; owning a
         # collection is better evidence that they teach.
         owners = {row["owner"] for row in self.rows["collections"].values()}
+        tas = {
+            netid_key(row["username"])
+            for row in self.rows["user_collections_assoc"].values()
+            if row["collection_id"] in self.rows["collections"]
+            and map_legacy_collection_role(row["account_role"])
+            == PlaylistRole.COLLABORATOR
+        }
         excluded = set()
         for identifier, row in users.items():
             if identifier in self.user_map:
@@ -407,13 +422,18 @@ class LegacyBulkImporter:
                 not self._valid_byu_id(row["byu_person_id"])
                 or str(row["account_type"]).strip() == "3"
             )
-            if not netid or (unlikely_teacher and identifier not in owners):
+            is_ta = netid_key(netid) in tas
+            if not netid or (
+                unlikely_teacher and identifier not in owners and not is_ta
+            ):
                 excluded.add(identifier)
             elif len(netid) > 8:
                 self.long_netids.append({"legacy_user": identifier, "netid": netid})
                 excluded.add(identifier)
-            elif unlikely_teacher:
+            elif unlikely_teacher and identifier in owners:
                 self.kept_owners[identifier] = netid
+            elif unlikely_teacher:
+                self.kept_tas[identifier] = netid
         self.skipped_users = {
             identifier: {
                 "netid": users[identifier]["username"],
@@ -423,28 +443,9 @@ class LegacyBulkImporter:
             for identifier in excluded
         }
 
-        # Associations identify users by netid, so do not exclude associations
-        # when another retained legacy account has the same netid.
-        retained_netids = {
-            row["username"]
-            for identifier, row in users.items()
-            if identifier not in excluded
-        }
-        excluded_netids = {
-            users[identifier]["username"] for identifier in excluded
-        } - retained_netids
         for identifier in excluded:
             del users[identifier]
         self.counts["users"]["skipped"] = len(excluded)
-        for table in ("user_collections_assoc", "resource_access"):
-            identifiers = [
-                identifier
-                for identifier, row in self.rows[table].items()
-                if row["username"] in excluded_netids
-            ]
-            for identifier in identifiers:
-                del self.rows[table][identifier]
-            self.counts[table]["skipped"] = len(identifiers)
 
     def _filter_excluded_owned_collections(self):
         excluded_collections = {
@@ -484,7 +485,15 @@ class LegacyBulkImporter:
             row["resource_id"]
             for row in self.rows["files"].values()
             if (row["filepath"] or "").strip() not in ("", "empty")
-        } | {row["resource_id"] for row in self.rows["resource_access"].values()}
+        }
+        kept_netids = {
+            netid_key(row["username"]) for row in self.rows["users"].values()
+        }
+        referenced |= {
+            row["resource_id"]
+            for row in self.rows["resource_access"].values()
+            if netid_key(row["username"]) in kept_netids
+        }
         for row in self.rows["contents"].values():
             if row["collection_id"] not in self.rows["collections"]:
                 continue
@@ -610,9 +619,10 @@ class LegacyBulkImporter:
                         self.counts[table]["skipped"] += 1
                         continue
                 if table in {"user_collections_assoc", "resource_access"} and (
-                    not self.users_by_netid.get(row["username"])
+                    not self.users_by_netid.get(netid_key(row["username"]))
                 ):
                     self.counts[table]["skipped"] += 1
+                    self._note_unmatched_access(table, row)
                     continue
                 target = self.mapped(source_type, identifier, model)
                 created = False
@@ -654,7 +664,7 @@ class LegacyBulkImporter:
 
                 self.objects[table][identifier] = target
                 if table == "users" and row["username"]:
-                    self.users_by_netid[row["username"]].append(target)
+                    self.users_by_netid[netid_key(row["username"])].append(target)
 
     def _require(self, table, identifier):
         target = self.objects[table].get(identifier)
@@ -673,8 +683,30 @@ class LegacyBulkImporter:
             )
         return target
 
+    def _note_unmatched_access(self, table, row):
+        if table == "resource_access":
+            target = self.objects["resources"][row["resource_id"]]
+        elif (
+            map_legacy_collection_role(row["account_role"]) == PlaylistRole.COLLABORATOR
+        ):
+            target = self.objects["collections"].get(row["collection_id"])
+        else:
+            return
+        if target is not None:
+            self.unmatched_access.append(
+                {
+                    "legacy_id": row["id"],
+                    "netid": row["username"],
+                    "kind": "resource" if table == "resource_access" else "collection",
+                    "target": target.pk,
+                    "name": target.name,
+                }
+            )
+
     def _user_by_netid(self, netid):
-        users = {user.pk: user for user in self.users_by_netid.get(netid, [])}
+        users = {
+            user.pk: user for user in self.users_by_netid.get(netid_key(netid), [])
+        }
         if len(users) != 1:
             raise BulkImportError(
                 f"Legacy username {netid!r} resolves to {len(users)} users; resolve users with --user-map."
@@ -780,17 +812,21 @@ class LegacyBulkImporter:
             return False
         raise BulkImportError(f"Invalid legacy boolean: {raw!r}")
 
-    @staticmethod
-    def _name(queryset, field, raw, identifier, limit):
-        base = (raw or "Untitled").strip() or "Untitled"
-        base = base[:limit]
-        if not queryset.filter(**{field: base}).exists():
-            return base
-        suffix = f" [legacy {identifier}]"
-        candidate = base[: limit - len(suffix)] + suffix
-        if queryset.filter(**{field: candidate}).exists():
-            raise BulkImportError(
-                f"Name collision even after legacy-ID suffix: {candidate!r}"
+    def _name(self, queryset, field, raw, identifier, limit):
+        base = ((raw or "").strip() or "Untitled")[:limit]
+        candidate, number = base, 1
+        while queryset.filter(**{field: candidate}).exists():
+            number += 1
+            suffix = f" ({number})"
+            candidate = base[: limit - len(suffix)] + suffix
+        if candidate != base and queryset.model in (Playlist, Content):
+            self.renamed.append(
+                {
+                    "kind": "collection" if queryset.model is Playlist else "video",
+                    "legacy_id": identifier,
+                    "legacy_name": base,
+                    "imported_name": candidate,
+                }
             )
         return candidate
 
@@ -1422,7 +1458,25 @@ class LegacyBulkImporter:
                 }
                 for legacy_id, netid in sorted(self.kept_owners.items())
             ],
+            "kept_tas": [
+                {
+                    "legacy_user": legacy_id,
+                    "user": self.objects["users"][legacy_id].pk,
+                    "netid": netid,
+                }
+                for legacy_id, netid in sorted(self.kept_tas.items())
+            ],
             "long_netids": self.long_netids,
+            "unmatched_access": self.unmatched_access,
+            "renamed": [
+                {
+                    **item,
+                    "target": self.objects[
+                        "collections" if item["kind"] == "collection" else "contents"
+                    ][item["legacy_id"]].pk,
+                }
+                for item in self.renamed
+            ],
             "invalid_courses": self.invalid_courses,
             "unusable_url_contents": [
                 {"legacy_content": legacy_id, "title": title, "url": url}
