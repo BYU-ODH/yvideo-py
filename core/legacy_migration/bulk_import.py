@@ -192,8 +192,14 @@ class LegacyBulkImporter:
         self.cleaned_map_path = self.source.with_name(self.source.name + ".cleaned-map")
         self.cleaned_map_written = False
         # Dry-run keys are rolled back, so they must not replace a real run's file.
+        # A later commit must not replace the first committed run's report either.
         report_suffix = ".report.json" if commit else ".report.dry-run.json"
         self.report_path = self.source.with_name(self.source.name + report_suffix)
+        if commit and self.report_path.exists():
+            stamp = timezone.now().strftime("%Y%m%dT%H%M%S")
+            self.report_path = self.source.with_name(
+                f"{self.source.name}.report.{stamp}.json"
+            )
         self.report = {}
         self.yearterm = yearterm
         self.user_map_path = user_map

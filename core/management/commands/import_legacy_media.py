@@ -1,4 +1,5 @@
 from collections import Counter
+import json
 import os
 from pathlib import Path
 from stat import S_ISREG
@@ -33,7 +34,9 @@ def _regular_files(root):
 
 
 class SkipItem(Exception):
-    pass
+    def __init__(self, message, **details):
+        super().__init__(message)
+        self.details = details
 
 
 def _storage_destination(source_path, resource, version):
@@ -70,6 +73,12 @@ class Command(BaseCommand):
             "and so are safe to delete. Default: linked-legacy-files.txt.",
         )
         parser.add_argument(
+            "--skipped-list",
+            default="legacy-media-skipped.json",
+            help="Where to list, as JSON, the files and subtitles this run skipped. "
+            "Default: legacy-media-skipped.json.",
+        )
+        parser.add_argument(
             "--max-read-mbps",
             type=float,
             default=100,
@@ -100,6 +109,7 @@ class Command(BaseCommand):
         )
 
         counts = Counter()
+        skipped = []
         pending_ids = list(
             LegacySourceMap.objects.filter(
                 source_system="legacy",
@@ -120,12 +130,38 @@ class Command(BaseCommand):
             except (SkipItem, OSError, ValidationError) as exc:
                 counts["skipped"] += 1
                 self.stderr.write(self.style.WARNING(f"{label}: skipped: {exc}"))
+                skipped.append(
+                    {
+                        "source_type": mapping.source_type,
+                        "legacy_id": mapping.source_id,
+                        "target_model": mapping.target_model,
+                        "target_id": mapping.target_id,
+                        "filepath": mapping.metadata.get("source_row", {}).get(
+                            "filepath"
+                        ),
+                        "reason": str(exc),
+                        **getattr(exc, "details", {}),
+                    }
+                )
                 continue
             counts[outcome] += 1
             self.stdout.write(f"{label}: {outcome}")
 
         summary = ", ".join(f"{count} {name}" for name, count in sorted(counts.items()))
         self.stdout.write(f"Summary: {summary or 'nothing pending'}.")
+        skipped_path = Path(options["skipped_list"])
+        skipped_path.write_text(
+            json.dumps(
+                {"committed": self.commit, "skipped": skipped},
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self.stdout.write(
+            f"{len(skipped)} skipped item(s) are listed in {skipped_path.absolute()}"
+        )
         self._write_linked_list(Path(options["linked_list"]))
 
     def _write_linked_list(self, path):
@@ -175,7 +211,8 @@ class Command(BaseCommand):
             # detach it from its subtitles and overlays.
             raise SkipItem(
                 f"Same bytes as ResourceFile {existing.pk} in another "
-                "resource; needs manual review."
+                "resource; needs manual review.",
+                same_bytes_as_resource_file=existing.pk,
             )
         if existing:
             with transaction.atomic():

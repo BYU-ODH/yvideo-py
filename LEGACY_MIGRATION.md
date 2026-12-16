@@ -26,7 +26,9 @@ copies only the tables the import needs into
 import: anything added to the legacy app afterwards is not migrated. The import
 writes its `.dept_map` and `.cleaned-map` reports next to the snapshot, plus
 `<snapshot>.report.json` (`<snapshot>.report.dry-run.json` for a dry run, whose
-primary keys are rolled back). The command's output gives counts and names the
+primary keys are rolled back). A later committed run writes
+`<snapshot>.report.<timestamp>.json` instead, so the first committed report is
+kept. The command's output gives counts and names the
 report sections; the JSON holds every listed item, naming imported objects by
 primary key and recording what the import chose, so a follow-up script can act
 on them and skip anything edited since.
@@ -105,6 +107,8 @@ only detected with `--commit`.
   resource is reported and left pending for manual review.
 - A hardlinked file is shared by both apps: editing it in place changes it for
   both, but deleting either path is safe.
+- Each run lists the items it skipped, with the reason, in
+  `legacy-media-skipped.json` (or `--skipped-list PATH`).
 - Each run lists, in `linked-legacy-files.txt` (or `--linked-list PATH`), the
   absolute path of every legacy file whose data is also a file under
   `MEDIA_ROOT`. Once the legacy app is retired, deleting those paths loses

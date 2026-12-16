@@ -211,7 +211,11 @@ class ImportLegacyMediaTests(TestCase):
         _, stderr = self.run_command("--commit")
 
         self.assertIn("file f2: skipped", stderr)
-        self.assertIn("another resource", stderr)
+        (item,) = json.loads(Path("legacy-media-skipped.json").read_text())["skipped"]
+        self.assertEqual(
+            (item["legacy_id"], item["target_id"], item["same_bytes_as_resource_file"]),
+            ("f2", second.pk, first.pk),
+        )
         content.refresh_from_db()
         self.assertEqual(content.resource_file_id, second.pk)
         self.assertTrue(Content.objects.filter(resource_file=first).exists())

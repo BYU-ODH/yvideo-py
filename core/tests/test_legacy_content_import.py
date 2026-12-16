@@ -245,6 +245,18 @@ class LegacyContentImportTests(TransactionTestCase):
             (course["section_number"], course["error"]), ("001,", "empty section")
         )
 
+    def test_a_second_committed_import_keeps_the_first_report(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            add_url_content(db, "k1", "c1", "https://vimeo.com/12345")
+        self.import_source(source)
+        first = read_import_report(source)
+
+        output = self.import_source(source)
+
+        self.assertEqual(read_import_report(source), first)
+        self.assertRegex(output, r"legacy\.sqlite\.report\.\d{8}T\d{6}\.json")
+
     def test_url_content_without_a_youtube_video_is_reported_and_left_out(self):
         source = make_legacy_source(self)
         with sqlite3.connect(source) as db:
