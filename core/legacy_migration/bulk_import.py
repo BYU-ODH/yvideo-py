@@ -759,7 +759,6 @@ class LegacyBulkImporter:
             first_name=first,
             last_name=last,
             privilege_level=PrivilegeLevel.STUDENT,
-            is_staff=False,
             is_superuser=False,
         )
         user.set_unusable_password()

@@ -165,15 +165,23 @@ function validateForm(playlistIdInput, titleInput, resourceFileInput) {
 
 function setupCreateResourceForm(formRoot) {
   const createButton = formRoot.querySelector("#create-from-resource-form-submit");
+  const titleInput = formRoot.querySelector("#content-title-input");
+  const titleError = formRoot.querySelector("#content-title-error");
+  titleInput.addEventListener("input", () => {
+    titleError.textContent = "";
+    titleInput.classList.remove("invalid-input");
+    titleInput.removeAttribute("aria-invalid");
+  });
+
   createButton.addEventListener("click", async (event) => {
     event.preventDefault();
     const playlistIdInput = formRoot.querySelector("#playlist-id");
-    const titleInput = formRoot.querySelector("#content-title-input");
     const resourceFileInput = formRoot.querySelector("#resource-file-input");
     if (!validateForm(playlistIdInput, titleInput, resourceFileInput)) {
       return;
     }
 
+    const title = titleInput.value;
     const response = await fetch(
       `/playlists/${playlistIdInput.value}/content/create/`,
       {
@@ -183,11 +191,20 @@ function setupCreateResourceForm(formRoot) {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          title: titleInput.value,
+          title,
           resource_file_id: resourceFileInput.value,
         }),
       },
     );
+    if (response.status === 409) {
+      const message = await response.text();
+      if (titleInput.value === title) {
+        titleInput.classList.add("invalid-input");
+        titleInput.setAttribute("aria-invalid", "true");
+        titleError.textContent = message;
+      }
+      return;
+    }
     if (!response.ok) {
       displayUserMessage("error", "Failed to create content from resource");
       return;

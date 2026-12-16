@@ -444,13 +444,24 @@ body {
     /* Reserves the line before the first save so the panel below does not shift. */
     min-height: 1.3em;
 
-    font-size: 0.8rem;
+    font-size: 1rem;
     font-style: italic;
     color: var(--dark-mode-text-color-dimmed);
 }
 
 .save-status-text {
     white-space: nowrap;
+}
+
+.save-status-text-blinking {
+    animation: save-status-text-blink 0.3s linear 3;
+}
+
+@keyframes save-status-text-blink {
+    50% {
+        color: #fff;
+        opacity: 1;
+    }
 }
 
 .save-status.save-status-failed {
@@ -523,6 +534,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+    .save-status-text-blinking,
     .save-status-check-animating,
     .save-status-check-animating path {
         animation: none;
