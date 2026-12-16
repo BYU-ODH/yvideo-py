@@ -13,6 +13,7 @@ from core.factories import ContentFactory
 from core.factories import MuteAnnotationFactory
 from core.factories import ResourceFileFactory
 from core.factories import SubtitleFactory
+from core.factories import UserFactory
 from core.models import User
 
 
@@ -101,3 +102,15 @@ class AdminPagesTests(TestCase):
                     )
                     self.assertContains(response, getattr(row, field).name)
                     self.assertNotContains(response, "/media/")
+
+
+@modify_settings(
+    MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+)
+class AdminSiteAccessTests(TestCase):
+    def test_superuser_can_open_admin_site(self):
+        self.client.force_login(UserFactory(admin=True))
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)

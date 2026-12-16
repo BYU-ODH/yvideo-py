@@ -260,7 +260,6 @@ class CustomUserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
 
@@ -295,6 +294,11 @@ class User(AbstractUser):
     courses = models.ManyToManyField("Course", through="UserCourses", blank=True)
 
     objects = CustomUserManager()
+
+    # Django's admin login reads is_staff; admin access is for superusers.
+    @property
+    def is_staff(self):
+        return self.is_superuser
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} | {self.netid} {self.username}"
@@ -1851,9 +1855,9 @@ class CommentAnnotation(BaseAnnotation):
 
     text = models.TextField(default="This is where your comment will show")
     x = models.FloatField(default=0.0)
-    y = models.FloatField(default=0.0)
+    y = models.FloatField(default=50.0)
     width = models.FloatField(default=100.0)
-    font_size_in_rem = models.FloatField(default=1)
+    font_size_in_rem = models.FloatField(default=1.5)
     font_color = models.CharField(
         max_length=6, default="ffffff", validators=[validate_font_color]
     )
@@ -2592,6 +2596,8 @@ class ResourceIntakeRequest(ReviewedRequest):
     drug_use = models.BooleanField(default=False)
 
     special_requests = models.TextField(max_length=255, blank=True, default="")
+    # A lab assistant's unfinished answers in the approval form.
+    approval_draft = models.JSONField(default=dict, blank=True)
 
     # Legal compliance
     acknowledged_compliance = models.BooleanField(default=False)

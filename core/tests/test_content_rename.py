@@ -83,7 +83,9 @@ class UpdateContentTitleTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response["Content-Type"], "text/plain")
-        self.assertIn(b"already has content", response.content)
+        self.assertIn(
+            b"This playlist already has a content with that title.", response.content
+        )
         self.content.refresh_from_db()
         self.assertEqual(self.content.title, "Original title")
 

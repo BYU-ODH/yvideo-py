@@ -159,10 +159,7 @@ def apply_byu_records(user):
         PrivilegeLevel.INSTRUCTOR if is_faculty else PrivilegeLevel.STUDENT
     )
     if is_whitelist_admin:
-        user.is_staff = True
         user.is_superuser = True
-    elif is_faculty and worker["is_odh_employee"]:
-        user.is_staff = True
     user.save()
     return update_user_enrollment(user)
 
