@@ -2939,7 +2939,10 @@ export class Editor {
         if (activeCue) {
           activeCue.classList.remove("editor-subtitle-cue-active");
         }
-        row?.scrollIntoView({ behavior: "instant", block: "nearest" });
+        // Don't pull a cue the user is typing in out of view.
+        if (!list.contains(document.activeElement)) {
+          row?.scrollIntoView({ behavior: "instant", block: "nearest" });
+        }
         row?.classList.add("editor-subtitle-cue-active");
       };
 

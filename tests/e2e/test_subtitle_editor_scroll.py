@@ -68,3 +68,9 @@ def test_subtitle_editor_scrolls_to_active_cue(
     )
     page.locator("#annotation-panel-switch").click()
     expect(rows.last).to_be_in_viewport()
+
+    rows.last.locator(".editor-subtitle-cue-content").focus()
+    video.evaluate("(video) => { video.currentTime = 1.875; }")
+    expect(rows.nth(7)).to_have_class("editor-subtitle-cue editor-subtitle-cue-active")
+    expect(rows.nth(7)).not_to_be_in_viewport()
+    expect(rows.last).to_be_in_viewport()
