@@ -39,18 +39,20 @@
             </dd>
             <dt>Audio language</dt>
             <dd>
-                {{ intake_request.audio_language|default:"Not given" }}
+                {% if intake_request.audio_language_other %}
+                    {{ intake_request.audio_language_other }} (not in the language list)
+                {% else %}
+                    {{ intake_request.audio_language|default:"Not given" }}
+                {% endif %}
             </dd>
             <dt>Subtitle language</dt>
             <dd>
-                {{ intake_request.subtitle_language|default:"None" }}
+                {% if intake_request.subtitle_language_other %}
+                    {{ intake_request.subtitle_language_other }} (not in the language list)
+                {% else %}
+                    {{ intake_request.subtitle_language|default:"None" }}
+                {% endif %}
             </dd>
-            {% if intake_request.language_notes %}
-                <dt>Other languages</dt>
-                <dd>
-                    {{ intake_request.language_notes }}
-                </dd>
-            {% endif %}
             <dt>Needed by</dt>
             <dd>
                 {{ intake_request.date_needed|date }}

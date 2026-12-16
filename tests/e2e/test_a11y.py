@@ -423,18 +423,11 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
         page, "the student search results", include=["#assigned-students"]
     )
 
-    dialog_id = "add-assigned-collaborator-modal"
-    page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
-    dialog = page.locator(f"#{dialog_id}")
-    expect(dialog).to_be_visible()
+    collaborators = page.locator("#assigned-collaborators")
+    collaborators.locator("input[name='search']").fill("prof")
+    expect(collaborators.locator("[data-member-user-id]").first).to_be_visible()
     assert_no_violations(
-        page, "the assign-collaborator dialog", include=["dialog[open]"]
-    )
-
-    dialog.locator("input[name='search']").fill("prof")
-    expect(dialog.locator("[data-member-user-id]").first).to_be_visible()
-    assert_no_violations(
-        page, "the assign-collaborator search results", include=["dialog[open]"]
+        page, "the collaborator search results", include=["#assigned-collaborators"]
     )
 
 
@@ -564,7 +557,7 @@ def test_the_duplicate_title_message_has_no_a11y_violations(
     page.goto(f"{live_server.url}/resource-intake-request/?q=A11y Duplicate")
     form = page.locator("#resource-intake-form")
     form.get_by_label("Resource Title").fill("A11y Duplicate")
-    form.get_by_label("Audio Language").select_option(index=1)
+    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
     for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
         checkbox.check()
     form.get_by_role("button", name="Submit").click()
@@ -1279,7 +1272,6 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
     "core/partials/modals/playlist_delete.html",
-    "core/partials/modals/add_assigned_collaborators.html",
     "core/partials/assign_member_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",
     "core/partials/modals/chooser/base.html",

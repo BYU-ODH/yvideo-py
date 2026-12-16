@@ -2559,6 +2559,12 @@ class ResourceIntakeRequest(ReviewedRequest):
         blank=True,
         related_name="+",
     )
+    audio_language_other = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Audio language that isn't in the list.",
+    )
     subtitle_language = models.ForeignKey(
         Language,
         on_delete=models.SET_NULL,
@@ -2566,12 +2572,11 @@ class ResourceIntakeRequest(ReviewedRequest):
         blank=True,
         related_name="+",
     )
-
-    language_notes = models.CharField(
+    subtitle_language_other = models.CharField(
         max_length=255,
         blank=True,
         default="",
-        help_text="Languages that aren't in the lists above.",
+        help_text="Subtitle language that isn't in the list.",
     )
 
     # Checkout information

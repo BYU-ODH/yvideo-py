@@ -26,6 +26,10 @@ const COMMENT_MIN_WIDTH = 3;
 const COMMENT_MIN_HEIGHT = 3;
 const COMMENT_CLAMP_LIMITS = {minWidth: COMMENT_MIN_WIDTH, minHeight: COMMENT_MIN_HEIGHT};
 const MIN_ITEM_SECONDS = 0.1;
+const MIN_ZOOM_LEVEL = 1;
+const MIN_VIEWPORT_SECONDS = 5;
+const ZOOM_STEP_FACTOR = 1.5;
+const INITIAL_ZOOM_MAX_SECONDS = 120;
 // Stricter than parseFloat, which reads "12%" as 12: the form sends the text itself, and the server
 // rejects anything float() cannot read.
 const COMMENT_GEOMETRY_PATTERN = /^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/;
@@ -145,12 +149,11 @@ export class Editor {
         // Capture phase, so the player's bare-key seeking and Escape-to-deselect do not see it.
         document.addEventListener('keydown', this.handleResizeKeyDown.bind(this), true);
 
-        this.placeTrackItems();
         document.body.addEventListener('htmx:afterSettle', this.handleTrackItemPlacementAfterEvent.bind(this));
 
-        this.renderTickMarksAndLabels();
-        this.attachZoomListener();
         this.createtimelineScrubber();
+        this.setInitialZoomLevel();
+        this.attachZoomListener();
         this.attachTimelineListeners();
         this.attachVideoListeners();
         this.setupTracks();
@@ -177,6 +180,18 @@ export class Editor {
         this.watchForSubtitleTrackAdding();
         this.watchForSubtitleTrackRemoval();
         this.watchForSubtitleTrackDeletion();
+
+        const pageUrl = new URL(window.location.href);
+        const preDefinedSeek = pageUrl.searchParams.get("videoTime");
+        if (preDefinedSeek !== null && this.video) {
+          const time = Number(preDefinedSeek);
+          if (preDefinedSeek.trim() && Number.isFinite(time)) {
+            this.seekVideoTo(time);
+          }
+          pageUrl.searchParams.delete("videoTime");
+          window.history.replaceState(window.history.state, "", pageUrl);
+        }
+
         this.checkForAndLoadSubtitleTrack();
         this.handleNoOverlay();
     }
@@ -2167,9 +2182,7 @@ export class Editor {
           })
         }
       };
-      const createItemButtons = document.getElementsByClassName("add-item-btn");
       const panelCreateItemButtons = document.getElementsByClassName("annotation-type-add-button");
-      assignListeners(createItemButtons);
       assignListeners(panelCreateItemButtons);
     }
 
@@ -2395,20 +2408,18 @@ export class Editor {
       this.placeTrackItems();
     }
 
-    attachZoomListener() {
-      const MIN_ZOOM_LEVEL = 1;
-      const MIN_VIEWPORT_SECONDS = 5;
-      const ZOOM_STEP_FACTOR = 1.5;
-
+    getMaxZoomLevel() {
       // Cap zoom so the visible window can shrink to a few seconds no matter
       // how long the video is, instead of a fixed zoom level that leaves long
       // videos unable to zoom in past several minutes of visible width.
-      const getMaxZoomLevel = () => Math.max(10, this.duration / MIN_VIEWPORT_SECONDS);
+      return Math.max(10, this.duration / MIN_VIEWPORT_SECONDS);
+    }
 
+    attachZoomListener() {
       const zoomInButton = document.getElementById("zoom-in-button");
       if (zoomInButton) {
         zoomInButton.addEventListener("click", () => {
-          this.zoomLevel = Math.min(getMaxZoomLevel(), this.zoomLevel * ZOOM_STEP_FACTOR);
+          this.zoomLevel = Math.min(this.getMaxZoomLevel(), this.zoomLevel * ZOOM_STEP_FACTOR);
           this.handleZoom();
         });
       }
@@ -2420,6 +2431,14 @@ export class Editor {
           this.handleZoom();
         });
       }
+    }
+
+    // Steps by the zoom buttons' own factor, so zooming out lands back on exactly 1.
+    setInitialZoomLevel() {
+      while (this.duration / this.zoomLevel > INITIAL_ZOOM_MAX_SECONDS) {
+        this.zoomLevel *= ZOOM_STEP_FACTOR;
+      }
+      this.handleZoom();
     }
 
     scrollTracksToPoint(scrollValue) {
@@ -2660,6 +2679,11 @@ export class Editor {
         displayUserMessage("error", "Failed to create new overlay");
         return;
       }
+      if (this.video) {
+        const pageUrl = new URL(window.location.href);
+        pageUrl.searchParams.set("videoTime", this.video.currentTime);
+        window.history.replaceState(window.history.state, "", pageUrl);
+      }
       window.location.reload();
     }
 
@@ -2899,11 +2923,46 @@ export class Editor {
         annotationPanel.classList.toggle("editor-annotation-panel-visible");
         subtitlesPanel.classList.toggle("subtitle-editor-panel-visible");
         subtitlesPanel.classList.toggle("subtitle-editor-panel-hidden");
+        // A hidden cue list can't scroll, so catch up to the active cue once it is shown.
+        subtitlesPanel.querySelector(".editor-subtitle-cue-active")
+          ?.scrollIntoView({ behavior: "instant", block: "nearest" });
       }
       annotationPanelSwitchButton.addEventListener("click", () => {
         togglePanelVisiblity();
       });
       subtitlePanelSwitchButton.addEventListener("click", togglePanelVisiblity);
+    }
+
+    watchForActiveSubtitleCue(subtitlePanel) {
+      const scrollToActiveCue = ({ currentTarget: track }) => {
+        if (track.id !== this.selectedSubtitleTrackId) return;
+        subtitlePanel.querySelector(".editor-subtitle-cue-active")
+          ?.classList.remove("editor-subtitle-cue-active");
+        const cue = track.activeCues?.[0];
+        const list = subtitlePanel.querySelector("#subtitle-panel-list");
+        if (!cue || !list) return;
+
+        // Match the saved WebVTT times, not the values the user might still be editing.
+        const milliseconds = (time) => Math.round(Number(time) * 1000);
+        const row = Array.from(list.querySelectorAll(".editor-subtitle-cue")).find((el) =>
+          milliseconds(el.dataset.startTime) === milliseconds(cue.startTime) &&
+          milliseconds(el.querySelector(".editor-subtitle-cue-end").dataset.endTime) === milliseconds(cue.endTime)
+        );
+        // Don't pull a cue the user is typing in out of view.
+        if (!list.contains(document.activeElement)) {
+          row?.scrollIntoView({ behavior: "instant", block: "nearest" });
+        }
+        row?.classList.add("editor-subtitle-cue-active");
+      };
+
+      const watchTracks = () => {
+        for (const track of this.video.textTracks) {
+          track.addEventListener("cuechange", scrollToActiveCue);
+        }
+      };
+      // The player replaces its <track> children after cue edits.
+      new MutationObserver(watchTracks).observe(this.video, {childList: true});
+      watchTracks();
     }
 
     setupSubtitleEditor() {
@@ -2929,6 +2988,7 @@ export class Editor {
         displayUserMessage("error", "Failed to setup subtitle editor, you will not be able to make edits to subtitle tracks during this session.");
         return;
       }
+      this.watchForActiveSubtitleCue(subtitlePanel);
 
       // multi option menu
       const subtitleTrackMenu = document.getElementById("subtitle-track-settings-menu-wrapper");

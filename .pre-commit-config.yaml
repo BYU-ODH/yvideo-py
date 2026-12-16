@@ -64,9 +64,9 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
-      - id: migration-number-clash
-        name: migration numbers vs origin/main
-        entry: uv run python scripts/check_migration_numbers.py
+      - id: migration-conflicts
+        name: new migrations vs origin/main
+        entry: uv run python scripts/check_migration_conflicts.py
         language: system
         pass_filenames: false
         always_run: true

@@ -411,18 +411,6 @@ function setupAssignMember(containerId) {
   let searchTimeout;
   let requestId = 0;
 
-  container.addEventListener("close", () => {
-    clearTimeout(searchTimeout);
-    ++requestId;
-    const form = container.querySelector("form[data-member-assignment-form]");
-    if (!form) return;
-    clearFormErrors(form);
-    form.elements.namedItem("search").value = "";
-    form.elements.namedItem("user_id").value = "";
-    form.querySelector("[data-member-search-results]").replaceChildren();
-    form.querySelector("[data-assignment-form-errors]").hidden = true;
-  });
-
   container.addEventListener("input", (event) => {
     if (event.target.name !== "search") return;
     const form = event.target.form;
@@ -514,7 +502,7 @@ function initialize() {
   setupPlaylistSettings();
   setupAssignCourses();
   setupAssignMember("assigned-students");
-  setupAssignMember("add-assigned-collaborator-modal");
+  setupAssignMember("assigned-collaborators");
   setupRemoveMember();
 
   setupUnassignCourses();
