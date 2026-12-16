@@ -49,10 +49,6 @@ REPORT_SECTIONS = {
         "language label and were given a detected language or Unknown",
         False,
     ),
-    "subtitle_label_flags": (
-        "group(s) of subtitle tracks may have the wrong language label",
-        True,
-    ),
     "file_choices": (
         "video(s) had no single file with their version; each got the file "
         "legacy played",
@@ -62,11 +58,6 @@ REPORT_SECTIONS = {
         "subtitle track(s) had cues ending before they start; those now end at "
         "the next cue, at most 7 seconds later",
         False,
-    ),
-    "duplicate_files": (
-        "legacy file path(s) belong to more than one resource, so their videos "
-        "can't share overlays or subtitles; consider merging the resources",
-        True,
     ),
 }
 

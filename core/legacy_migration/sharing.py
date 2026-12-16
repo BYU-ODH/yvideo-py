@@ -11,11 +11,9 @@ from ..subtitle_uploads import repaired_cue_end
 COSMETIC_KEYS = {"icon", "active", "layer", "halfLayer"}
 DRIFT_SECONDS = 2
 TYPO_CUE_SHARE = 0.05
-HIGH_CONFIDENCE = 0.9
 # Legacy's default subtitle label (Cakchiquel), almost never the real language.
 DEFAULT_LABEL = "Cakchiquel"
 DEFAULT_LABEL_CODES = {"cak"}
-PLACEHOLDER_LANGUAGE_CODES = {"und"}
 DETECTION_SAMPLE_CHARS = 5000
 DETECTOR = (
     Path(__file__).resolve().parents[2] / "scripts" / "detect_subtitle_languages.py"
@@ -140,7 +138,7 @@ def describe_subtitle_difference(a, b):
 def detect_languages(texts):
     """Run the detector script; returns (results, None) or (None, why it was skipped)."""
     if not texts:
-        return {"supported": [], "detected": {}}, None
+        return {}, None
     try:
         completed = subprocess.run(
             ["uv", "run", "--quiet", str(DETECTOR)],
@@ -156,16 +154,3 @@ def detect_languages(texts):
         if isinstance(stderr, bytes):
             stderr = stderr.decode(errors="replace")
         return None, (stderr.strip().splitlines() or [str(exc)])[-1]
-
-
-def confidence_level(confidence, labels_supported):
-    # The detector only picks among languages it knows, so when a label names a
-    # language it can't recognize, even a confident guess could be wrong.
-    if confidence >= HIGH_CONFIDENCE:
-        return "high" if labels_supported else "medium"
-    return "medium" if confidence >= 0.6 and labels_supported else "low"
-
-
-def detected_code(detection, bcp47):
-    """The detected code in the same ISO 639 form as a Language's bcp47."""
-    return detection["iso639_1" if len(bcp47) == 2 else "iso639_3"]

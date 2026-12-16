@@ -35,7 +35,7 @@ class LegacySubtitleImportTests(TransactionTestCase):
 
         with mock.patch(
             "core.legacy_migration.bulk_import.detect_languages",
-            return_value=({"supported": [], "detected": {}}, None),
+            return_value=({}, None),
         ):
             LegacyBulkImporter(source=source, yearterm="20265", commit=True).run()
 

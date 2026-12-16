@@ -73,10 +73,9 @@ class LegacySharingTests(TransactionTestCase):
 
     def import_source(self, detected=None):
         output = StringIO()
-        detection = {"supported": ["en", "es"], "detected": detected or {}}
         with mock.patch(
             "core.legacy_migration.bulk_import.detect_languages",
-            return_value=(detection, None),
+            return_value=(detected or {}, None),
         ):
             call_command(
                 "import_legacy_data",
@@ -147,21 +146,6 @@ class LegacySharingTests(TransactionTestCase):
             "subtitles: 2 created, 0 reused, 1 joined an identical copy", output
         )
 
-    def test_a_label_that_disagrees_with_the_detected_language_is_reported(self):
-        LanguageFactory(bcp47="en", language="English")
-        LanguageFactory(bcp47="es", language="Spanish")
-        with sqlite3.connect(self.source) as db:
-            add_content(db, "k1", "c1", "2021-01-01")
-            add_subtitle(db, "s1", "k1", "English", CUES)
-
-        detected = {"s1": {"iso639_1": "es", "iso639_3": "spa", "confidence": 0.97}}
-        self.import_source(detected)
-
-        (flag,) = read_import_report(self.source)["subtitle_label_flags"]
-        self.assertEqual(flag["labels"], ["English"])
-        self.assertEqual(flag["suggestion"], ["Spanish", "high"])
-        self.assertEqual(flag["subtitles"][0]["subtitle"], Subtitle.objects.get().pk)
-
     def test_unlabelled_and_default_labelled_tracks_get_detected_or_unknown_language(
         self,
     ):
@@ -193,10 +177,10 @@ class LegacySharingTests(TransactionTestCase):
                 for track in read_import_report(self.source)["relabelled_subtitles"]
             ),
             [
-                ("Cakchiquel", "English", "high"),
-                ("Cakchiquel", "Unknown", "unavailable"),
-                ("no label", "Spanish", "high"),
-                ("no label", "Unknown", "unavailable"),
+                ("Cakchiquel", "English", 0.95),
+                ("Cakchiquel", "Unknown", None),
+                ("no label", "Spanish", 0.95),
+                ("no label", "Unknown", None),
             ],
         )
 
@@ -216,7 +200,7 @@ class LegacySharingTests(TransactionTestCase):
         (track,) = report["relabelled_subtitles"]
         self.assertEqual(track["subtitle"], subtitle.pk)
         self.assertEqual(
-            (track["imported_language"], track["confidence"]), ("Spanish", "medium")
+            (track["imported_language"], track["confidence"]), ("Spanish", 0.7)
         )
         (repair,) = report["cue_timing_repairs"]
         self.assertEqual(repair["subtitle"], subtitle.pk)
@@ -269,17 +253,4 @@ class LegacySharingTests(TransactionTestCase):
         self.assertEqual(
             list(Clip.objects.order_by("start_time").values_list("name", flat=True)),
             ["Clip 1", "Opening", "Clip 2"],
-        )
-
-    def test_a_file_path_used_by_two_resources_is_reported(self):
-        with sqlite3.connect(self.source) as db:
-            add_resource(db, "r2", "films/one.mp4")
-
-        self.import_source()
-
-        (duplicate,) = read_import_report(self.source)["duplicate_files"]
-        self.assertEqual(duplicate["path"], "films/one.mp4")
-        self.assertEqual(
-            [resource["name"] for resource in duplicate["resources"]],
-            ["Film r1", "Film r2"],
         )
