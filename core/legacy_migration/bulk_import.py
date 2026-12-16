@@ -413,16 +413,21 @@ class LegacyBulkImporter:
             and map_legacy_collection_role(row["account_role"])
             == PlaylistRole.COLLABORATOR
         }
+        unlikely = {
+            identifier
+            for identifier, row in users.items()
+            if not self._valid_byu_id(row["byu_person_id"])
+            or str(row["account_type"]).strip() == "3"
+        }
+        # A TA grant on a placeholder account belongs to the real account.
+        tas -= {netid_key(users[i]["username"]) for i in set(users) - unlikely}
         excluded = set()
         for identifier, row in users.items():
             if identifier in self.user_map:
                 continue
-            netid = (row["username"] or "").strip()
-            unlikely_teacher = (
-                not self._valid_byu_id(row["byu_person_id"])
-                or str(row["account_type"]).strip() == "3"
-            )
-            is_ta = netid_key(netid) in tas
+            netid = netid_key(row["username"])
+            unlikely_teacher = identifier in unlikely
+            is_ta = netid in tas
             if not netid or (
                 unlikely_teacher and identifier not in owners and not is_ta
             ):
@@ -485,15 +490,7 @@ class LegacyBulkImporter:
             row["resource_id"]
             for row in self.rows["files"].values()
             if (row["filepath"] or "").strip() not in ("", "empty")
-        }
-        kept_netids = {
-            netid_key(row["username"]) for row in self.rows["users"].values()
-        }
-        referenced |= {
-            row["resource_id"]
-            for row in self.rows["resource_access"].values()
-            if netid_key(row["username"]) in kept_netids
-        }
+        } | {row["resource_id"] for row in self.rows["resource_access"].values()}
         for row in self.rows["contents"].values():
             if row["collection_id"] not in self.rows["collections"]:
                 continue
@@ -836,7 +833,7 @@ class LegacyBulkImporter:
             if target is None:
                 raise BulkImportError("--user-map must name an existing target user.")
             return target, False
-        netid = (row["username"] or "").strip()
+        netid = netid_key(row["username"])
         candidates = list(User.objects.filter(netid__iexact=netid).order_by("pk"))
         if len(candidates) > 1:
             identifiers = ", ".join(str(user.pk) for user in candidates)

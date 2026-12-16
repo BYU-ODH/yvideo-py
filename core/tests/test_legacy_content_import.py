@@ -245,6 +245,24 @@ class LegacyContentImportTests(TransactionTestCase):
             ],
         )
 
+    def test_a_placeholder_account_does_not_take_a_real_tas_place(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute(
+                "INSERT INTO users (id, username, byu_person_id, email, account_name,"
+                " account_type) VALUES ('u0', 'RVS2 ', '000000000', '', 'rvs2 no_name', 4),"
+                " ('u2', 'rvs2', '111222333', '', 'Raissa Solovieva', 2)"
+            )
+            db.execute(
+                "INSERT INTO user_collections_assoc (id, username, collection_id,"
+                " account_role) VALUES ('a1', 'rvs2', 'c1', 1)"
+            )
+
+        self.import_source(source)
+
+        self.assertEqual(PlaylistUserAccess.objects.get().user.first_name, "Raissa")
+        self.assertEqual(read_import_report(source)["kept_tas"], [])
+
     def test_videos_with_the_same_title_are_numbered_and_reported(self):
         source = make_legacy_source(self)
         with sqlite3.connect(source) as db:
