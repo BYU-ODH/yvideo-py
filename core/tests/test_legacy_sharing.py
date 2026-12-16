@@ -184,6 +184,28 @@ class LegacySharingTests(TransactionTestCase):
         self.assertIn("Cakchiquel -> Unknown (language unavailable)", output)
         self.assertIn("no label -> Unknown (language unavailable)", output)
 
+    def test_guesses_about_subtitles_are_listed_for_a_follow_up_script(self):
+        LanguageFactory(bcp47="en", language="English")
+        LanguageFactory(bcp47="es", language="Spanish")
+        backwards = [{"start": 5, "end": 1, "text": "Hola"}, *CUES[1:]]
+        with sqlite3.connect(self.source) as db:
+            add_content(db, "k1", "c1", "2021-01-01")
+            add_subtitle(db, "s1", "k1", "", backwards)
+
+        detected = {"s1": {"iso639_1": "es", "iso639_3": "spa", "confidence": 0.7}}
+        self.import_source(detected)
+
+        subtitle = Subtitle.objects.get()
+        review = json.loads(
+            self.source.with_name(self.source.name + ".review.json").read_text()
+        )
+        items = {item["kind"]: item for item in review["items"]}
+        self.assertEqual(items["subtitle_language"]["subtitle"], subtitle.pk)
+        self.assertEqual(items["subtitle_language"]["imported_language"], "Spanish")
+        (cue,) = items["subtitle_cue_timing"]["cues"]
+        self.assertEqual((cue["start"], cue["legacy_end"], cue["text"]), (5, 1, "Hola"))
+        self.assertLessEqual(cue["imported_end"], 12)
+
     def test_empty_subtitle_tracks_are_left_out(self):
         LanguageFactory(bcp47="en", language="English")
         with sqlite3.connect(self.source) as db:

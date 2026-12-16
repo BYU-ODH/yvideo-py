@@ -43,13 +43,11 @@ class ImportLegacyMediaTests(TestCase):
         settings_override.enable()
         self.addCleanup(settings_override.disable)
 
-    def placeholder_file(
-        self, legacy_id, filepath, payload=None, version="english", **resource_fields
-    ):
+    def placeholder_file(self, legacy_id, filepath, payload=None, **resource_fields):
         if payload is not None:
             (self.legacy_root / filepath).write_bytes(payload)
         resource_file = ResourceFileFactory(
-            file="", resource=ResourceFactory(**resource_fields), version=version
+            file="", resource=ResourceFactory(**resource_fields), version="english"
         )
         content = ContentFactory(resource_file=resource_file)
         LegacySourceMap.objects.create(
@@ -117,14 +115,6 @@ class ImportLegacyMediaTests(TestCase):
         stdout, _ = self.run_command("--commit")
         self.assertIn("nothing pending", stdout)
 
-    def test_unversioned_file_keeps_its_legacy_file_name(self, _priority):
-        resource_file, _ = self.placeholder_file("f1", "a.mp4", b"video-a", version="")
-
-        self.run_command("--commit")
-
-        resource_file.refresh_from_db()
-        self.assertEqual(resource_file.file.name, f"{resource_file.resource_id}/a.mp4")
-
     def test_subtitle_cues_with_broken_timing_or_arrows_keep_their_text(
         self, _priority
     ):
@@ -133,7 +123,8 @@ class ImportLegacyMediaTests(TestCase):
             [
                 {"start": 5, "end": 1, "text": "Ends before it starts"},
                 {"start": 7, "end": 9, "text": "12 00:00:07 ---> 00:00:09"},
-                {"start": 10, "end": 10, "text": "Last line"},
+                {"start": 10, "end": 10, "text": "Long gap after this"},
+                {"start": 30, "end": 30, "text": "Last line"},
             ],
         )
 
@@ -146,7 +137,8 @@ class ImportLegacyMediaTests(TestCase):
             [
                 (5, 7, "Ends before it starts"),
                 (7, 9, "12 00:00:07 -> 00:00:09"),
-                (10, 12, "Last line"),
+                (10, 17, "Long gap after this"),
+                (30, 37, "Last line"),
             ],
         )
 

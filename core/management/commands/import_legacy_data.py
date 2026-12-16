@@ -76,7 +76,7 @@ class Command(BaseCommand):
             "Their owned collections and collection-specific data are also filtered out. "
             "Legacy global privileges are NOT imported. "
             "Resources with no imported content, media file, or access grant are filtered out. "
-            "File versions with legacy's default label (Cakchiquel) are left blank. "
+            "File versions with legacy's default label (Cakchiquel) are named 'Unlabeled'. "
             "New resource IMDb IDs (other than YouTube videos'), resource-file barcodes, and checksums are left NULL. "
             "Media fields are empty; legacy file paths and subtitle content are retained in source mappings."
         )
@@ -87,6 +87,15 @@ class Command(BaseCommand):
                 "without a valid BYU Person ID in legacy were kept, with an 18-month "
                 "instructor override: "
                 + ", ".join(sorted(importer.kept_owners.values()))
+            )
+        if importer.long_netids:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(importer.long_netids)} legacy user(s) have a netid longer "
+                    "than eight characters and were left out with their collections; "
+                    "map them with --user-map to keep them: "
+                    + ", ".join(sorted(importer.long_netids))
+                )
             )
         if importer.invalid_courses:
             self.stdout.write(
@@ -102,6 +111,10 @@ class Command(BaseCommand):
         self._report_near_misses(importer.near_misses)
         self._report_subtitle_languages(importer)
         self._report_duplicate_files(importer.duplicate_files)
+        self.stdout.write(
+            f"{len(importer.review_items)} guess(es) the import made are listed for "
+            f"a follow-up script in {importer.review_path}"
+        )
         self.stdout.write(
             self.style.SUCCESS(
                 "Import committed. Run import_legacy_media to transfer files and subtitles."

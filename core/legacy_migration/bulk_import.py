@@ -55,6 +55,7 @@ from .sharing import detect_languages
 from .sharing import detected_code
 from .sharing import has_cues
 from .sharing import overlay_items
+from .sharing import repaired_cues
 from .sharing import subtitle_cues
 from .sharing import subtitle_text
 from .sql_dump import iter_postgres_copy_rows
@@ -173,6 +174,8 @@ _LEGACY_ZONE_MINUTES = {
 }
 
 
+UNLABELED_VERSION = "Unlabeled"
+
 # Handlers return created=None for a row that joined a shared object.
 OUTCOMES = {True: "created", False: "reused", None: "shared"}
 
@@ -188,6 +191,8 @@ class LegacyBulkImporter:
         self.dept_map_written = False
         self.cleaned_map_path = self.source.with_name(self.source.name + ".cleaned-map")
         self.cleaned_map_written = False
+        self.review_path = self.source.with_name(self.source.name + ".review.json")
+        self.review_items = []
         self.yearterm = yearterm
         self.user_map_path = user_map
         self.commit = commit
@@ -202,6 +207,8 @@ class LegacyBulkImporter:
         }
         self.skipped_users = {}
         self.kept_owners = {}
+        self.long_netids = []
+        self.file_guesses = []
         self.invalid_courses = []
         self.unusable_url_contents = []
         self.untitled_youtube_videos = set()
@@ -263,6 +270,7 @@ class LegacyBulkImporter:
                 self._find_near_misses()
                 self._find_duplicate_files()
                 self._write_cleaned_dept_map()
+                self._write_review_items()
                 if not self.commit:
                     transaction.set_rollback(True)
             return self.counts
@@ -393,16 +401,18 @@ class LegacyBulkImporter:
         for identifier, row in users.items():
             if identifier in self.user_map:
                 continue
-            if not (row["username"] or "").strip():
-                excluded.add(identifier)
-            elif (
+            netid = (row["username"] or "").strip()
+            unlikely_teacher = (
                 not self._valid_byu_id(row["byu_person_id"])
                 or str(row["account_type"]).strip() == "3"
-            ):
-                if identifier in owners:
-                    self.kept_owners[identifier] = row["username"]
-                else:
-                    excluded.add(identifier)
+            )
+            if not netid or (unlikely_teacher and identifier not in owners):
+                excluded.add(identifier)
+            elif len(netid) > 8:
+                self.long_netids.append(netid)
+                excluded.add(identifier)
+            elif unlikely_teacher:
+                self.kept_owners[identifier] = netid
         self.skipped_users = {
             identifier: {
                 "netid": users[identifier]["username"],
@@ -797,10 +807,6 @@ class LegacyBulkImporter:
                 raise BulkImportError("--user-map must name an existing target user.")
             return target, False
         netid = (row["username"] or "").strip()
-        if len(netid) > 8:
-            raise BulkImportError(
-                "Legacy netid exceeds eight characters; map this user explicitly with --user-map."
-            )
         candidates = list(User.objects.filter(netid__iexact=netid).order_by("pk"))
         if len(candidates) > 1:
             identifiers = ", ".join(str(user.pk) for user in candidates)
@@ -1022,11 +1028,13 @@ class LegacyBulkImporter:
         resource = self._require("resources", row["resource_id"])
         files = ResourceFile.objects.filter(resource=resource)
         if (row["file_version"] or "").strip() == DEFAULT_LABEL:
-            # The blank goes to the file legacy played for this label.
+            # The plain name goes to the file legacy played for this label.
             first = self.source_files_by_version[
                 (row["resource_id"], row["file_version"] or "")
             ][0]
-            version = "" if first["id"] == row["id"] else f"legacy {row['id']}"
+            version = UNLABELED_VERSION
+            if first["id"] != row["id"]:
+                version += f" [legacy {row['id']}]"
         else:
             version = self._name(files, "version", row["file_version"], row["id"], 100)
         source_resource = self.rows["resources"][row["resource_id"]]
@@ -1048,6 +1056,7 @@ class LegacyBulkImporter:
         url = (row["url"] or "").strip()
         video_id = parse_youtube_video_id(url)
         file = None
+        file_guess = None
         resource = self.objects["resources"].get(resource_id)
         if not video_id and file_id and file_id != LEGACY_URL_ONLY_RESOURCE_ID:
             file = self.objects["files"].get(file_id)
@@ -1065,8 +1074,11 @@ class LegacyBulkImporter:
             candidates = self.source_files_by_version[
                 (resource_id, row["file_version"] or "")
             ]
+            if len(candidates) > 1:
+                file_guess = "first of several files with the content's version"
             if not candidates and len(self.source_files_by_resource[resource_id]) == 1:
                 candidates = self.source_files_by_resource[resource_id]
+                file_guess = "only file on the resource; its version differs"
             if candidates:
                 file = self.objects["files"].get(candidates[0]["id"])
         if video_id:
@@ -1100,6 +1112,27 @@ class LegacyBulkImporter:
                 views=int(row["views"] or 0),
             )
         )
+        if file_guess:
+            self.file_guesses.append(
+                {
+                    "kind": "file_choice",
+                    "reason": file_guess,
+                    "legacy_content": row["id"],
+                    "content": target.pk,
+                    "content_version": row["file_version"],
+                    "imported_resource_file": file.pk,
+                    "candidates": [
+                        {
+                            "legacy_file": source["id"],
+                            "resource_file": self.objects["files"][source["id"]].pk,
+                            "version": source["file_version"],
+                            "filepath": source["filepath"],
+                        }
+                        for source in self.source_files_by_resource[resource_id]
+                        if source["id"] in self.objects["files"]
+                    ],
+                }
+            )
         annotations = self._events(row["annotations"], annotations=True)
         clips = self._events(row["clips"])
         if annotations or clips:
@@ -1399,6 +1432,7 @@ class LegacyBulkImporter:
                             "kind": kind,
                             "resource": first["target"].resource.name,
                             "difference": difference,
+                            "targets": [g["target"].pk for g in (first, second)],
                             "pair": [
                                 (
                                     reverse("video_editor", args=[g["content"].pk]),
@@ -1408,6 +1442,66 @@ class LegacyBulkImporter:
                             ],
                         }
                     )
+
+    def _write_review_items(self):
+        """Guesses the import made, as JSON for a follow-up script to revisit.
+
+        Each item names the imported objects by primary key and records what
+        the import chose, so a script can skip anything edited since.
+        """
+        self.context = f"review items ({self.review_path})"
+        subtitles = self.objects["subtitles"]
+        items = list(self.file_guesses)
+        items += [
+            {
+                "kind": "subtitle_language",
+                "legacy_subtitle": track["id"],
+                "subtitle": subtitles[track["id"]].pk,
+                "legacy_label": track["from"],
+                "imported_language": track["to"],
+                "confidence": track["confidence"],
+            }
+            for track in self.relabelled
+            if track["confidence"] != "high" and track["id"] in subtitles
+        ]
+        items += [
+            {
+                "kind": "subtitle_label",
+                "resource": flag["resource"],
+                "labels": flag["labels"],
+                "subtitles": [
+                    {"legacy_subtitle": legacy_id, "subtitle": subtitles[legacy_id].pk}
+                    for legacy_id, _, _ in flag["subtitles"]
+                ],
+                "suggestion": flag["suggestion"],
+            }
+            for flag in self.subtitle_language_flags()
+        ]
+        items += [
+            {
+                "kind": f"near_identical_{pair['kind']}",
+                "resource": pair["resource"],
+                "difference": pair["difference"],
+                "targets": pair["targets"],
+            }
+            for pair in self.near_misses
+        ]
+        repaired = {}
+        for legacy_id, subtitle in subtitles.items():
+            cues = repaired_cues(self.rows["subtitles"][legacy_id]["content"])
+            if cues and subtitle.pk not in repaired:
+                repaired[subtitle.pk] = {
+                    "kind": "subtitle_cue_timing",
+                    "legacy_subtitle": legacy_id,
+                    "subtitle": subtitle.pk,
+                    "cues": cues,
+                }
+        items += repaired.values()
+        self.review_items = items
+        self.review_path.write_text(
+            json.dumps({"items": items}, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
 
     def _find_duplicate_files(self):
         """Legacy files in different resources that point at the same media file."""

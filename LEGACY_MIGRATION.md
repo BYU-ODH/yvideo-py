@@ -60,10 +60,18 @@ If detection is skipped, tracks without a usable label are still imported as
 
 Each video gets the file legacy played: the first file in legacy database order
 whose version matches, or the resource's only file. File versions with the
-default label (Cakchiquel) are left blank. Collection owners that legacy marks
+default label (Cakchiquel) are named `Unlabeled`. Collection owners that legacy marks
 as students or without a valid BYU Person ID are kept, with an 18-month
 instructor override. Resources no video uses are kept if they have a media file
-or an access grant. Courses that fail validation are listed and left out.
+or an access grant. Courses that fail validation are listed and left out, as are users whose netid
+is longer than eight characters (unless `--user-map` names them).
+
+Subtitle cues that end before they start are ended at the next cue, at most 7
+seconds later. These and other guesses (files picked from several candidates,
+subtitle languages that aren't high-confidence, labels that look wrong, and
+near-identical pairs) are written to `<snapshot>.review.json`. Each item names
+the imported objects by primary key and records what the import chose, so a
+follow-up script can revisit them and skip anything edited since.
 
 `import_legacy_media` only hardlinks legacy files into `MEDIA_ROOT`; it never
 copies them. It also draws a waveform for each audio file with ffmpeg; files

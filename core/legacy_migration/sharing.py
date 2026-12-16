@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import subprocess
 
+from ..subtitle_uploads import repaired_cue_end
+
 # Legacy editor bookkeeping that doesn't change what viewers see.
 COSMETIC_KEYS = {"icon", "active", "layer", "halfLayer"}
 DRIFT_SECONDS = 2
@@ -54,6 +56,25 @@ def subtitle_cues(raw):
         )
     except (TypeError, ValueError, AttributeError):
         return (raw,)
+
+
+def repaired_cues(raw):
+    """Cues with text that end before they start, with the end the import gives them."""
+    cues = subtitle_cues(raw)
+    if any(len(cue) != 3 for cue in cues):
+        return []
+    starts = [cue[0] for cue in cues]
+    return [
+        {
+            "index": index,
+            "start": start,
+            "legacy_end": end,
+            "imported_end": repaired_cue_end(start, starts),
+            "text": text,
+        }
+        for index, (start, end, text) in enumerate(cues)
+        if end <= start and text
+    ]
 
 
 def has_cues(cues):

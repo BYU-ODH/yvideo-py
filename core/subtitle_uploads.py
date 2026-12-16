@@ -388,16 +388,18 @@ def build_subtitle_vtt(raw_content):
                 "Legacy subtitle times must be numeric seconds."
             ) from exception
         cues.append(cue)
-    # Legacy saved some cues ending before they start; readers drop those, so
-    # end them at the next cue instead to keep their text.
-    starts = sorted(cue.start_time for cue in cues)
+    # Legacy saved some cues ending before they start; readers drop those.
+    starts = [cue.start_time for cue in cues]
     for cue in cues:
         if cue.end_time <= cue.start_time:
-            cue.end_time = next(
-                (start for start in starts if start > cue.start_time),
-                cue.start_time + 2,
-            )
+            cue.end_time = repaired_cue_end(cue.start_time, starts)
     return build_vtt_file_string_from_cues(cues)
+
+
+def repaired_cue_end(start, starts):
+    """An end for a legacy cue that ends before it starts: the next cue's start, within 7 seconds."""
+    next_start = min((other for other in starts if other > start), default=start + 7)
+    return min(next_start, start + 7)
 
 
 def _decode_subtitle_bytes(data):

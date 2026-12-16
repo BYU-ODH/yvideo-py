@@ -1,5 +1,6 @@
 import datetime
 from io import StringIO
+import json
 import sqlite3
 
 from django.core.management import call_command
@@ -131,11 +132,16 @@ class LegacyContentImportTests(TransactionTestCase):
 
         self.import_source(source)
 
-        self.assertEqual(Content.objects.get().resource_file.version, "")
+        self.assertEqual(Content.objects.get().resource_file.version, "Unlabeled")
         self.assertEqual(
             set(ResourceFile.objects.values_list("version", flat=True)),
-            {"", "legacy f-a"},
+            {"Unlabeled", "Unlabeled [legacy f-a]"},
         )
+        review = json.loads(source.with_name("legacy.sqlite.review.json").read_text())
+        (guess,) = review["items"]
+        self.assertEqual(guess["kind"], "file_choice")
+        self.assertEqual(guess["content"], Content.objects.get().pk)
+        self.assertEqual(len(guess["candidates"]), 2)
 
     def test_url_content_on_the_legacy_placeholder_is_reported_not_imported(self):
         source = make_legacy_source(self)
@@ -190,6 +196,25 @@ class LegacyContentImportTests(TransactionTestCase):
         self.assertTrue(Playlist.objects.exists())
         self.assertIn("1 course(s) failed validation", output)
         self.assertIn("dept='LTAM'", output)
+
+    def test_a_user_with_a_long_netid_is_reported_not_fatal(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute(
+                "INSERT INTO users (id, username, byu_person_id, email, account_name,"
+                " account_type) VALUES ('u2', 'toolongnetid', '111222333', '', 'Al Ng', 2)"
+            )
+            db.execute(
+                "INSERT INTO collections (id, collection_name, owner, published, archived)"
+                " VALUES ('c2', 'French 101', 'u2', 'true', 'false')"
+            )
+
+        output = self.import_source(source)
+
+        self.assertEqual(
+            list(Playlist.objects.values_list("name", flat=True)), ["Spanish 101"]
+        )
+        self.assertIn("map them with --user-map to keep them: toolongnetid", output)
 
     def test_a_course_with_an_empty_section_is_reported_not_fatal(self):
         source = make_legacy_source(self)
