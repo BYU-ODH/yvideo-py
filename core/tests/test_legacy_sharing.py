@@ -154,7 +154,9 @@ class LegacySharingTests(TransactionTestCase):
         )
         self.assertIn("subtitle s1 on", output)
 
-    def test_unlabelled_and_default_labelled_tracks_get_their_detected_language(self):
+    def test_unlabelled_and_default_labelled_tracks_get_detected_or_unknown_language(
+        self,
+    ):
         LanguageFactory(bcp47="en", language="English")
         LanguageFactory(bcp47="es", language="Spanish")
         LanguageFactory(bcp47="cak", language="Cakchiquel")
@@ -175,12 +177,12 @@ class LegacySharingTests(TransactionTestCase):
 
         self.assertEqual(
             sorted(Subtitle.objects.values_list("language__language", flat=True)),
-            ["Cakchiquel", "English", "Spanish"],
+            ["English", "Spanish", "Unknown", "Unknown"],
         )
         self.assertIn("Cakchiquel -> English (high confidence)", output)
         self.assertIn("no label -> Spanish (high confidence)", output)
-        self.assertIn("labelled 'Cakchiquel': no suggestion", output)
-        self.assertIn("labelled '': no suggestion", output)
+        self.assertIn("Cakchiquel -> Unknown (language unavailable)", output)
+        self.assertIn("no label -> Unknown (language unavailable)", output)
 
     def test_empty_subtitle_tracks_are_left_out(self):
         LanguageFactory(bcp47="en", language="English")
