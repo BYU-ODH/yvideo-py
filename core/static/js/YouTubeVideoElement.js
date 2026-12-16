@@ -151,7 +151,7 @@ export class YouTubeVideoElement extends HTMLElement {
 
   connectedCallback() {
     // AnnotationPlayer's constructor wraps the video element in a
-    // `.video-wrapper` div via appendChild, which reparents this (already
+    // `.video-frame` div, which reparents this (already
     // connected) element and fires disconnectedCallback/connectedCallback
     // again per the custom-elements spec. Guard so we don't tear down and
     // recreate the player on that reparent.
@@ -486,9 +486,8 @@ export class YouTubeVideoElement extends HTMLElement {
     this._whenReady(() => this._player.setPlaybackRate(rate));
   }
 
-  // AnnotationPlayer treats these as a real <video>'s intrinsic size: it feeds
-  // them to contentRect() to find where the picture sits inside this element's
-  // box and pins the annotation box there. The IFrame Player API exposes no
+  // AnnotationPlayer treats these as a real <video>'s intrinsic size and shapes
+  // the annotation box to match. The IFrame Player API exposes no
   // getter for the underlying video's resolution, so report a constant 16:9 -
   // the shape of a standard YouTube upload - which is also how the YouTube
   // player itself fits the picture into the iframe, so the annotation box lands on it.

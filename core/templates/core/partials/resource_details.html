@@ -1,6 +1,4 @@
-<button type="button"
-        class="resource-details"
-        data-resource-id="{{ resource.pk }}">
+<button type="button" class="resource-details" data-resource-id="{{ resource.pk }}" data-barcodes="{% for resource_file in resource.barcoded_files %}{{ resource_file.barcode }}{% if not forloop.last %} {% endif %}{% endfor %}">
     <span class="resource-detail-heading">
         <span class="resource-detail-title">{{ resource }}</span>
     </span>

@@ -66,7 +66,7 @@ def test_duplicate_content_name_preserves_saved_title(logged_in_page, live_serve
     wrapper.locator("input").press("Enter")
 
     expect(page.locator(".django-message.error").last).to_contain_text(
-        "This playlist already has content with that name."
+        "This playlist already has a content with that title."
     )
     expect(wrapper.locator("h3")).to_have_text(content.title)
     expect(wrapper.locator("input")).to_be_hidden()

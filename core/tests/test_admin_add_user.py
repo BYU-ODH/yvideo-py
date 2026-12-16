@@ -63,7 +63,6 @@ class AddUserAdminViewTests(TestCase):
                 "email": "",
                 "is_faculty": True,
                 "is_student": False,
-                "is_odh_employee": False,
             }
             api.get_net_id_from_worker_id.return_value = "jdoe42"
 
@@ -297,7 +296,7 @@ class ChangeUserAdminViewTests(TestCase):
         self.assertTrue(user.is_instructor)
         self.assertAlmostEqual(
             user.privilege_level_override_expires_at,
-            timezone.now() + timedelta(days=548),
+            timezone.now() + timedelta(days=122),
             delta=timedelta(minutes=1),
         )
 

@@ -759,7 +759,6 @@ class LegacyBulkImporter:
             first_name=first,
             last_name=last,
             privilege_level=PrivilegeLevel.STUDENT,
-            is_staff=False,
             is_superuser=False,
         )
         user.set_unusable_password()
@@ -924,8 +923,12 @@ class LegacyBulkImporter:
     def _collection(self, row):
         owner = self._require("users", row["owner"])
         # Legacy let staff own collections, but only instructors can own
-        # playlists here.
-        if owner.privilege_level_override is None and not owner.is_instructor:
+        # playlists here. A student override means an admin chose to keep this
+        # person a student.
+        if (
+            not owner.is_instructor
+            and owner.privilege_level_override != PrivilegeLevel.STUDENT
+        ):
             owner.privilege_level_override = PrivilegeLevel.INSTRUCTOR
             owner.privilege_level_override_expires_at = default_override_expiry()
             owner.save(

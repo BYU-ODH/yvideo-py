@@ -1,7 +1,11 @@
+from urllib.parse import parse_qs
+from urllib.parse import urlsplit
+
 from playwright.sync_api import expect
 import pytest
 
 from core.dev_features import DEMO_ADMIN_USERNAME
+from core.models import Playlist
 from core.models import ResourceIntakeRequest
 from core.models import User
 
@@ -9,6 +13,46 @@ pytestmark = [
     pytest.mark.e2e,
     pytest.mark.django_db(transaction=True),
 ]
+
+
+def test_search_returns_to_the_playlist_with_the_matching_resource(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    playlist = Playlist.objects.get(name="Visual Pattern Lab")
+    playlist_url = f"{live_server.url}/playlists/{playlist.pk}/"
+    page.goto(playlist_url)
+
+    # Use the instructor's resource permissions rather than the demo admin's.
+    page.get_by_label("Act for:").fill("Ben")
+    page.get_by_label("Matching users").select_option(label="Ben Professor (profben)")
+    page.locator("#spoof-user-submit").click()
+    expect(page.locator("#spoof-warning")).to_contain_text("profben")
+
+    page.get_by_role("button", name="Add New Video").click()
+    add_video = page.locator("#add-video-dialog")
+    add_video.get_by_role("link", name="Request a new resource").click()
+    search = page.get_by_role("searchbox", name="Title or barcode")
+    expect(search).to_be_visible()
+    request_url = urlsplit(page.url)
+    assert request_url.path == "/resource-intake-request/"
+    assert parse_qs(request_url.query)["playlist_id"] == [str(playlist.pk)]
+
+    search.fill("Grid")
+    page.get_by_role("search").get_by_role("button", name="Search", exact=True).click()
+    results = page.locator("#resource-search-results")
+    expect(results.get_by_role("cell", name="Grid Border", exact=True)).to_be_visible()
+    expect(results.get_by_role("cell", name="Grid", exact=True)).to_be_visible()
+    assert parse_qs(urlsplit(page.url).query)["playlist_id"] == [str(playlist.pk)]
+    results.get_by_role("link", name="Add to playlist: Grid", exact=True).click()
+
+    picker = page.locator("#select-resource-dialog")
+    expect(picker).to_be_visible()
+    expect(add_video).to_be_hidden()
+    assert urlsplit(page.url).path == urlsplit(playlist_url).path
+    expect(picker.get_by_role("textbox", name="Search resources")).to_have_value("Grid")
+    visible_titles = picker.locator(".resource-details:visible .resource-detail-title")
+    expect(visible_titles).to_have_text(["Grid"])
 
 
 def test_missing_agreements_are_flagged_without_leaving_the_users_place(
@@ -88,3 +132,79 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
         "director."
     )
     expect(page.locator("#title-collision-error")).to_be_in_viewport()
+
+
+def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
+    intake_request = ResourceIntakeRequest.objects.create(
+        owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
+        resource_title="Approval test film",
+        imdb_link="https://www.imdb.com/title/tt0000999/",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("link", name="Process request for Approval test film").click()
+    form = page.locator("#intake-approval-form")
+
+    expect(form.get_by_role("radio")).to_have_count(0)
+    expect(form.get_by_label("IMDb ID")).to_have_value("tt0000999")
+    expect(form.get_by_label("BYU call number")).to_be_hidden()
+    form.get_by_role("textbox", name="Name", exact=True).fill(
+        "Approval test film, corrected"
+    )
+    form.get_by_label("Media file").set_input_files(
+        {"name": "approval.mp4", "mimeType": "video/mp4", "buffer": b"unique bytes"}
+    )
+    form.get_by_label("The physical copy has no barcode").check()
+    expect(form.get_by_role("textbox", name="Barcode", exact=True)).to_be_hidden()
+    form.get_by_label("I have seen the physical copy").check()
+    form.get_by_label("IMDb ID").fill("not an id")
+    form.get_by_role("button", name="Approve").click()
+
+    expect(form.get_by_text("Enter an IMDb title ID")).to_be_visible()
+    media_file = form.get_by_label("Media file")
+    assert media_file.evaluate("input => input.files[0]?.name") == "approval.mp4"
+    form.get_by_label("IMDb ID").fill("tt0000999")
+    form.get_by_role("button", name="Approve").click()
+
+    expect(
+        page.get_by_text("Approved the request for Approval test film")
+    ).to_be_visible()
+    intake_request.refresh_from_db()
+    assert intake_request.status == ResourceIntakeRequest.Status.APPROVED
+    assert intake_request.generated_resource.name == "Approval test film, corrected"
+
+
+def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server):
+    ResourceIntakeRequest.objects.create(
+        owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
+        resource_title="Draft test film",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("link", name="Process request for Draft test film").click()
+    form = page.locator("#intake-approval-form")
+    form.get_by_role("textbox", name="Name", exact=True).fill(
+        "Draft test film, corrected"
+    )
+    form.get_by_label("This resource is not listed on IMDb").check()
+    form.get_by_label("Checked out from HBLL").check()
+
+    form.get_by_role("button", name="Save progress").click()
+
+    expect(form.get_by_role("status")).to_contain_text("Progress saved")
+    expect(page.locator("#django-messages-container")).to_contain_text(
+        "Your progress was saved."
+    )
+    expect(form.get_by_label("BYU call number")).to_be_enabled()
+    form.get_by_role("link", name="Cancel").click()
+    page.get_by_role("link", name="Continue request for Draft test film").click()
+    expect(form.get_by_role("textbox", name="Name", exact=True)).to_have_value(
+        "Draft test film, corrected"
+    )
+    expect(form.get_by_label("This resource is not listed on IMDb")).to_be_checked()
+    expect(form.get_by_label("IMDb ID")).to_be_hidden()
+    expect(form.get_by_label("BYU call number")).to_be_visible()

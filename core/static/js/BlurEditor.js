@@ -25,6 +25,7 @@ import {
 import { RESIZE_HANDLES, clampRect, rectAtTime } from "./video-geometry.js";
 import {
   animateDuringPlayback,
+  applyBlurMaskRect,
   applyRect,
   createElementFromHTMLString,
   formatSecondsToString,
@@ -370,7 +371,7 @@ export class BlurEditor {
     // blurred pixels lag behind. The player owns that element the rest of the time and recomputes
     // it from stored data on its next pass, which is also what silently undoes a cancelled gesture.
     const blur = this.annotationBox.querySelector(`#blur-mask-${this.annotationId}`);
-    if (blur) applyRect(blur, rect);
+    if (blur) applyBlurMaskRect(blur, rect);
   }
 
   // Draw the rig around wherever the blur is at the playhead. Runs every animation frame during

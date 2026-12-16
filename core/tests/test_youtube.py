@@ -34,8 +34,8 @@ class ParseYoutubeVideoIdTests(TestCase):
 
     def test_shorts_url_is_rejected(self):
         # Not an oversight: a Short is vertical, and the player reports a constant 16:9 as its
-        # intrinsic size, so contentRect() would place the annotation box on a rectangle
-        # roughly three times wider than the picture. Blurs would be stored and drawn against
+        # intrinsic size, so the annotation box would be shaped 16:9, roughly three times
+        # wider than the picture. Blurs would be stored and drawn against
         # a frame the video does not occupy. See parse_youtube_video_id's docstring.
         self.assertIsNone(
             parse_youtube_video_id("https://www.youtube.com/shorts/abcdefghijk")

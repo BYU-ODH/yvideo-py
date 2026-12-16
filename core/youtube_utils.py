@@ -38,10 +38,10 @@ def parse_youtube_video_id(url):
 
     ``/shorts/<id>`` is deliberately *not* accepted. A Short is vertical, and the player
     reports a constant 16:9 as its intrinsic size (the IFrame API exposes no real
-    resolution - see YouTubeVideoElement.videoWidth), which is what AnnotationPlayer feeds
-    to contentRect() to decide where the picture sits inside the element box. For a 9:16
-    video that computed frame is roughly three times too wide, so every blur would be
-    stored and drawn against a rectangle the video does not occupy. Refusing the URL is
+    resolution - see YouTubeVideoElement.videoWidth), which is the shape AnnotationPlayer
+    gives the annotation box. For a 9:16 video that box is roughly three times too wide
+    for the picture, so every blur would be stored and drawn against a rectangle the
+    video does not occupy. Refusing the URL is
     honest; silently misplacing blurs is not. Accepting Shorts means carrying a real aspect
     ratio through to the element first.
     """

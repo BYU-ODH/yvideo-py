@@ -1,4 +1,5 @@
 from collections import defaultdict
+from datetime import timedelta
 from functools import wraps
 import json
 import logging
@@ -7,7 +8,6 @@ import os
 from pathlib import Path
 import re
 from urllib.parse import quote
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib import messages
@@ -35,6 +35,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_GET
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
@@ -48,6 +49,8 @@ from .forms import EditAssignedCoursesForm
 from .forms import LegalComplianceForm
 from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
+from .intake_approval import RequestAlreadyProcessed
+from .intake_approval import ResourceIntakeApprovalForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
 from .models import YOUTUBE_RESOURCE_ID_PREFIX
@@ -63,7 +66,7 @@ from .models import ResourceIntakeRequest
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
-from .models import YearTerm
+from .models import active_yearterm_objects
 from .models import active_yearterms
 from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
@@ -691,6 +694,10 @@ def playlist_info(request, playlist):
             if isinstance(context_or_error, HttpResponse):
                 return context_or_error
             context.update(context_or_error)
+            if request.user.is_instructor:
+                context["request_resource_url"] = reverse(
+                    "request_resource", query={"playlist_id": playlist.pk}
+                )
         return render(request, "core/playlist_info.html", context)
     except Exception as e:
         logger.error(f"Failed to retrieve playlist info. Exception: {e}")
@@ -704,7 +711,7 @@ def _playlist_editing_context(request, playlist):
     # If the user refreshes the page after selecting yearterm, we want to preserve that selection
     yearterm = request.GET.get("yearterm")
 
-    yearterms = list(YearTerm.objects.all())
+    yearterms = active_yearterm_objects(now, lookahead=timedelta(days=365))
     if yearterm is None:
         # Between semesters, instructors are preparing for the next one.
         unfinished = [term for term in yearterms if now < term.end_date_time]
@@ -1189,11 +1196,17 @@ def create_content(request, playlist):
             return forbidden(
                 "Projection masters are for the International Cinema booth only."
             )
-        content = Content.objects.create(
+        content, created = Content.objects.get_or_create(
             playlist=playlist,
             title=parsed_data["title"],
-            resource_file=resource_file,
+            defaults={"resource_file": resource_file},
         )
+        if not created:
+            return HttpResponse(
+                "This playlist already has a content with that title.",
+                status=409,
+                content_type="text/plain",
+            )
         messages.success(request, "Video added to playlist.")
         return thumbnail_editor_response("content_thumbnail_editor", content)
     except ResourceFile.DoesNotExist:
@@ -1248,7 +1261,7 @@ def create_content_from_youtube_url(request, playlist):
     except IntegrityError as e:
         logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "This playlist already has content with that title.", status=409
+            "This playlist already has a content with that title.", status=409
         )
     except Exception as e:
         logger.error(
@@ -1268,6 +1281,7 @@ def render_create_from_resource_resources(request, playlist):
             "resources": request.user.accessible_resources()
             .exclude(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
             .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
+            .prefetch_related(_barcoded_files("resource_files"))
         },
     )
 
@@ -1347,7 +1361,7 @@ def update_content_title(request, content):
         content,
         "title",
         item_label="content",
-        duplicate_message="This playlist already has content with that name.",
+        duplicate_message="This playlist already has a content with that title.",
         extra_update_fields=("updated_at",),
     )
     if error is not None:
@@ -1472,7 +1486,9 @@ SEARCH_RESULT_LIMIT = 25
 def _barcoded_files(lookup):
     return Prefetch(
         lookup,
-        queryset=ResourceFile.objects.filter(is_projection_file=False, barcode__gt=""),
+        queryset=ResourceFile.objects.filter(
+            is_projection_file=False, barcode__gt=""
+        ).only("resource", "barcode"),
         to_attr="barcoded_files",
     )
 
@@ -1537,8 +1553,10 @@ def request_resource_access(request, resource_id):
             "your physical copy of this resource to the Humanities Learning Commons "
             "(HLC) in 1141 JFSB as proof of ownership.",
         )
-    query = request.POST.get("q") or resource.name
-    return redirect(f"{reverse('request_resource')}?{urlencode({'q': query})}")
+    params = {"q": request.POST.get("q") or resource.name}
+    if playlist_id := request.POST.get("playlist_id"):
+        params["playlist_id"] = playlist_id
+    return redirect(reverse("request_resource", query=params))
 
 
 @require_GET
@@ -1627,6 +1645,90 @@ def deny_resource_intake_request(request, intake_request_id):
     )
 
 
+ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
+
+
+@require_http_methods(["GET", "POST"])
+@lab_assistant_required
+def approve_resource_intake_request(request, intake_request_id):
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest.objects.select_related(
+            "owner", "audio_language", "subtitle_language"
+        ),
+        pk=intake_request_id,
+    )
+    if intake_request.status != ResourceIntakeRequest.Status.PENDING:
+        return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+    if "save_draft" in request.POST:
+        intake_request.approval_draft = ResourceIntakeApprovalForm.draft_from(
+            request.POST
+        )
+        intake_request.save(update_fields=["approval_draft"])
+        return HttpResponse(
+            f"Progress saved at {date_format(timezone.localtime(), 'TIME_FORMAT')}."
+        )
+    form = ResourceIntakeApprovalForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        initial=intake_request.approval_draft,
+        intake_request=intake_request,
+    )
+    if form.is_bound and form.is_valid():
+        if form.checking:
+            return HttpResponse(status=204)
+        try:
+            with transaction.atomic(), reversion.create_revision():
+                resource, _ = form.approve()
+                reversion.set_user(_spoof_actor(request))
+                reversion.set_comment("Approved new resource request")
+        except RequestAlreadyProcessed:
+            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+        except IntegrityError:
+            logger.exception(
+                "Could not approve resource intake request %s", intake_request.pk
+            )
+            form.add_error(
+                None,
+                "Something else changed while this was being approved. Try again.",
+            )
+        else:
+            return _back_to_resource_requests(
+                request,
+                f"Approved the request for {intake_request.resource_title}. "
+                f"{intake_request.owner.get_full_name()} now has access to {resource}.",
+                level=messages.SUCCESS,
+            )
+    if request.method == "POST":
+        return render(
+            request,
+            "core/partials/intake_approval_form.html",
+            {"form": form, "intake_request": intake_request},
+        )
+    return render(
+        request,
+        "core/intake_approval.html",
+        {
+            "form": form,
+            "intake_request": intake_request,
+            "breadcrumbs": breadcrumb_trail(
+                ("Resource Requests", reverse("resource_access_requests")),
+                (f"Process {intake_request.resource_title}", None),
+            ),
+        },
+    )
+
+
+def _back_to_resource_requests(request, message, level=messages.INFO):
+    messages.add_message(request, level, message)
+    url = reverse("resource_access_requests")
+    if "HX-Request" not in request.headers:
+        return redirect(url)
+    # Without this, htmx would swap the list page into the approval form.
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = url
+    return response
+
+
 def _requests_by(user):
     access_requests = ResourceAccessRequest.objects.filter(user=user).select_related(
         "resource"
@@ -1639,9 +1741,21 @@ def _requests_by(user):
     )
 
 
+def _resource_request_playlist_id(request):
+    try:
+        playlist_id = int(request.GET.get("playlist_id", ""))
+    except ValueError:
+        return None
+    playlist = Playlist.objects.filter(pk=playlist_id).first()
+    if playlist and playlist.can_be_edited_by(request.user):
+        return playlist.pk
+    return None
+
+
 @require_http_methods(["GET", "POST"])
 @instructor_required
 def request_resource(request):
+    playlist_id = _resource_request_playlist_id(request)
     query = normalize_whitespace(request.GET.get("q", ""))
     title_collision_error = False
     if request.method == "POST":
@@ -1658,7 +1772,8 @@ def request_resource(request):
                 "processing it. If the physical copy is from the library, please "
                 "bring us the library copy.",
             )
-            return redirect("request_resource")
+            params = {"playlist_id": playlist_id} if playlist_id else None
+            return redirect(reverse("request_resource", query=params))
         else:
             title_collision_error = form.has_error(
                 NON_FIELD_ERRORS, code="unique_together"
@@ -1690,6 +1805,7 @@ def request_resource(request):
             "form": form,
             "title_collision_error": title_collision_error,
             "query": query,
+            "playlist_id": playlist_id,
             "results": results,
             "any_requestable": any(
                 not r.user_has_access and not r.access_requested for r in results

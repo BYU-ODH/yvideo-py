@@ -108,7 +108,7 @@ function setupEditor(dialog) {
     previewText.textContent = form.text.value;
     previewText.style.color = form.text_color.value;
     previewText.classList.toggle("thumbnail-text-black", form.text_color.value === "#000000");
-    previewText.style.fontSize = `${form.text_size.value}rem`;
+    previewText.style.fontSize = `${form.text_size.value}em`;
   }
   form.addEventListener("input", updateStyles);
 

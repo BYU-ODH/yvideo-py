@@ -10,6 +10,9 @@
             <section aria-labelledby="resource-search-heading">
                 <h3 id="resource-search-heading">Step 1: Check whether the resource is already in Y-Video</h3>
                 <form id="resource-search-form" method="get" role="search">
+                    {% if playlist_id %}
+                        <input type="hidden" name="playlist_id" value="{{ playlist_id }}">
+                    {% endif %}
                     <label for="resource-search-input">Title or barcode</label>
                     <input type="search"
                            id="resource-search-input"
@@ -48,7 +51,12 @@
                                     </td>
                                     <td>
                                         {% if resource.user_has_access %}
-                                            You already have access.
+                                            {% if playlist_id %}
+                                                <a href="{% url 'playlist_info' playlist_id %}?resource_id={{ resource.pk }}"
+                                                   aria-label="Add to playlist: {{ resource }}">Add to playlist</a>
+                                            {% else %}
+                                                You already have access.
+                                            {% endif %}
                                         {% elif resource.access_requested %}
                                             Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
                                         {% else %}

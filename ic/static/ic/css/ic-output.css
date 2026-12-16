@@ -52,11 +52,6 @@ body.ic-output {
 
 .ic-output video {
   pointer-events: none;
-
-  width: 100%;
-  height: 100%;
-
-  object-fit: contain;
   background: var(--ic-black);
 }
 

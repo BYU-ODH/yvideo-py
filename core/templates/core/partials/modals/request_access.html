@@ -7,6 +7,9 @@
     <form method="post" class="column-flex">
         {% csrf_token %}
         <input type="hidden" name="q" value="{{ query }}">
+        {% if playlist_id %}
+            <input type="hidden" name="playlist_id" value="{{ playlist_id }}">
+        {% endif %}
         <p>
             Resource: <strong data-field="resource"></strong>
         </p>

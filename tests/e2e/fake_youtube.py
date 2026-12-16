@@ -7,7 +7,7 @@ YouTubeVideoElement's translation of the API into HTMLVideoElement semantics, an
 AnnotationPlayer derives from the element - so the API can be faked without weakening them.
 
 What a fake cannot cover is the boundary itself: that the real API injects an iframe which honours
-`width: 100%`, and that the player draws the picture where contentRect() expects. That is why
+`width: 100%`, and that the player draws the picture where the annotation box expects. That is why
 tests/e2e/test_youtube_video_controls.py still runs against the live API, and why manual item 7 in
 MANUAL_TESTING.md exists.
 

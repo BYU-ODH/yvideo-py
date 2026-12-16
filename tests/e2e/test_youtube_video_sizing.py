@@ -39,13 +39,12 @@ def _rect(page, selector):
     return page.eval_on_selector(selector, "el => el.getBoundingClientRect().toJSON()")
 
 
-# Where the picture actually sits inside youtube-video's element box. The box fills whatever space
-# the layout gives it, and the YouTube player fits the picture into the iframe the same way
-# `object-fit: contain` does for a real <video> - so the leftover space is letterbox (or pillarbox)
-# bars, and the element box is not what an annotation's percentages are relative to.
+# Where the picture sits inside youtube-video's element box. The YouTube player fits the picture
+# into the iframe the way `object-fit: contain` does, so any mismatch between the element's shape
+# and the picture's would show up as bars.
 #
-# Re-derived from the element's reported videoWidth/videoHeight here rather than by calling the
-# app's own contentRect(), so it stays an independent oracle instead of a tautology.
+# Re-derived from the element's reported videoWidth/videoHeight so it doesn't depend on the
+# player's own layout code.
 def _picture_rect(page):
     return page.evaluate(
         """() => {
@@ -75,16 +74,12 @@ def _assert_annotation_box_tracks_picture(page):
     picture = _picture_rect(page)
 
     assert youtube_video["width"] > 0 and youtube_video["height"] > 0
-    # The embed fills the custom element's box; the player inside it, not the box, is what
-    # letterboxes.
     assert _approx_equal_rects(youtube_video, iframe)
-    # So the annotation box has to be pinned to the picture rather than to the box, or a blur's
-    # percentages land somewhere other than the frame the viewer sees.
     assert _approx_equal_rects(annotation_box, picture)
     assert annotation_box["width"] / annotation_box["height"] == pytest.approx(
         YOUTUBE_ASPECT_RATIO, abs=0.01
     )
-    # ...and the picture is inside the box it was measured from, never spilling past it.
+    # The picture never spills past the box it was measured from.
     assert annotation_box["width"] <= youtube_video["width"] + 1
     assert annotation_box["height"] <= youtube_video["height"] + 1
 

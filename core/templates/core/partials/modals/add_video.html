@@ -6,8 +6,7 @@
     <div class="add-video-modal-column column-flex">
         <h4 class="add-video-modal-column-title">Add video from DVD/Blu-ray/VHS/etc.</h4>
         <button id="add-from-resource-button" type="button" class="blue-button">Create from existing resource</button>
-        {% if user.is_instructor %}
-            {% url 'request_resource' as request_resource_url %}
+        {% if request_resource_url %}
             {% include 'core/partials/action_link.html' with link_href=request_resource_url link_text="Request a new resource" %}
         {% endif %}
     </div>

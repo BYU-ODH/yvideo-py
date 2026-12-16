@@ -260,7 +260,6 @@ class CustomUserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
 
@@ -268,7 +267,7 @@ class CustomUserManager(BaseUserManager):
 
 
 def default_override_expiry():
-    return timezone.now() + timedelta(days=548)
+    return timezone.now() + timedelta(days=122)
 
 
 class User(AbstractUser):
@@ -284,7 +283,7 @@ class User(AbstractUser):
     privilege_level_override_expires_at = models.DateTimeField(
         blank=True,
         null=True,
-        help_text="If an override is set and this is left blank, it expires 18 months from now.",
+        help_text="If an override is set and this is left blank, it expires 4 months from now.",
     )
     resources = models.ManyToManyField(
         Resource, through="ResourceAccess", related_name="users"
@@ -295,6 +294,11 @@ class User(AbstractUser):
     courses = models.ManyToManyField("Course", through="UserCourses", blank=True)
 
     objects = CustomUserManager()
+
+    # Django's admin login reads is_staff; admin access is for superusers.
+    @property
+    def is_staff(self):
+        return self.is_superuser
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} | {self.netid} {self.username}"
@@ -1851,9 +1855,9 @@ class CommentAnnotation(BaseAnnotation):
 
     text = models.TextField(default="This is where your comment will show")
     x = models.FloatField(default=0.0)
-    y = models.FloatField(default=0.0)
+    y = models.FloatField(default=50.0)
     width = models.FloatField(default=100.0)
-    font_size_in_rem = models.FloatField(default=1)
+    font_size_in_rem = models.FloatField(default=1.5)
     font_color = models.CharField(
         max_length=6, default="ffffff", validators=[validate_font_color]
     )
@@ -2273,8 +2277,23 @@ class YearTerm(models.Model):
         )
 
 
+def active_yearterm_objects(now=None, *, lookahead=timedelta(0)):
+    """Return cached terms active at `now`, plus terms starting within `lookahead`.
+
+    The lookahead can extend the start-date cutoff beyond the usual grace period.
+    """
+    if now is None:
+        now = timezone.now()
+    return list(
+        YearTerm.objects.filter(
+            start_date_time__lte=now + max(TERM_GRACE_PERIOD, lookahead),
+            end_date_time__gte=now - TERM_GRACE_PERIOD,
+        )
+    )
+
+
 def active_yearterms(now=None):
-    """Yearterms whose [start - grace, end + grace] window contains `now`.
+    """Return yearterm strings whose grace windows contain `now`.
 
     Returns a list because the grace periods of two consecutive terms overlap.
     Falls back to the date-based estimate when the cache has nothing to say, since
@@ -2282,13 +2301,7 @@ def active_yearterms(now=None):
     """
     if now is None:
         now = timezone.now()
-    active = [
-        year_term.yearterm
-        for year_term in YearTerm.objects.filter(
-            start_date_time__lte=now + TERM_GRACE_PERIOD,
-            end_date_time__gte=now - TERM_GRACE_PERIOD,
-        )
-    ]
+    active = [year_term.yearterm for year_term in active_yearterm_objects(now)]
     if not active:
         estimated = estimate_current_yearterm(timezone.localtime(now).date())
         logger.error(
@@ -2583,6 +2596,8 @@ class ResourceIntakeRequest(ReviewedRequest):
     drug_use = models.BooleanField(default=False)
 
     special_requests = models.TextField(max_length=255, blank=True, default="")
+    # A lab assistant's unfinished answers in the approval form.
+    approval_draft = models.JSONField(default=dict, blank=True)
 
     # Legal compliance
     acknowledged_compliance = models.BooleanField(default=False)

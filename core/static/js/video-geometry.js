@@ -5,45 +5,6 @@
 // the video frame" and "where is a blur at time t", and both are testable without a browser (see
 // tests/js/). Deciding *which* element to measure and *when* belongs in AnnotationPlayer.
 
-// The rectangle a video's picture actually occupies inside its element box, mirroring
-// `object-fit: contain` with the default centered `object-position`. Letterbox (or pillarbox) bars
-// are the leftover space, split evenly.
-//
-// An unusable intrinsic size -- audio-only media, a 0x0 poster, metadata that has not loaded yet --
-// degrades to the full element box rather than erroring. A NaN in a style is dropped silently, which
-// would leave the annotation box wherever it last happened to be; a zero-size rect is at least visibly
-// wrong.
-export function contentRect(elemWidth, elemHeight, intrinsicWidth, intrinsicHeight) {
-  const fullBox = {
-    x: 0,
-    y: 0,
-    width: Number.isFinite(elemWidth) ? elemWidth : 0,
-    height: Number.isFinite(elemHeight) ? elemHeight : 0,
-  };
-  if (
-    !(elemWidth > 0) ||
-    !(elemHeight > 0) ||
-    !(intrinsicWidth > 0) ||
-    !(intrinsicHeight > 0)
-  ) {
-    return fullBox;
-  }
-
-  const scale = Math.min(elemWidth / intrinsicWidth, elemHeight / intrinsicHeight);
-  if (!Number.isFinite(scale)) {
-    return fullBox;
-  }
-
-  const width = intrinsicWidth * scale;
-  const height = intrinsicHeight * scale;
-  return {
-    x: (elemWidth - width) / 2,
-    y: (elemHeight - height) / 2,
-    width,
-    height,
-  };
-}
-
 // Mirrors clamp_rect() in core/models.py, so a drag shows the geometry that will
 // actually be stored and the box does not jump on release. Order matters and matches the server's:
 // size is settled first, then the origin is pulled in far enough to keep the whole box on screen.
