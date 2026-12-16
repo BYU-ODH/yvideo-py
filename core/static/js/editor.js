@@ -2927,6 +2927,8 @@ export class Editor {
     watchForActiveSubtitleCue(subtitlePanel) {
       const scrollToActiveCue = ({ currentTarget: track }) => {
         if (track.id !== this.selectedSubtitleTrackId) return;
+        subtitlePanel.querySelector(".editor-subtitle-cue-active")
+          ?.classList.remove("editor-subtitle-cue-active");
         const cue = track.activeCues?.[0];
         const list = subtitlePanel.querySelector("#subtitle-panel-list");
         if (!cue || !list) return;
@@ -2937,10 +2939,6 @@ export class Editor {
           milliseconds(el.dataset.startTime) === milliseconds(cue.startTime) &&
           milliseconds(el.querySelector(".editor-subtitle-cue-end").dataset.endTime) === milliseconds(cue.endTime)
         );
-        const activeCue = subtitlePanel.querySelector(".editor-subtitle-cue-active");
-        if (activeCue) {
-          activeCue.classList.remove("editor-subtitle-cue-active");
-        }
         // Don't pull a cue the user is typing in out of view.
         if (!list.contains(document.activeElement)) {
           row?.scrollIntoView({ behavior: "instant", block: "nearest" });

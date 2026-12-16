@@ -75,3 +75,6 @@ def test_subtitle_editor_scrolls_to_active_cue(
     expect(rows.nth(7)).to_have_class("editor-subtitle-cue editor-subtitle-cue-active")
     expect(rows.nth(7)).not_to_be_in_viewport()
     expect(rows.last).to_be_in_viewport()
+
+    video.evaluate("(video) => { video.currentTime = 5; }")
+    expect(page.locator(".editor-subtitle-cue-active")).to_have_count(0)
