@@ -25,7 +25,7 @@ def codes(language):
 
 def main():
     texts = json.load(sys.stdin)
-    # Low-accuracy mode confidently misreads long English text as e.g. Esperanto.
+    # Full accuracy: shorter models misread long English text.
     detector = LanguageDetectorBuilder.from_all_languages().build()
     detected = {}
     for identifier, text in texts.items():

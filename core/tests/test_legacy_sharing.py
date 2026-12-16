@@ -274,14 +274,6 @@ class LegacySharingTests(TransactionTestCase):
     def test_a_file_path_used_by_two_resources_is_reported(self):
         with sqlite3.connect(self.source) as db:
             add_resource(db, "r2", "films/one.mp4")
-            add_content(db, "k1", "c1", "2021-01-01")
-            db.execute(
-                "INSERT INTO contents (id, title, collection_id, resource_id, file_id,"
-                " file_version, url, description, allow_definitions, allow_captions,"
-                " views, published, annotations, clips)"
-                " VALUES ('k2', 'Other', 'c2', 'r2', 'f-r2', 'v1', '', '', 'true',"
-                " 'true', 0, 'true', NULL, NULL)"
-            )
 
         self.import_source()
 

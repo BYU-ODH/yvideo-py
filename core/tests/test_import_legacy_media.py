@@ -43,7 +43,7 @@ class ImportLegacyMediaTests(TestCase):
         )
         settings_override.enable()
         self.addCleanup(settings_override.disable)
-        # The command writes its list of linked files to the working directory.
+        # The command writes its lists of linked and skipped files to the working directory.
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(root)
 

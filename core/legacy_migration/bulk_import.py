@@ -278,9 +278,9 @@ class LegacyBulkImporter:
                 self._find_near_misses()
                 self._find_duplicate_files()
                 self._write_cleaned_dept_map()
-                self._write_report()
                 if not self.commit:
                     transaction.set_rollback(True)
+            self._write_report()
             return self.counts
         except Exception as exc:
             raise BulkImportError(f"{self.context}: {exc}") from exc
@@ -513,21 +513,10 @@ class LegacyBulkImporter:
         for identifier, row in self.rows["courses"].items():
             self.context = f"courses[{identifier}]"
             raw_sections = row["section_number"] or ""
-            if not re.search(r"[,-]", raw_sections):
-                courses[identifier] = row
-
-                continue
             raw_list = re.split(r"[,-]", raw_sections)
-            if any(not raw_section.strip() for raw_section in raw_list):
-                self.invalid_courses.append(
-                    {
-                        "legacy_course": identifier,
-                        "department": row["department"],
-                        "catalog_number": row["catalog_number"],
-                        "section_number": raw_sections,
-                        "error": "empty section",
-                    }
-                )
+            # Course validation reports a list with an empty section.
+            if len(raw_list) == 1 or not all(part.strip() for part in raw_list):
+                courses[identifier] = row
                 continue
             sections = []
             for raw_section in raw_list:
@@ -1036,7 +1025,6 @@ class LegacyBulkImporter:
 
     def _file(self, row):
         resource = self._require("resources", row["resource_id"])
-        files = ResourceFile.objects.filter(resource=resource)
         if (row["file_version"] or "").strip() == DEFAULT_LABEL:
             # The plain name goes to the file legacy played for this label.
             first = self.source_files_by_version[
@@ -1046,7 +1034,13 @@ class LegacyBulkImporter:
             if first["id"] != row["id"]:
                 version += f" [legacy {row['id']}]"
         else:
-            version = self._name(files, "version", row["file_version"], row["id"], 100)
+            version = self._name(
+                ResourceFile.objects.filter(resource=resource),
+                "version",
+                row["file_version"],
+                row["id"],
+                100,
+            )
         source_resource = self.rows["resources"][row["resource_id"]]
         target = ResourceFile(
             resource=resource,
@@ -1250,26 +1244,6 @@ class LegacyBulkImporter:
                 )
         return events
 
-    def _guessed_language(self, row):
-        guess = self.language_guesses.get(subtitle_cues(row["content"]))
-        if guess is None:
-            return None
-        return Language.objects.filter(
-            bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
-        ).first()
-
-    @staticmethod
-    def _unknown_language():
-        language = Language.objects.filter(bcp47="und").first()
-        if language is not None:
-            return language
-        name = "Unknown"
-        suffix = 2
-        while Language.objects.filter(language=name).exists():
-            name = f"Unknown {suffix}"
-            suffix += 1
-        return Language.objects.create(language=name, bcp47="und")
-
     def _subtitle(self, row):
         content = self._require("contents", row["content_id"])
         language_code = (row["language"] or "").strip()
@@ -1282,43 +1256,32 @@ class LegacyBulkImporter:
             )
             if len(languages) == 1:
                 language = languages[0]
-        detected = None
         if language is None or language.bcp47 in DEFAULT_LABEL_CODES:
-            detected = self._guessed_language(row)
-            if detected is not None:
-                guess = self.language_guesses[subtitle_cues(row["content"])]
-                self.relabelled.append(
-                    {
-                        "id": row["id"],
-                        "from": (
-                            language.language
-                            if language
-                            else language_code or "no label"
-                        ),
-                        "to": detected.language,
-                        "confidence": confidence_level(guess["confidence"], True),
-                        "editor": reverse("video_editor", args=[content.pk]),
-                        "legacy_content": row["content_id"],
-                    }
-                )
-                language = detected
-        if language is None or (
-            language.bcp47 in DEFAULT_LABEL_CODES and detected is None
-        ):
-            original_label = (
-                language.language if language else language_code or "no label"
+            guess = self.language_guesses.get(subtitle_cues(row["content"]))
+            detected = (
+                guess
+                and Language.objects.filter(
+                    bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
+                ).first()
             )
-            language = self._unknown_language()
+            new_language = detected or Language.objects.get(bcp47="und")
             self.relabelled.append(
                 {
-                    "id": row["id"],
-                    "from": original_label,
-                    "to": language.language,
-                    "confidence": "unavailable",
-                    "editor": reverse("video_editor", args=[content.pk]),
+                    "legacy_subtitle": row["id"],
                     "legacy_content": row["content_id"],
+                    "editor": reverse("video_editor", args=[content.pk]),
+                    "legacy_label": (
+                        language.language if language else language_code or "no label"
+                    ),
+                    "imported_language": new_language.language,
+                    "confidence": (
+                        confidence_level(guess["confidence"], True)
+                        if detected
+                        else "unavailable"
+                    ),
                 }
             )
+            language = new_language
         owner = content.playlist.owner
         cues = self._add_subtitle_entry(row, content, language)
         group_key = (content.resource.pk, language.pk, cues)
@@ -1442,12 +1405,14 @@ class LegacyBulkImporter:
                             "kind": kind,
                             "resource": first["target"].resource.name,
                             "difference": difference,
-                            "targets": [g["target"].pk for g in (first, second)],
-                            "pair": [
-                                (
-                                    reverse("video_editor", args=[g["content"].pk]),
-                                    g["legacy_id"],
-                                )
+                            "items": [
+                                {
+                                    "legacy_id": g["legacy_id"],
+                                    "editor": reverse(
+                                        "video_editor", args=[g["content"].pk]
+                                    ),
+                                    "target": g["target"].pk,
+                                }
                                 for g in (first, second)
                             ],
                         }
@@ -1483,7 +1448,6 @@ class LegacyBulkImporter:
                     "netid": netid,
                 }
                 for legacy_id, netid in sorted(self.kept_owners.items())
-                if legacy_id in self.objects["users"]
             ],
             "long_netids": self.long_netids,
             "invalid_courses": self.invalid_courses,
@@ -1494,32 +1458,10 @@ class LegacyBulkImporter:
             "untitled_youtube_videos": sorted(self.untitled_youtube_videos),
             "empty_subtitles": self.empty_subtitles,
             "shared": self.shared,
-            "near_identical": [
-                {
-                    "kind": pair["kind"],
-                    "resource": pair["resource"],
-                    "difference": pair["difference"],
-                    "items": [
-                        {"legacy_id": legacy_id, "editor": editor, "target": target}
-                        for (editor, legacy_id), target in zip(
-                            pair["pair"], pair["targets"]
-                        )
-                    ],
-                }
-                for pair in self.near_misses
-            ],
+            "near_identical": self.near_misses,
             "relabelled_subtitles": [
-                {
-                    "legacy_subtitle": track["id"],
-                    "subtitle": subtitles[track["id"]].pk,
-                    "legacy_content": track["legacy_content"],
-                    "editor": track["editor"],
-                    "legacy_label": track["from"],
-                    "imported_language": track["to"],
-                    "confidence": track["confidence"],
-                }
+                {**track, "subtitle": subtitles[track["legacy_subtitle"]].pk}
                 for track in self.relabelled
-                if track["id"] in subtitles
             ],
             "subtitle_label_flags": [
                 {
