@@ -1,6 +1,5 @@
 import datetime
 from io import StringIO
-import json
 import sqlite3
 
 from django.core.management import call_command
@@ -14,6 +13,7 @@ from core.models import Resource
 from core.models import ResourceAccess
 from core.models import ResourceFile
 from core.testing import make_legacy_source
+from core.testing import read_import_report
 
 
 def add_url_content(db, content_id, collection_id, url, resource_id=""):
@@ -94,10 +94,11 @@ class LegacyContentImportTests(TransactionTestCase):
         with sqlite3.connect(source) as db:
             add_url_content(db, "k1", "c1", "https://youtu.be/eHEsJyVQn3w")
 
-        output = self.import_source(source)
+        self.import_source(source)
 
-        self.assertIn("named 'Untitled'", output)
-        self.assertIn("eHEsJyVQn3w", output)
+        self.assertEqual(
+            read_import_report(source)["untitled_youtube_videos"], ["eHEsJyVQn3w"]
+        )
 
     def test_unused_resources_are_kept_only_with_media_or_access(self):
         source = make_legacy_source(self)
@@ -137,9 +138,7 @@ class LegacyContentImportTests(TransactionTestCase):
             set(ResourceFile.objects.values_list("version", flat=True)),
             {"Unlabeled", "Unlabeled [legacy f-a]"},
         )
-        review = json.loads(source.with_name("legacy.sqlite.review.json").read_text())
-        (guess,) = review["items"]
-        self.assertEqual(guess["kind"], "file_choice")
+        (guess,) = read_import_report(source)["file_choices"]
         self.assertEqual(guess["content"], Content.objects.get().pk)
         self.assertEqual(len(guess["candidates"]), 2)
 
@@ -152,10 +151,19 @@ class LegacyContentImportTests(TransactionTestCase):
             add_file_content(db, "k1", placeholder, "Spanish")
             db.execute("UPDATE contents SET url = 'https://www.kanopy.com/x'")
 
-        output = self.import_source(source)
+        self.import_source(source)
 
         self.assertFalse(Resource.objects.exists())
-        self.assertIn("k1 'Video k1': https://www.kanopy.com/x", output)
+        self.assertEqual(
+            read_import_report(source)["unusable_url_contents"],
+            [
+                {
+                    "legacy_content": "k1",
+                    "title": "Video k1",
+                    "url": "https://www.kanopy.com/x",
+                }
+            ],
+        )
 
     def test_video_whose_language_matches_no_file_uses_the_only_file(self):
         source = make_legacy_source(self)
@@ -173,7 +181,7 @@ class LegacyContentImportTests(TransactionTestCase):
         with sqlite3.connect(source) as db:
             db.execute("UPDATE users SET account_type = 3, byu_person_id = '000000000'")
 
-        output = self.import_source(source)
+        self.import_source(source)
 
         owner = Playlist.objects.get().owner
         self.assertEqual(owner.privilege_level_override, PrivilegeLevel.INSTRUCTOR)
@@ -181,7 +189,8 @@ class LegacyContentImportTests(TransactionTestCase):
             owner.privilege_level_override_expires_at,
             timezone.now() + datetime.timedelta(days=540),
         )
-        self.assertIn("instructor override: jdoe", output)
+        (kept,) = read_import_report(source)["kept_owners"]
+        self.assertEqual((kept["netid"], kept["user"]), ("jdoe", owner.pk))
 
     def test_a_course_that_fails_validation_is_reported_not_fatal(self):
         source = make_legacy_source(self)
@@ -194,8 +203,9 @@ class LegacyContentImportTests(TransactionTestCase):
         output = self.import_source(source)
 
         self.assertTrue(Playlist.objects.exists())
-        self.assertIn("1 course(s) failed validation", output)
-        self.assertIn("dept='LTAM'", output)
+        (course,) = read_import_report(source)["invalid_courses"]
+        self.assertEqual(course["legacy_course"], "co1")
+        self.assertIn("invalid_courses: 1 course(s) failed validation", output)
 
     def test_a_user_with_a_long_netid_is_reported_not_fatal(self):
         source = make_legacy_source(self)
@@ -209,12 +219,15 @@ class LegacyContentImportTests(TransactionTestCase):
                 " VALUES ('c2', 'French 101', 'u2', 'true', 'false')"
             )
 
-        output = self.import_source(source)
+        self.import_source(source)
 
         self.assertEqual(
             list(Playlist.objects.values_list("name", flat=True)), ["Spanish 101"]
         )
-        self.assertIn("map them with --user-map to keep them: toolongnetid", output)
+        self.assertEqual(
+            read_import_report(source)["long_netids"],
+            [{"legacy_user": "u2", "netid": "toolongnetid"}],
+        )
 
     def test_a_course_with_an_empty_section_is_reported_not_fatal(self):
         source = make_legacy_source(self)
@@ -224,17 +237,21 @@ class LegacyContentImportTests(TransactionTestCase):
                 " VALUES ('co1', 'SPAN', '101', '001,')"
             )
 
-        output = self.import_source(source)
+        self.import_source(source)
 
         self.assertTrue(Playlist.objects.exists())
-        self.assertIn("empty section in section_number='001,'", output)
+        (course,) = read_import_report(source)["invalid_courses"]
+        self.assertEqual(
+            (course["section_number"], course["error"]), ("001,", "empty section")
+        )
 
     def test_url_content_without_a_youtube_video_is_reported_and_left_out(self):
         source = make_legacy_source(self)
         with sqlite3.connect(source) as db:
             add_url_content(db, "k1", "c1", "https://vimeo.com/12345")
 
-        output = self.import_source(source)
+        self.import_source(source)
 
         self.assertFalse(Content.objects.exists())
-        self.assertIn("k1 'Video k1': https://vimeo.com/12345", output)
+        (content,) = read_import_report(source)["unusable_url_contents"]
+        self.assertEqual(content["url"], "https://vimeo.com/12345")

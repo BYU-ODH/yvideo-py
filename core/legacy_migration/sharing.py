@@ -61,7 +61,7 @@ def subtitle_cues(raw):
 def repaired_cues(raw):
     """Cues with text that end before they start, with the end the import gives them."""
     cues = subtitle_cues(raw)
-    if any(len(cue) != 3 for cue in cues):
+    if any(not isinstance(cue, tuple) for cue in cues):
         return []
     starts = [cue[0] for cue in cues]
     return [
@@ -79,11 +79,13 @@ def repaired_cues(raw):
 
 def has_cues(cues):
     """Whether a track has anything to show; text that isn't JSON counts."""
-    return any(len(cue) != 3 or cue[2] for cue in cues)
+    return any(not isinstance(cue, tuple) or cue[2] for cue in cues)
 
 
 def subtitle_text(cues):
-    return " ".join(cue[2] for cue in cues if len(cue) == 3)[:DETECTION_SAMPLE_CHARS]
+    return " ".join(cue[2] for cue in cues if isinstance(cue, tuple))[
+        :DETECTION_SAMPLE_CHARS
+    ]
 
 
 def _by_time(item):
@@ -125,7 +127,7 @@ def describe_overlay_difference(a, b):
 
 def describe_subtitle_difference(a, b):
     """How two cue lists differ when only a few cues' text was edited, otherwise None."""
-    if len(a) != len(b) or any(len(cue) != 3 for cue in (*a, *b)):
+    if len(a) != len(b) or any(not isinstance(cue, tuple) for cue in (*a, *b)):
         return None
     if any(cue_a[:2] != cue_b[:2] for cue_a, cue_b in zip(a, b)):
         return None

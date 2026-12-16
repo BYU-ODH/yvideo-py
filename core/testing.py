@@ -1,8 +1,16 @@
+import json
 from pathlib import Path
 import sqlite3
 import tempfile
 
 from core.legacy_migration.bulk_import import REQUIRED_COLUMNS
+
+
+def read_import_report(source):
+    """The JSON report import_legacy_data --commit wrote next to its source."""
+    return json.loads(
+        Path(source).with_name(Path(source).name + ".report.json").read_text()
+    )
 
 
 def make_legacy_source(test_case):

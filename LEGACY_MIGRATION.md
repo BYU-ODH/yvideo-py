@@ -24,7 +24,12 @@ for the legacy database, and run `uv run scripts/dump_legacy_to_sqlite.py`. It
 copies only the tables the import needs into
 `var/legacy_migration/legacy_dump.sqlite3`. Take the snapshot right before the
 import: anything added to the legacy app afterwards is not migrated. The import
-writes its `.dept_map` and `.cleaned-map` reports next to the snapshot.
+writes its `.dept_map` and `.cleaned-map` reports next to the snapshot, plus
+`<snapshot>.report.json` (`<snapshot>.report.dry-run.json` for a dry run, whose
+primary keys are rolled back). The command's output gives counts and names the
+report sections; the JSON holds every listed item, naming imported objects by
+primary key and recording what the import chose, so a follow-up script can act
+on them and skip anything edited since.
 
 ### Running the import
 
@@ -47,9 +52,9 @@ systemctl --user start <app>.service <app>-deploy.timer   # plus <app>-media-wor
 Videos on the same resource whose legacy overlays or subtitle tracks are
 identical share one overlay or subtitle track. It belongs to the owner of the
 oldest of those videos, and other owners can copy it but not edit it. The
-import's report lists every shared item, near-identical pairs kept separate,
-subtitle tracks whose language label looks wrong, and legacy file paths used by
-more than one resource. Subtitle tracks with no label, an unrecognized label,
+report lists every shared item, near-identical pairs kept separate, subtitle
+tracks whose language label looks wrong, and legacy file paths used by more
+than one resource. Subtitle tracks with no label, an unrecognized label,
 or legacy's default label (Cakchiquel) are given their detected language when
 it matches a language in the app; otherwise they use the `Unknown` language.
 Every relabel is listed. Empty subtitle tracks are left out. Detection comes
@@ -67,11 +72,7 @@ or an access grant. Courses that fail validation are listed and left out, as are
 is longer than eight characters (unless `--user-map` names them).
 
 Subtitle cues that end before they start are ended at the next cue, at most 7
-seconds later. These and other guesses (files picked from several candidates,
-subtitle languages that aren't high-confidence, labels that look wrong, and
-near-identical pairs) are written to `<snapshot>.review.json`. Each item names
-the imported objects by primary key and records what the import chose, so a
-follow-up script can revisit them and skip anything edited since.
+seconds later, and listed in the report.
 
 `import_legacy_media` only hardlinks legacy files into `MEDIA_ROOT`; it never
 copies them. It also draws a waveform for each audio file with ffmpeg; files
@@ -104,6 +105,10 @@ only detected with `--commit`.
   resource is reported and left pending for manual review.
 - A hardlinked file is shared by both apps: editing it in place changes it for
   both, but deleting either path is safe.
+- Each run lists, in `linked-legacy-files.txt` (or `--linked-list PATH`), the
+  absolute path of every legacy file whose data is also a file under
+  `MEDIA_ROOT`. Once the legacy app is retired, deleting those paths loses
+  nothing, and keeps backups from storing the data twice.
 
 ### Keeping migration I/O from slowing other services
 

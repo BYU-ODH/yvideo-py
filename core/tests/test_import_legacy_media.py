@@ -1,6 +1,7 @@
 from io import BytesIO
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -42,6 +43,9 @@ class ImportLegacyMediaTests(TestCase):
         )
         settings_override.enable()
         self.addCleanup(settings_override.disable)
+        # The command writes its list of linked files to the working directory.
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(root)
 
     def placeholder_file(self, legacy_id, filepath, payload=None, **resource_fields):
         if payload is not None:
@@ -114,6 +118,18 @@ class ImportLegacyMediaTests(TestCase):
 
         stdout, _ = self.run_command("--commit")
         self.assertIn("nothing pending", stdout)
+
+    def test_linked_legacy_files_are_listed_for_deletion(self, _priority):
+        self.placeholder_file("f1", "a.mp4", b"video-a")
+        (self.legacy_root / "unlinked.mp4").write_bytes(b"video-b")
+        listing = self.media_root.parent / "linked.txt"
+
+        stdout, _ = self.run_command("--commit", "--linked-list", str(listing))
+
+        self.assertEqual(
+            listing.read_text().splitlines(), [str(self.legacy_root / "a.mp4")]
+        )
+        self.assertIn("1 legacy file(s) share their data", stdout)
 
     def test_subtitle_cues_with_broken_timing_or_arrows_keep_their_text(
         self, _priority

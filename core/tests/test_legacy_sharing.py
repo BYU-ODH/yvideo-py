@@ -12,6 +12,7 @@ from core.models import Content
 from core.models import Overlay
 from core.models import Subtitle
 from core.testing import make_legacy_source
+from core.testing import read_import_report
 
 SKIP = {"type": "Skip", "start": 10, "end": 20, "layer": 0}
 MUTE = {"type": "Mute", "start": 30, "end": 40, "layer": 1}
@@ -101,22 +102,29 @@ class LegacySharingTests(TransactionTestCase):
                 ],
             )
 
-        output = self.import_source()
+        self.import_source()
 
         overlay = Overlay.objects.get()
         self.assertEqual(overlay.contents.count(), 2)
         self.assertEqual(overlay.owner.netid, "rroe")
-        self.assertIn("owner Rita Roe (rroe); read-only for Jane Doe (jdoe)", output)
+        (shared,) = read_import_report(self.source)["shared"]
+        self.assertEqual(shared["target"], overlay.pk)
+        self.assertEqual(shared["read_only"], ["Jane Doe (jdoe)"])
 
     def test_an_overlay_with_extra_items_is_kept_separate_and_reported(self):
         with sqlite3.connect(self.source) as db:
             add_content(db, "k1", "c1", "2022-01-01", [SKIP])
             add_content(db, "k2", "c2", "2020-01-01", [SKIP, MUTE])
 
-        output = self.import_source()
+        self.import_source()
 
         self.assertEqual(Overlay.objects.count(), 2)
-        self.assertIn("adds 1 tool item(s)", output)
+        (pair,) = read_import_report(self.source)["near_identical"]
+        self.assertIn("adds 1 tool item(s)", pair["difference"])
+        self.assertEqual(
+            {item["target"] for item in pair["items"]},
+            set(Overlay.objects.values_list("pk", flat=True)),
+        )
 
     def test_subtitles_are_shared_but_a_typo_fixed_copy_is_kept_and_reported(self):
         LanguageFactory(bcp47="en", language="English")
@@ -133,7 +141,8 @@ class LegacySharingTests(TransactionTestCase):
         self.assertEqual(Subtitle.objects.count(), 2)
         k1, k2 = (Content.objects.get(title=f"Video {k}") for k in ("k1", "k2"))
         self.assertEqual(list(k1.subtitle_tracks.all()), list(k2.subtitle_tracks.all()))
-        self.assertIn("text differs in 1 of 40 cues", output)
+        (pair,) = read_import_report(self.source)["near_identical"]
+        self.assertIn("text differs in 1 of 40 cues", pair["difference"])
         self.assertIn(
             "subtitles: 2 created, 0 reused, 1 joined an identical copy", output
         )
@@ -146,13 +155,12 @@ class LegacySharingTests(TransactionTestCase):
             add_subtitle(db, "s1", "k1", "English", CUES)
 
         detected = {"s1": {"iso639_1": "es", "iso639_3": "spa", "confidence": 0.97}}
-        output = self.import_source(detected)
+        self.import_source(detected)
 
-        self.assertIn(
-            "'Film r1' labelled 'English': looks like Spanish (high confidence)",
-            output,
-        )
-        self.assertIn("subtitle s1 on", output)
+        (flag,) = read_import_report(self.source)["subtitle_label_flags"]
+        self.assertEqual(flag["labels"], ["English"])
+        self.assertEqual(flag["suggestion"], ["Spanish", "high"])
+        self.assertEqual(flag["subtitles"][0]["subtitle"], Subtitle.objects.get().pk)
 
     def test_unlabelled_and_default_labelled_tracks_get_detected_or_unknown_language(
         self,
@@ -173,16 +181,24 @@ class LegacySharingTests(TransactionTestCase):
             "s1": {"iso639_1": "en", "iso639_3": "eng", "confidence": 0.95},
             "s2": {"iso639_1": "es", "iso639_3": "spa", "confidence": 0.95},
         }
-        output = self.import_source(detected)
+        self.import_source(detected)
 
         self.assertEqual(
             sorted(Subtitle.objects.values_list("language__language", flat=True)),
             ["English", "Spanish", "Unknown", "Unknown"],
         )
-        self.assertIn("Cakchiquel -> English (high confidence)", output)
-        self.assertIn("no label -> Spanish (high confidence)", output)
-        self.assertIn("Cakchiquel -> Unknown (language unavailable)", output)
-        self.assertIn("no label -> Unknown (language unavailable)", output)
+        self.assertEqual(
+            sorted(
+                (track["legacy_label"], track["imported_language"], track["confidence"])
+                for track in read_import_report(self.source)["relabelled_subtitles"]
+            ),
+            [
+                ("Cakchiquel", "English", "high"),
+                ("Cakchiquel", "Unknown", "unavailable"),
+                ("no label", "Spanish", "high"),
+                ("no label", "Unknown", "unavailable"),
+            ],
+        )
 
     def test_guesses_about_subtitles_are_listed_for_a_follow_up_script(self):
         LanguageFactory(bcp47="en", language="English")
@@ -196,15 +212,29 @@ class LegacySharingTests(TransactionTestCase):
         self.import_source(detected)
 
         subtitle = Subtitle.objects.get()
-        review = json.loads(
-            self.source.with_name(self.source.name + ".review.json").read_text()
+        report = read_import_report(self.source)
+        (track,) = report["relabelled_subtitles"]
+        self.assertEqual(track["subtitle"], subtitle.pk)
+        self.assertEqual(
+            (track["imported_language"], track["confidence"]), ("Spanish", "medium")
         )
-        items = {item["kind"]: item for item in review["items"]}
-        self.assertEqual(items["subtitle_language"]["subtitle"], subtitle.pk)
-        self.assertEqual(items["subtitle_language"]["imported_language"], "Spanish")
-        (cue,) = items["subtitle_cue_timing"]["cues"]
+        (repair,) = report["cue_timing_repairs"]
+        self.assertEqual(repair["subtitle"], subtitle.pk)
+        (cue,) = repair["cues"]
         self.assertEqual((cue["start"], cue["legacy_end"], cue["text"]), (5, 1, "Hola"))
-        self.assertLessEqual(cue["imported_end"], 12)
+        self.assertEqual(cue["imported_end"], 12)
+
+    def test_short_subtitle_text_that_is_not_json_is_imported(self):
+        with sqlite3.connect(self.source) as db:
+            add_content(db, "k1", "c1", "2021-01-01")
+            db.execute(
+                "INSERT INTO subtitles (id, title, language, content, content_id)"
+                " VALUES ('s1', 'Subtitles', '', '[1]', 'k1')"
+            )
+
+        self.import_source()
+
+        self.assertTrue(Subtitle.objects.exists())
 
     def test_empty_subtitle_tracks_are_left_out(self):
         LanguageFactory(bcp47="en", language="English")
@@ -215,10 +245,12 @@ class LegacySharingTests(TransactionTestCase):
                 db, "s2", "k1", "English", [{"start": 1, "end": 2, "text": " "}]
             )
 
-        output = self.import_source()
+        self.import_source()
 
         self.assertFalse(Subtitle.objects.exists())
-        self.assertIn("2 empty subtitle track(s) were left out: s1, s2", output)
+        self.assertEqual(
+            read_import_report(self.source)["empty_subtitles"], ["s1", "s2"]
+        )
 
     def test_untitled_clips_are_numbered_in_chronological_order(self):
         with sqlite3.connect(self.source) as db:
@@ -251,6 +283,11 @@ class LegacySharingTests(TransactionTestCase):
                 " 'true', 0, 'true', NULL, NULL)"
             )
 
-        output = self.import_source()
+        self.import_source()
 
-        self.assertIn("films/one.mp4: 'Film r1', 'Film r2'", output)
+        (duplicate,) = read_import_report(self.source)["duplicate_files"]
+        self.assertEqual(duplicate["path"], "films/one.mp4")
+        self.assertEqual(
+            [resource["name"] for resource in duplicate["resources"]],
+            ["Film r1", "Film r2"],
+        )

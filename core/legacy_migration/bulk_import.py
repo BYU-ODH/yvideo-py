@@ -191,8 +191,10 @@ class LegacyBulkImporter:
         self.dept_map_written = False
         self.cleaned_map_path = self.source.with_name(self.source.name + ".cleaned-map")
         self.cleaned_map_written = False
-        self.review_path = self.source.with_name(self.source.name + ".review.json")
-        self.review_items = []
+        # Dry-run keys are rolled back, so they must not replace a real run's file.
+        report_suffix = ".report.json" if commit else ".report.dry-run.json"
+        self.report_path = self.source.with_name(self.source.name + report_suffix)
+        self.report = {}
         self.yearterm = yearterm
         self.user_map_path = user_map
         self.commit = commit
@@ -270,7 +272,7 @@ class LegacyBulkImporter:
                 self._find_near_misses()
                 self._find_duplicate_files()
                 self._write_cleaned_dept_map()
-                self._write_review_items()
+                self._write_report()
                 if not self.commit:
                     transaction.set_rollback(True)
             return self.counts
@@ -409,7 +411,7 @@ class LegacyBulkImporter:
             if not netid or (unlikely_teacher and identifier not in owners):
                 excluded.add(identifier)
             elif len(netid) > 8:
-                self.long_netids.append(netid)
+                self.long_netids.append({"legacy_user": identifier, "netid": netid})
                 excluded.add(identifier)
             elif unlikely_teacher:
                 self.kept_owners[identifier] = netid
@@ -512,9 +514,13 @@ class LegacyBulkImporter:
             raw_list = re.split(r"[,-]", raw_sections)
             if any(not raw_section.strip() for raw_section in raw_list):
                 self.invalid_courses.append(
-                    f"dept={row['department']!r}, "
-                    f"catalog_number={row['catalog_number']!r}: "
-                    f"empty section in section_number={raw_sections!r}"
+                    {
+                        "legacy_course": identifier,
+                        "department": row["department"],
+                        "catalog_number": row["catalog_number"],
+                        "section_number": raw_sections,
+                        "error": "empty section",
+                    }
                 )
                 continue
             sections = []
@@ -918,17 +924,15 @@ class LegacyBulkImporter:
         try:
             course.full_clean(validate_unique=False, validate_constraints=False)
         except ValidationError as exc:
-            dept = f"dept={row['department']!r}"
-            if row["department"] != values["dept"]:
-                dept += f" (normalized to {values['dept']!r})"
-            catalog = f"catalog_number={row['catalog_number']!r}"
-            if row["catalog_number"] != values["catalog_number"]:
-                catalog += f" (normalized to {values['catalog_number']!r})"
-            section = f"section_number={row['section_number']!r}"
-            if row["section_number"] != values["section_number"]:
-                section += f" (normalized to {values['section_number']!r})"
             self.invalid_courses.append(
-                f"{dept}, {catalog}, {section}: {'; '.join(exc.messages)}"
+                {
+                    "legacy_course": row["id"],
+                    "department": row["department"],
+                    "catalog_number": row["catalog_number"],
+                    "section_number": row["section_number"],
+                    "normalized": values,
+                    "error": "; ".join(exc.messages),
+                }
             )
             return None, False
         existing = Course.objects.filter(**values).first()
@@ -1115,7 +1119,6 @@ class LegacyBulkImporter:
         if file_guess:
             self.file_guesses.append(
                 {
-                    "kind": "file_choice",
                     "reason": file_guess,
                     "legacy_content": row["id"],
                     "content": target.pk,
@@ -1399,6 +1402,7 @@ class LegacyBulkImporter:
                 self.shared.append(
                     {
                         "kind": kind,
+                        "target": target.pk,
                         "name": target.name,
                         "resource": target.resource.name,
                         "owner": owner_label,
@@ -1443,63 +1447,108 @@ class LegacyBulkImporter:
                         }
                     )
 
-    def _write_review_items(self):
-        """Guesses the import made, as JSON for a follow-up script to revisit.
+    def _write_report(self):
+        """Everything the import listed or guessed, as JSON for people and scripts.
 
-        Each item names the imported objects by primary key and records what
-        the import chose, so a script can skip anything edited since.
+        Items name imported objects by primary key and record what the import
+        chose, so a follow-up script can skip anything edited since.
         """
-        self.context = f"review items ({self.review_path})"
+        self.context = f"report ({self.report_path})"
         subtitles = self.objects["subtitles"]
-        items = list(self.file_guesses)
-        items += [
-            {
-                "kind": "subtitle_language",
-                "legacy_subtitle": track["id"],
-                "subtitle": subtitles[track["id"]].pk,
-                "legacy_label": track["from"],
-                "imported_language": track["to"],
-                "confidence": track["confidence"],
-            }
-            for track in self.relabelled
-            if track["confidence"] != "high" and track["id"] in subtitles
-        ]
-        items += [
-            {
-                "kind": "subtitle_label",
-                "resource": flag["resource"],
-                "labels": flag["labels"],
-                "subtitles": [
-                    {"legacy_subtitle": legacy_id, "subtitle": subtitles[legacy_id].pk}
-                    for legacy_id, _, _ in flag["subtitles"]
-                ],
-                "suggestion": flag["suggestion"],
-            }
-            for flag in self.subtitle_language_flags()
-        ]
-        items += [
-            {
-                "kind": f"near_identical_{pair['kind']}",
-                "resource": pair["resource"],
-                "difference": pair["difference"],
-                "targets": pair["targets"],
-            }
-            for pair in self.near_misses
-        ]
-        repaired = {}
+        cue_repairs = {}
         for legacy_id, subtitle in subtitles.items():
             cues = repaired_cues(self.rows["subtitles"][legacy_id]["content"])
-            if cues and subtitle.pk not in repaired:
-                repaired[subtitle.pk] = {
-                    "kind": "subtitle_cue_timing",
+            if cues and subtitle.pk not in cue_repairs:
+                cue_repairs[subtitle.pk] = {
                     "legacy_subtitle": legacy_id,
                     "subtitle": subtitle.pk,
                     "cues": cues,
                 }
-        items += repaired.values()
-        self.review_items = items
-        self.review_path.write_text(
-            json.dumps({"items": items}, indent=2, ensure_ascii=False) + "\n",
+        self.report = {
+            "existing_users_without_netid": list(
+                User.objects.filter(Q(netid__isnull=True) | Q(netid=""))
+                .order_by("username")
+                .values_list("username", flat=True)
+            ),
+            "kept_owners": [
+                {
+                    "legacy_user": legacy_id,
+                    "user": self.objects["users"][legacy_id].pk,
+                    "netid": netid,
+                }
+                for legacy_id, netid in sorted(self.kept_owners.items())
+                if legacy_id in self.objects["users"]
+            ],
+            "long_netids": self.long_netids,
+            "invalid_courses": self.invalid_courses,
+            "unusable_url_contents": [
+                {"legacy_content": legacy_id, "title": title, "url": url}
+                for legacy_id, title, url in self.unusable_url_contents
+            ],
+            "untitled_youtube_videos": sorted(self.untitled_youtube_videos),
+            "empty_subtitles": self.empty_subtitles,
+            "shared": self.shared,
+            "near_identical": [
+                {
+                    "kind": pair["kind"],
+                    "resource": pair["resource"],
+                    "difference": pair["difference"],
+                    "items": [
+                        {"legacy_id": legacy_id, "editor": editor, "target": target}
+                        for (editor, legacy_id), target in zip(
+                            pair["pair"], pair["targets"]
+                        )
+                    ],
+                }
+                for pair in self.near_misses
+            ],
+            "relabelled_subtitles": [
+                {
+                    "legacy_subtitle": track["id"],
+                    "subtitle": subtitles[track["id"]].pk,
+                    "legacy_content": track["legacy_content"],
+                    "editor": track["editor"],
+                    "legacy_label": track["from"],
+                    "imported_language": track["to"],
+                    "confidence": track["confidence"],
+                }
+                for track in self.relabelled
+                if track["id"] in subtitles
+            ],
+            "subtitle_label_flags": [
+                {
+                    "resource": flag["resource"],
+                    "labels": flag["labels"],
+                    "subtitles": [
+                        {
+                            "legacy_subtitle": legacy_id,
+                            "subtitle": subtitles[legacy_id].pk,
+                            "imported_language": subtitles[legacy_id].language.language,
+                            "editor": editor,
+                            "legacy_content": legacy_content,
+                        }
+                        for legacy_id, editor, legacy_content in flag["subtitles"]
+                    ],
+                    "suggestion": flag["suggestion"],
+                }
+                for flag in self.subtitle_language_flags()
+            ],
+            "file_choices": self.file_guesses,
+            "cue_timing_repairs": list(cue_repairs.values()),
+            "duplicate_files": self.duplicate_files,
+        }
+        self.report_path.write_text(
+            json.dumps(
+                {
+                    "written_at": timezone.now().isoformat(),
+                    "committed": self.commit,
+                    "subtitle_language_detection_skipped": self.detection_skipped,
+                    **self.report,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
             encoding="utf-8",
         )
 
@@ -1513,10 +1562,16 @@ class LegacyBulkImporter:
             if path:
                 resources_by_path[path].add(row["resource_id"])
         self.duplicate_files = [
-            (
-                path,
-                sorted(self.objects["resources"][r].name for r in resource_ids),
-            )
+            {
+                "path": path,
+                "resources": [
+                    {"resource": resource.pk, "name": resource.name}
+                    for resource in sorted(
+                        (self.objects["resources"][r] for r in resource_ids),
+                        key=lambda resource: resource.name,
+                    )
+                ],
+            }
             for path, resource_ids in sorted(resources_by_path.items())
             if len(resource_ids) > 1
         ]
