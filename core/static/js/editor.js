@@ -2914,6 +2914,9 @@ export class Editor {
         annotationPanel.classList.toggle("editor-annotation-panel-visible");
         subtitlesPanel.classList.toggle("subtitle-editor-panel-visible");
         subtitlesPanel.classList.toggle("subtitle-editor-panel-hidden");
+        // A hidden cue list can't scroll, so catch up to the active cue once it is shown.
+        subtitlesPanel.querySelector(".editor-subtitle-cue-active")
+          ?.scrollIntoView({ behavior: "instant", block: "nearest" });
       }
       annotationPanelSwitchButton.addEventListener("click", () => {
         togglePanelVisiblity();
@@ -2923,8 +2926,7 @@ export class Editor {
 
     watchForActiveSubtitleCue(subtitlePanel) {
       const scrollToActiveCue = ({ currentTarget: track }) => {
-        if (track.id !== this.selectedSubtitleTrackId ||
-            !subtitlePanel.classList.contains("subtitle-editor-panel-visible")) return;
+        if (track.id !== this.selectedSubtitleTrackId) return;
         const cue = track.activeCues?.[0];
         const list = subtitlePanel.querySelector("#subtitle-panel-list");
         if (!cue || !list) return;

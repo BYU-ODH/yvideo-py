@@ -1,4 +1,4 @@
-"""The subtitle editor follows the active cue only while its panel is open."""
+"""The subtitle editor follows the active cue, including while its panel is hidden."""
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from playwright.sync_api import expect
@@ -67,7 +67,8 @@ def test_subtitle_editor_scrolls_to_active_cue(
         arg=str(track.pk),
     )
     page.locator("#annotation-panel-switch").click()
-    expect(rows.last).to_be_in_viewport()
+    expect(rows.first).to_have_class("editor-subtitle-cue editor-subtitle-cue-active")
+    expect(rows.first).to_be_in_viewport()
 
     rows.last.locator(".editor-subtitle-cue-content").focus()
     video.evaluate("(video) => { video.currentTime = 1.875; }")
