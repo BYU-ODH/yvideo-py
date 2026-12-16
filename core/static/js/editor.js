@@ -2923,11 +2923,46 @@ export class Editor {
         annotationPanel.classList.toggle("editor-annotation-panel-visible");
         subtitlesPanel.classList.toggle("subtitle-editor-panel-visible");
         subtitlesPanel.classList.toggle("subtitle-editor-panel-hidden");
+        // A hidden cue list can't scroll, so catch up to the active cue once it is shown.
+        subtitlesPanel.querySelector(".editor-subtitle-cue-active")
+          ?.scrollIntoView({ behavior: "instant", block: "nearest" });
       }
       annotationPanelSwitchButton.addEventListener("click", () => {
         togglePanelVisiblity();
       });
       subtitlePanelSwitchButton.addEventListener("click", togglePanelVisiblity);
+    }
+
+    watchForActiveSubtitleCue(subtitlePanel) {
+      const scrollToActiveCue = ({ currentTarget: track }) => {
+        if (track.id !== this.selectedSubtitleTrackId) return;
+        subtitlePanel.querySelector(".editor-subtitle-cue-active")
+          ?.classList.remove("editor-subtitle-cue-active");
+        const cue = track.activeCues?.[0];
+        const list = subtitlePanel.querySelector("#subtitle-panel-list");
+        if (!cue || !list) return;
+
+        // Match the saved WebVTT times, not the values the user might still be editing.
+        const milliseconds = (time) => Math.round(Number(time) * 1000);
+        const row = Array.from(list.querySelectorAll(".editor-subtitle-cue")).find((el) =>
+          milliseconds(el.dataset.startTime) === milliseconds(cue.startTime) &&
+          milliseconds(el.querySelector(".editor-subtitle-cue-end").dataset.endTime) === milliseconds(cue.endTime)
+        );
+        // Don't pull a cue the user is typing in out of view.
+        if (!list.contains(document.activeElement)) {
+          row?.scrollIntoView({ behavior: "instant", block: "nearest" });
+        }
+        row?.classList.add("editor-subtitle-cue-active");
+      };
+
+      const watchTracks = () => {
+        for (const track of this.video.textTracks) {
+          track.addEventListener("cuechange", scrollToActiveCue);
+        }
+      };
+      // The player replaces its <track> children after cue edits.
+      new MutationObserver(watchTracks).observe(this.video, {childList: true});
+      watchTracks();
     }
 
     setupSubtitleEditor() {
@@ -2953,6 +2988,7 @@ export class Editor {
         displayUserMessage("error", "Failed to setup subtitle editor, you will not be able to make edits to subtitle tracks during this session.");
         return;
       }
+      this.watchForActiveSubtitleCue(subtitlePanel);
 
       // multi option menu
       const subtitleTrackMenu = document.getElementById("subtitle-track-settings-menu-wrapper");
