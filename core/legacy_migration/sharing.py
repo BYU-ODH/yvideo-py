@@ -54,6 +54,11 @@ def subtitle_cues(raw):
         return (raw,)
 
 
+def has_cues(cues):
+    """Whether a track has anything to show; text that isn't JSON counts."""
+    return any(len(cue) != 3 or cue[2] for cue in cues)
+
+
 def subtitle_text(cues):
     return " ".join(cue[2] for cue in cues if len(cue) == 3)[:DETECTION_SAMPLE_CHARS]
 

@@ -51,6 +51,7 @@ from .sharing import describe_overlay_difference
 from .sharing import describe_subtitle_difference
 from .sharing import detect_languages
 from .sharing import detected_code
+from .sharing import has_cues
 from .sharing import overlay_items
 from .sharing import subtitle_cues
 from .sharing import subtitle_text
@@ -209,6 +210,7 @@ class LegacyBulkImporter:
         self.supported_languages = set()
         self.detection_skipped = None
         self.relabelled = []
+        self.empty_subtitles = []
         self.shared = []
         self.near_misses = []
         self.duplicate_files = []
@@ -569,16 +571,21 @@ class LegacyBulkImporter:
                 ):
                     self.counts[table]["skipped"] += 1
                     continue
-                if table == "subtitles" and (
-                    row["content_id"] not in self.objects["contents"]
-                    or not (row["language"] or "").strip()
-                ):
-                    if row["content_id"] in self.objects["contents"]:
-                        self._add_subtitle_entry(
-                            row, self.objects["contents"][row["content_id"]], None
-                        )
-                    self.counts[table]["skipped"] += 1
-                    continue
+                if table == "subtitles":
+                    content = self.objects["contents"].get(row["content_id"])
+                    if content is not None and not has_cues(
+                        subtitle_cues(row["content"])
+                    ):
+                        self.empty_subtitles.append(row["id"])
+                        content = None
+                    if content is not None and not (
+                        (row["language"] or "").strip() or self._guessed_language(row)
+                    ):
+                        self._add_subtitle_entry(row, content, None)
+                        content = None
+                    if content is None:
+                        self.counts[table]["skipped"] += 1
+                        continue
                 if table in {"user_collections_assoc", "resource_access"} and (
                     not self.users_by_netid.get(row["username"])
                 ):
@@ -1173,30 +1180,38 @@ class LegacyBulkImporter:
                 )
         return events
 
+    def _guessed_language(self, row):
+        guess = self.language_guesses.get(subtitle_cues(row["content"]))
+        if guess is None:
+            return None
+        return Language.objects.filter(
+            bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
+        ).first()
+
     def _subtitle(self, row):
         content = self._require("contents", row["content_id"])
         language_code = (row["language"] or "").strip()
-        languages = list(
-            Language.objects.filter(
-                Q(bcp47__iexact=language_code) | Q(language__iexact=language_code)
+        language = None
+        if language_code:
+            languages = list(
+                Language.objects.filter(
+                    Q(bcp47__iexact=language_code) | Q(language__iexact=language_code)
+                )
             )
-        )
-        if len(languages) != 1:
-            raise BulkImportError(
-                f"Unresolved or ambiguous subtitle language {language_code!r}; "
-                "expected exactly one matching Language record."
-            )
-        language = languages[0]
-        guess = self.language_guesses.get(subtitle_cues(row["content"]))
-        if language.bcp47 in DEFAULT_LABEL_CODES and guess is not None:
-            detected = Language.objects.filter(
-                bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
-            ).first()
+            if len(languages) != 1:
+                raise BulkImportError(
+                    f"Unresolved or ambiguous subtitle language {language_code!r}; "
+                    "expected exactly one matching Language record."
+                )
+            language = languages[0]
+        if language is None or language.bcp47 in DEFAULT_LABEL_CODES:
+            detected = self._guessed_language(row)
             if detected is not None:
+                guess = self.language_guesses[subtitle_cues(row["content"])]
                 self.relabelled.append(
                     {
                         "id": row["id"],
-                        "from": language.language,
+                        "from": language.language if language else "no label",
                         "to": detected.language,
                         "confidence": confidence_level(guess["confidence"], True),
                         "editor": reverse("video_editor", args=[content.pk]),

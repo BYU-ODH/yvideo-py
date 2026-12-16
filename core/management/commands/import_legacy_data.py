@@ -182,14 +182,20 @@ class Command(BaseCommand):
             )
         if importer.relabelled:
             self.stdout.write(
-                f"{len(importer.relabelled)} subtitle track(s) had the legacy default "
-                "label and were relabelled with their detected language:\n"
+                f"{len(importer.relabelled)} subtitle track(s) had no label or the "
+                "legacy default label (Cakchiquel) and were given their detected "
+                "language:\n"
                 + "\n".join(
                     f"  subtitle {track['id']} on {track['editor']} (legacy content "
                     f"{track['legacy_content']}): {track['from']} -> {track['to']} "
                     f"({track['confidence']} confidence)"
                     for track in importer.relabelled
                 )
+            )
+        if importer.empty_subtitles:
+            self.stdout.write(
+                f"{len(importer.empty_subtitles)} empty subtitle track(s) were left "
+                "out: " + ", ".join(importer.empty_subtitles)
             )
         flags = importer.subtitle_language_flags()
         if not flags:
@@ -210,7 +216,8 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.WARNING(
                 f"{len(flags)} subtitle track(s) may have the wrong language label "
-                "(blank labels are not imported):\n" + "\n".join(lines)
+                "(tracks with no label and no detected language are not imported):\n"
+                + "\n".join(lines)
             )
         )
 

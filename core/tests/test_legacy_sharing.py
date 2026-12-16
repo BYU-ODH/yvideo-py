@@ -138,42 +138,63 @@ class LegacySharingTests(TransactionTestCase):
             "subtitles: 2 created, 0 reused, 1 joined an identical copy", output
         )
 
-    def test_suspicious_subtitle_language_labels_are_reported_with_a_suggestion(self):
+    def test_a_label_that_disagrees_with_the_detected_language_is_reported(self):
         LanguageFactory(bcp47="en", language="English")
         LanguageFactory(bcp47="es", language="Spanish")
         with sqlite3.connect(self.source) as db:
             add_content(db, "k1", "c1", "2021-01-01")
-            add_content(db, "k2", "c2", "2021-01-01")
             add_subtitle(db, "s1", "k1", "English", CUES)
-            add_subtitle(db, "s2", "k2", "", CUES)
 
         detected = {"s1": {"iso639_1": "es", "iso639_3": "spa", "confidence": 0.97}}
         output = self.import_source(detected)
 
         self.assertIn(
-            "'Film r1' labelled '', 'English': looks like Spanish (high confidence)",
+            "'Film r1' labelled 'English': looks like Spanish (high confidence)",
             output,
         )
-        self.assertIn("subtitle s2 on", output)
+        self.assertIn("subtitle s1 on", output)
 
-    def test_tracks_with_the_legacy_default_label_get_their_detected_language(self):
+    def test_unlabelled_and_default_labelled_tracks_get_their_detected_language(self):
         LanguageFactory(bcp47="en", language="English")
+        LanguageFactory(bcp47="es", language="Spanish")
         LanguageFactory(bcp47="cak", language="Cakchiquel")
+        spanish = [{**cue, "text": f"línea {n}"} for n, cue in enumerate(CUES)]
         unplaceable = [{"start": 1.0, "end": 2.0, "text": "..."}]
         with sqlite3.connect(self.source) as db:
             add_content(db, "k1", "c1", "2021-01-01")
             add_subtitle(db, "s1", "k1", "Cakchiquel", CUES)
-            add_subtitle(db, "s2", "k1", "Cakchiquel", unplaceable)
+            add_subtitle(db, "s2", "k1", "", spanish)
+            add_subtitle(db, "s3", "k1", "Cakchiquel", unplaceable)
+            add_subtitle(db, "s4", "k1", "", [{"start": 3.0, "end": 4.0, "text": "?"}])
 
-        detected = {"s1": {"iso639_1": "en", "iso639_3": "eng", "confidence": 0.95}}
+        detected = {
+            "s1": {"iso639_1": "en", "iso639_3": "eng", "confidence": 0.95},
+            "s2": {"iso639_1": "es", "iso639_3": "spa", "confidence": 0.95},
+        }
         output = self.import_source(detected)
 
         self.assertEqual(
             sorted(Subtitle.objects.values_list("language__language", flat=True)),
-            ["Cakchiquel", "English"],
+            ["Cakchiquel", "English", "Spanish"],
         )
         self.assertIn("Cakchiquel -> English (high confidence)", output)
+        self.assertIn("no label -> Spanish (high confidence)", output)
         self.assertIn("labelled 'Cakchiquel': no suggestion", output)
+        self.assertIn("labelled '': no suggestion", output)
+
+    def test_empty_subtitle_tracks_are_left_out(self):
+        LanguageFactory(bcp47="en", language="English")
+        with sqlite3.connect(self.source) as db:
+            add_content(db, "k1", "c1", "2021-01-01")
+            add_subtitle(db, "s1", "k1", "English", [])
+            add_subtitle(
+                db, "s2", "k1", "English", [{"start": 1, "end": 2, "text": " "}]
+            )
+
+        output = self.import_source()
+
+        self.assertFalse(Subtitle.objects.exists())
+        self.assertIn("2 empty subtitle track(s) were left out: s1, s2", output)
 
     def test_untitled_clips_are_numbered_in_chronological_order(self):
         with sqlite3.connect(self.source) as db:
