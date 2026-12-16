@@ -1,12 +1,17 @@
+import datetime
 from io import StringIO
 import sqlite3
 
 from django.core.management import call_command
 from django.test import TransactionTestCase
+from django.utils import timezone
 
 from core.models import Content
+from core.models import Playlist
+from core.models import PrivilegeLevel
 from core.models import Resource
 from core.models import ResourceAccess
+from core.models import ResourceFile
 from core.testing import make_legacy_source
 
 
@@ -17,6 +22,34 @@ def add_url_content(db, content_id, collection_id, url, resource_id=""):
         " published, annotations, clips)"
         " VALUES (?, ?, ?, ?, '', '', ?, '', 'true', 'true', 0, 'true', NULL, NULL)",
         (content_id, f"Video {content_id}", collection_id, resource_id, url),
+    )
+
+
+def add_resource(db, resource_id):
+    db.execute(
+        "INSERT INTO resources (id, resource_name, resource_type, requester_email,"
+        " copyrighted, physical_copy_exists, full_video, views, metadata)"
+        " VALUES (?, ?, 'video', '', 'false', 'false', 'true', 0, '')",
+        (resource_id, f"Film {resource_id}"),
+    )
+
+
+def add_file(db, file_id, resource_id, version, filepath):
+    db.execute(
+        "INSERT INTO files (id, resource_id, filepath, file_version, metadata)"
+        " VALUES (?, ?, ?, ?, '')",
+        (file_id, resource_id, filepath, version),
+    )
+
+
+def add_file_content(db, content_id, resource_id, version):
+    db.execute(
+        "INSERT INTO contents (id, title, collection_id, resource_id, file_id,"
+        " file_version, url, description, allow_definitions, allow_captions, views,"
+        " published, annotations, clips)"
+        " VALUES (?, ?, 'c1', ?, '00000000-0000-0000-0000-000000000000', ?, '', '',"
+        " 'true', 'true', 0, 'true', NULL, NULL)",
+        (content_id, f"Video {content_id}", resource_id, version),
     )
 
 
@@ -65,14 +98,13 @@ class LegacyContentImportTests(TransactionTestCase):
         self.assertIn("named 'Untitled'", output)
         self.assertIn("eHEsJyVQn3w", output)
 
-    def test_resources_no_content_uses_are_left_out(self):
+    def test_unused_resources_are_kept_only_with_media_or_access(self):
         source = make_legacy_source(self)
         with sqlite3.connect(source) as db:
-            db.execute(
-                "INSERT INTO resources (id, resource_name, resource_type, requester_email,"
-                " copyrighted, physical_copy_exists, full_video, views, metadata)"
-                " VALUES ('r1', 'Unused Film', 'video', '', 'false', 'false', 'true', 0, '')"
-            )
+            for resource_id in ("r1", "r2", "r3"):
+                add_resource(db, resource_id)
+            add_file(db, "f2", "r2", "Cakchiquel", "films/two.mp4")
+            add_file(db, "f3", "r3", "English", "empty")
             db.execute(
                 "INSERT INTO resource_access (id, username, resource_id, last_verified)"
                 " VALUES ('a1', 'jdoe', 'r1', NULL)"
@@ -80,8 +112,97 @@ class LegacyContentImportTests(TransactionTestCase):
 
         self.import_source(source)
 
-        self.assertFalse(Resource.objects.filter(name="Unused Film").exists())
-        self.assertFalse(ResourceAccess.objects.exists())
+        self.assertEqual(
+            set(Resource.objects.values_list("name", flat=True)),
+            {"Film r1", "Film r2"},
+        )
+        self.assertTrue(
+            ResourceAccess.objects.filter(resource__name="Film r1").exists()
+        )
+
+    def test_video_plays_the_file_legacy_played(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            add_resource(db, "r1")
+            # Legacy played the first matching file in database order.
+            add_file(db, "f-b", "r1", "Cakchiquel", "films/played.mp4")
+            add_file(db, "f-a", "r1", "Cakchiquel", "films/other.mp4")
+            add_file_content(db, "k1", "r1", "Cakchiquel")
+
+        self.import_source(source)
+
+        self.assertEqual(Content.objects.get().resource_file.version, "")
+        self.assertEqual(
+            set(ResourceFile.objects.values_list("version", flat=True)),
+            {"", "legacy f-a"},
+        )
+
+    def test_url_content_on_the_legacy_placeholder_is_reported_not_imported(self):
+        source = make_legacy_source(self)
+        placeholder = "00000000-0000-0000-0000-000000000000"
+        with sqlite3.connect(source) as db:
+            add_resource(db, placeholder)
+            add_file(db, placeholder, placeholder, "English", "empty")
+            add_file_content(db, "k1", placeholder, "Spanish")
+            db.execute("UPDATE contents SET url = 'https://www.kanopy.com/x'")
+
+        output = self.import_source(source)
+
+        self.assertFalse(Resource.objects.exists())
+        self.assertIn("k1 'Video k1': https://www.kanopy.com/x", output)
+
+    def test_video_whose_language_matches_no_file_uses_the_only_file(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            add_resource(db, "r1")
+            add_file(db, "f1", "r1", "German", "films/one.mp4")
+            add_file_content(db, "k1", "r1", "Cakchiquel")
+
+        self.import_source(source)
+
+        self.assertEqual(Content.objects.get().resource_file.version, "German")
+
+    def test_collection_owner_marked_as_student_is_kept_as_an_instructor(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute("UPDATE users SET account_type = 3, byu_person_id = '000000000'")
+
+        output = self.import_source(source)
+
+        owner = Playlist.objects.get().owner
+        self.assertEqual(owner.privilege_level_override, PrivilegeLevel.INSTRUCTOR)
+        self.assertGreater(
+            owner.privilege_level_override_expires_at,
+            timezone.now() + datetime.timedelta(days=540),
+        )
+        self.assertIn("instructor override: jdoe", output)
+
+    def test_a_course_that_fails_validation_is_reported_not_fatal(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute(
+                "INSERT INTO courses (id, department, catalog_number, section_number)"
+                " VALUES ('co1', 'LTAM', 'LAS', '211')"
+            )
+
+        output = self.import_source(source)
+
+        self.assertTrue(Playlist.objects.exists())
+        self.assertIn("1 course(s) failed validation", output)
+        self.assertIn("dept='LTAM'", output)
+
+    def test_a_course_with_an_empty_section_is_reported_not_fatal(self):
+        source = make_legacy_source(self)
+        with sqlite3.connect(source) as db:
+            db.execute(
+                "INSERT INTO courses (id, department, catalog_number, section_number)"
+                " VALUES ('co1', 'SPAN', '101', '001,')"
+            )
+
+        output = self.import_source(source)
+
+        self.assertTrue(Playlist.objects.exists())
+        self.assertIn("empty section in section_number='001,'", output)
 
     def test_url_content_without_a_youtube_video_is_reported_and_left_out(self):
         source = make_legacy_source(self)

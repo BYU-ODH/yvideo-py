@@ -71,15 +71,31 @@ class Command(BaseCommand):
         self.stdout.write(
             "New source mappings retain legacy-only fields in metadata, not as app behavior. "
             "Users with account_type=3 (students), an invalid BYU Person ID, or no netid are filtered out, "
-            "along with their access rows, unless --user-map names them. "
+            "along with their access rows, unless --user-map names them or (for the first two) they own a collection. "
             "Student and auditor collection access is filtered out because it has no semester. "
             "Their owned collections and collection-specific data are also filtered out. "
             "Legacy global privileges are NOT imported. "
-            "Resources no imported content uses are filtered out, along with their files and access rows. "
+            "Resources with no imported content, media file, or access grant are filtered out. "
+            "File versions with legacy's default label (Cakchiquel) are left blank. "
             "New resource IMDb IDs (other than YouTube videos'), resource-file barcodes, and checksums are left NULL. "
             "Media fields are empty; legacy file paths and subtitle content are retained in source mappings."
         )
         self._warn_users_without_netid()
+        if importer.kept_owners:
+            self.stdout.write(
+                f"{len(importer.kept_owners)} collection owner(s) marked as students or "
+                "without a valid BYU Person ID in legacy were kept, with an 18-month "
+                "instructor override: "
+                + ", ".join(sorted(importer.kept_owners.values()))
+            )
+        if importer.invalid_courses:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(importer.invalid_courses)} course(s) failed validation and "
+                    "were left out:\n"
+                    + "\n".join(f"  {course}" for course in importer.invalid_courses)
+                )
+            )
         self._warn_unusable_url_contents(importer.unusable_url_contents)
         self._warn_untitled_youtube_videos(importer.untitled_youtube_videos)
         self._report_shared(importer.shared)

@@ -45,6 +45,7 @@ from .legacy_roles import map_legacy_collection_role
 from .models import LegacySourceMap
 from .parsers import LEGACY_URL_ONLY_RESOURCE_ID
 from .parsers import map_legacy_media_type
+from .sharing import DEFAULT_LABEL
 from .sharing import DEFAULT_LABEL_CODES
 from .sharing import PLACEHOLDER_LANGUAGE_CODES
 from .sharing import confidence_level
@@ -194,11 +195,14 @@ class LegacyBulkImporter:
         self.objects = defaultdict(dict)
         self.users_by_netid = defaultdict(list)
         self.source_files_by_version = defaultdict(list)
+        self.source_files_by_resource = defaultdict(list)
         self.counts = {
             name: {"created": 0, "reused": 0, "shared": 0, "deleted": 0, "skipped": 0}
             for name in REQUIRED_COLUMNS
         }
         self.skipped_users = {}
+        self.kept_owners = {}
+        self.invalid_courses = []
         self.unusable_url_contents = []
         self.untitled_youtube_videos = set()
         self._overlay_has_retired_column = None
@@ -296,12 +300,15 @@ class LegacyBulkImporter:
             )
         else:
             self._read_sql_dump()
-        for table in self.rows:
-            self.rows[table] = dict(sorted(self.rows[table].items()))
+        # Legacy played the first matching file in database order, so these
+        # lists keep source order rather than ID order.
         for row in self.rows["files"].values():
             self.source_files_by_version[
                 (row["resource_id"], row["file_version"] or "")
             ].append(row)
+            self.source_files_by_resource[row["resource_id"]].append(row)
+        for table in self.rows:
+            self.rows[table] = dict(sorted(self.rows[table].items()))
 
     def _write_dept_map(self):
         self.context = f"department map ({self.dept_map_path})"
@@ -369,7 +376,7 @@ class LegacyBulkImporter:
                 row["name"] for row in source.execute(f'PRAGMA table_info("{table}")')
             }
             self._check_columns(table, columns)
-            for raw in source.execute(f'SELECT * FROM "{table}" ORDER BY id'):
+            for raw in source.execute(f'SELECT * FROM "{table}" ORDER BY rowid'):
                 self._add_source_row(table, dict(raw))
 
     @staticmethod
@@ -379,16 +386,23 @@ class LegacyBulkImporter:
 
     def _filter_excluded_users(self):
         users = self.rows["users"]
-        excluded = {
-            identifier
-            for identifier, row in users.items()
-            if identifier not in self.user_map
-            and (
+        # Legacy marks some faculty as students or without a BYU ID; owning a
+        # collection is better evidence that they teach.
+        owners = {row["owner"] for row in self.rows["collections"].values()}
+        excluded = set()
+        for identifier, row in users.items():
+            if identifier in self.user_map:
+                continue
+            if not (row["username"] or "").strip():
+                excluded.add(identifier)
+            elif (
                 not self._valid_byu_id(row["byu_person_id"])
-                or not (row["username"] or "").strip()
                 or str(row["account_type"]).strip() == "3"
-            )
-        }
+            ):
+                if identifier in owners:
+                    self.kept_owners[identifier] = row["username"]
+                else:
+                    excluded.add(identifier)
         self.skipped_users = {
             identifier: {
                 "netid": users[identifier]["username"],
@@ -451,11 +465,15 @@ class LegacyBulkImporter:
             self.counts[table]["skipped"] += len(identifiers)
 
     def _filter_unreferenced_resources(self):
-        """Leave out resources no imported content uses, with their files and grants.
+        """Leave out resources with no imported content, media file, or access grant.
 
         YouTube content gets per-video resources instead of its legacy one.
         """
-        referenced = set()
+        referenced = {
+            row["resource_id"]
+            for row in self.rows["files"].values()
+            if (row["filepath"] or "").strip() not in ("", "empty")
+        } | {row["resource_id"] for row in self.rows["resource_access"].values()}
         for row in self.rows["contents"].values():
             if row["collection_id"] not in self.rows["collections"]:
                 continue
@@ -466,6 +484,7 @@ class LegacyBulkImporter:
                 referenced.add(source_file["resource_id"])
             if row["resource_id"] != LEGACY_URL_ONLY_RESOURCE_ID:
                 referenced.add(row["resource_id"])
+        referenced.discard(LEGACY_URL_ONLY_RESOURCE_ID)
         unreferenced = set(self.rows["resources"]) - referenced
         for identifier in unreferenced:
             del self.rows["resources"][identifier]
@@ -480,12 +499,16 @@ class LegacyBulkImporter:
                 courses[identifier] = row
 
                 continue
+            raw_list = re.split(r"[,-]", raw_sections)
+            if any(not raw_section.strip() for raw_section in raw_list):
+                self.invalid_courses.append(
+                    f"dept={row['department']!r}, "
+                    f"catalog_number={row['catalog_number']!r}: "
+                    f"empty section in section_number={raw_sections!r}"
+                )
+                continue
             sections = []
-            for raw_section in re.split(r"[,-]", raw_sections):
-                if not raw_section.strip():
-                    raise BulkImportError(
-                        f"Empty section in section_number={raw_sections!r}."
-                    )
+            for raw_section in raw_list:
                 section = raw_section.strip().replace("O", "0").zfill(3)
                 if section not in sections:
                     sections.append(section)
@@ -898,9 +921,10 @@ class LegacyBulkImporter:
             section = f"section_number={row['section_number']!r}"
             if row["section_number"] != values["section_number"]:
                 section += f" (normalized to {values['section_number']!r})"
-            raise BulkImportError(
-                f"Course validation failed, {dept}, {catalog}, {section}: {exc}"
-            ) from exc
+            self.invalid_courses.append(
+                f"{dept}, {catalog}, {section}: {'; '.join(exc.messages)}"
+            )
+            return None, False
         existing = Course.objects.filter(**values).first()
         return (existing, False) if existing else (self._save(course), True)
 
@@ -968,7 +992,11 @@ class LegacyBulkImporter:
             and owner.privilege_level_override != PrivilegeLevel.STUDENT
         ):
             owner.privilege_level_override = PrivilegeLevel.INSTRUCTOR
-            owner.privilege_level_override_expires_at = default_override_expiry()
+            owner.privilege_level_override_expires_at = (
+                timezone.now() + datetime.timedelta(days=548)
+                if row["owner"] in self.kept_owners
+                else default_override_expiry()
+            )
             owner.save(
                 update_fields=[
                     "privilege_level_override",
@@ -992,13 +1020,15 @@ class LegacyBulkImporter:
 
     def _file(self, row):
         resource = self._require("resources", row["resource_id"])
-        version = self._name(
-            ResourceFile.objects.filter(resource=resource),
-            "version",
-            row["file_version"],
-            row["id"],
-            100,
-        )
+        files = ResourceFile.objects.filter(resource=resource)
+        if (row["file_version"] or "").strip() == DEFAULT_LABEL:
+            # The blank goes to the file legacy played for this label.
+            first = self.source_files_by_version[
+                (row["resource_id"], row["file_version"] or "")
+            ][0]
+            version = "" if first["id"] == row["id"] else f"legacy {row['id']}"
+        else:
+            version = self._name(files, "version", row["file_version"], row["id"], 100)
         source_resource = self.rows["resources"][row["resource_id"]]
         target = ResourceFile(
             resource=resource,
@@ -1035,7 +1065,9 @@ class LegacyBulkImporter:
             candidates = self.source_files_by_version[
                 (resource_id, row["file_version"] or "")
             ]
-            if len(candidates) == 1:
+            if not candidates and len(self.source_files_by_resource[resource_id]) == 1:
+                candidates = self.source_files_by_resource[resource_id]
+            if candidates:
                 file = self.objects["files"].get(candidates[0]["id"])
         if video_id:
             # The same video shares one resource across playlists, as in the app.

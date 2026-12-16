@@ -378,7 +378,8 @@ def build_subtitle_vtt(raw_content):
                 raise ValueError
             cue = VTTCue(
                 type="CUE",
-                payload=data.get("text", ""),
+                # "-->" would end the cue's text early when the file is read back.
+                payload=re.sub(r"-{2,}>", "->", str(data.get("text") or "")),
                 start_time=float(start),
                 end_time=float(end),
             )
@@ -387,6 +388,15 @@ def build_subtitle_vtt(raw_content):
                 "Legacy subtitle times must be numeric seconds."
             ) from exception
         cues.append(cue)
+    # Legacy saved some cues ending before they start; readers drop those, so
+    # end them at the next cue instead to keep their text.
+    starts = sorted(cue.start_time for cue in cues)
+    for cue in cues:
+        if cue.end_time <= cue.start_time:
+            cue.end_time = next(
+                (start for start in starts if start > cue.start_time),
+                cue.start_time + 2,
+            )
     return build_vtt_file_string_from_cues(cues)
 
 

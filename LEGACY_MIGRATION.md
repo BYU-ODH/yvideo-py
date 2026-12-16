@@ -58,6 +58,13 @@ dependencies, so the host needs network access to PyPI (or a warm uv cache).
 If detection is skipped, tracks without a usable label are still imported as
 `Unknown`.
 
+Each video gets the file legacy played: the first file in legacy database order
+whose version matches, or the resource's only file. File versions with the
+default label (Cakchiquel) are left blank. Collection owners that legacy marks
+as students or without a valid BYU Person ID are kept, with an 18-month
+instructor override. Resources no video uses are kept if they have a media file
+or an access grant. Courses that fail validation are listed and left out.
+
 `import_legacy_media` only hardlinks legacy files into `MEDIA_ROOT`; it never
 copies them. It also draws a waveform for each audio file with ffmpeg; files
 reported as `link without waveform` play without one until
