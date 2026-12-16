@@ -176,21 +176,27 @@ class Command(BaseCommand):
         if importer.detection_skipped:
             self.stdout.write(
                 self.style.WARNING(
-                    "Subtitle language detection skipped, so no tracks were "
-                    f"relabelled: {importer.detection_skipped}"
+                    "Subtitle language detection skipped; tracks without a usable "
+                    "legacy label are assigned Unknown: "
+                    f"{importer.detection_skipped}"
                 )
             )
         if importer.relabelled:
-            self.stdout.write(
-                f"{len(importer.relabelled)} subtitle track(s) had no label or the "
-                "legacy default label (Cakchiquel) and were given their detected "
-                "language:\n"
-                + "\n".join(
+            lines = []
+            for track in importer.relabelled:
+                confidence = (
+                    "language unavailable"
+                    if track["confidence"] == "unavailable"
+                    else f"{track['confidence']} confidence"
+                )
+                lines.append(
                     f"  subtitle {track['id']} on {track['editor']} (legacy content "
                     f"{track['legacy_content']}): {track['from']} -> {track['to']} "
-                    f"({track['confidence']} confidence)"
-                    for track in importer.relabelled
+                    f"({confidence})"
                 )
+            self.stdout.write(
+                f"{len(importer.relabelled)} subtitle track(s) had a missing, "
+                "default, or unrecognized legacy language label:\n" + "\n".join(lines)
             )
         if importer.empty_subtitles:
             self.stdout.write(
@@ -216,7 +222,7 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.WARNING(
                 f"{len(flags)} subtitle track(s) may have the wrong language label "
-                "(tracks with no label and no detected language are not imported):\n"
+                "(tracks with no usable label are imported as Unknown):\n"
                 + "\n".join(lines)
             )
         )

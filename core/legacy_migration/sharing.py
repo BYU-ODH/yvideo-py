@@ -12,6 +12,7 @@ TYPO_CUE_SHARE = 0.05
 HIGH_CONFIDENCE = 0.9
 # Legacy's default subtitle label (Cakchiquel), almost never the real language.
 DEFAULT_LABEL_CODES = {"cak"}
+PLACEHOLDER_LANGUAGE_CODES = {"und"}
 DETECTION_SAMPLE_CHARS = 5000
 DETECTOR = (
     Path(__file__).resolve().parents[2] / "scripts" / "detect_subtitle_languages.py"

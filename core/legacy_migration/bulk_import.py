@@ -46,6 +46,7 @@ from .models import LegacySourceMap
 from .parsers import LEGACY_URL_ONLY_RESOURCE_ID
 from .parsers import map_legacy_media_type
 from .sharing import DEFAULT_LABEL_CODES
+from .sharing import PLACEHOLDER_LANGUAGE_CODES
 from .sharing import confidence_level
 from .sharing import describe_overlay_difference
 from .sharing import describe_subtitle_difference
@@ -577,11 +578,6 @@ class LegacyBulkImporter:
                         subtitle_cues(row["content"])
                     ):
                         self.empty_subtitles.append(row["id"])
-                        content = None
-                    if content is not None and not (
-                        (row["language"] or "").strip() or self._guessed_language(row)
-                    ):
-                        self._add_subtitle_entry(row, content, None)
                         content = None
                     if content is None:
                         self.counts[table]["skipped"] += 1
@@ -1188,6 +1184,18 @@ class LegacyBulkImporter:
             bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
         ).first()
 
+    @staticmethod
+    def _unknown_language():
+        language = Language.objects.filter(bcp47="und").first()
+        if language is not None:
+            return language
+        name = "Unknown"
+        suffix = 2
+        while Language.objects.filter(language=name).exists():
+            name = f"Unknown {suffix}"
+            suffix += 1
+        return Language.objects.create(language=name, bcp47="und")
+
     def _subtitle(self, row):
         content = self._require("contents", row["content_id"])
         language_code = (row["language"] or "").strip()
@@ -1198,12 +1206,9 @@ class LegacyBulkImporter:
                     Q(bcp47__iexact=language_code) | Q(language__iexact=language_code)
                 )
             )
-            if len(languages) != 1:
-                raise BulkImportError(
-                    f"Unresolved or ambiguous subtitle language {language_code!r}; "
-                    "expected exactly one matching Language record."
-                )
-            language = languages[0]
+            if len(languages) == 1:
+                language = languages[0]
+        detected = None
         if language is None or language.bcp47 in DEFAULT_LABEL_CODES:
             detected = self._guessed_language(row)
             if detected is not None:
@@ -1211,7 +1216,11 @@ class LegacyBulkImporter:
                 self.relabelled.append(
                     {
                         "id": row["id"],
-                        "from": language.language if language else "no label",
+                        "from": (
+                            language.language
+                            if language
+                            else language_code or "no label"
+                        ),
                         "to": detected.language,
                         "confidence": confidence_level(guess["confidence"], True),
                         "editor": reverse("video_editor", args=[content.pk]),
@@ -1219,6 +1228,23 @@ class LegacyBulkImporter:
                     }
                 )
                 language = detected
+        if language is None or (
+            language.bcp47 in DEFAULT_LABEL_CODES and detected is None
+        ):
+            original_label = (
+                language.language if language else language_code or "no label"
+            )
+            language = self._unknown_language()
+            self.relabelled.append(
+                {
+                    "id": row["id"],
+                    "from": original_label,
+                    "to": language.language,
+                    "confidence": "unavailable",
+                    "editor": reverse("video_editor", args=[content.pk]),
+                    "legacy_content": row["content_id"],
+                }
+            )
         owner = content.playlist.owner
         cues = self._add_subtitle_entry(row, content, language)
         group_key = (content.resource.pk, language.pk, cues)
@@ -1409,7 +1435,10 @@ class LegacyBulkImporter:
             labels = {entry["label"] for entry in entries}
             guess = self.language_guesses.get(entries[0]["cues"])
             label_codes = {entry["bcp47"] for entry in entries if entry["bcp47"]}
-            labels_supported = not supported or label_codes <= supported
+            labels_supported = not supported or (
+                label_codes - DEFAULT_LABEL_CODES - PLACEHOLDER_LANGUAGE_CODES
+                <= supported
+            )
             disagrees = guess is not None and any(
                 detected_code(guess, code) != code for code in label_codes
             )
@@ -1430,7 +1459,8 @@ class LegacyBulkImporter:
                     language.language if language else guess["iso639_3"],
                     confidence_level(
                         guess["confidence"],
-                        label_codes - DEFAULT_LABEL_CODES <= supported,
+                        label_codes - DEFAULT_LABEL_CODES - PLACEHOLDER_LANGUAGE_CODES
+                        <= supported,
                     ),
                 )
             flags.append(

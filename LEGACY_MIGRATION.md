@@ -49,12 +49,14 @@ identical share one overlay or subtitle track. It belongs to the owner of the
 oldest of those videos, and other owners can copy it but not edit it. The
 import's report lists every shared item, near-identical pairs kept separate,
 subtitle tracks whose language label looks wrong, and legacy file paths used by
-more than one resource. Subtitle tracks with no label or legacy's default
-label (Cakchiquel) are given their detected language, and every relabel is
-listed. Empty subtitle tracks are left out. Detection comes from `scripts/detect_subtitle_languages.py`, which `uv`
-runs with its own dependencies, so the host needs network access to PyPI (or a
-warm uv cache); otherwise the report says detection was skipped and nothing is
-relabelled.
+more than one resource. Subtitle tracks with no label, an unrecognized label,
+or legacy's default label (Cakchiquel) are given their detected language when
+it matches a language in the app; otherwise they use the `Unknown` language.
+Every relabel is listed. Empty subtitle tracks are left out. Detection comes
+from `scripts/detect_subtitle_languages.py`, which `uv` runs with its own
+dependencies, so the host needs network access to PyPI (or a warm uv cache).
+If detection is skipped, tracks without a usable label are still imported as
+`Unknown`.
 
 `import_legacy_media` only hardlinks legacy files into `MEDIA_ROOT`; it never
 copies them. It also draws a waveform for each audio file with ffmpeg; files
