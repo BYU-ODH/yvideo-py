@@ -456,17 +456,17 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        chose_other = False
         for name in self.LANGUAGE_FIELDS:
             value = cleaned_data.get(name)
-            chose_other |= value == self.OTHER_LANGUAGE
-            cleaned_data[name] = (
-                Language.objects.get(pk=value)
-                if value and value != self.OTHER_LANGUAGE
-                else None
-            )
-        if chose_other and not cleaned_data.get("language_notes"):
-            self.add_error("language_notes", "Name the other language.")
+            other_name = f"{name}_other"
+            if value == self.OTHER_LANGUAGE:
+                cleaned_data[name] = None
+                if not cleaned_data.get(other_name):
+                    self.add_error(other_name, "Name the other language.")
+            else:
+                cleaned_data[name] = Language.objects.get(pk=value) if value else None
+                # Text typed before switching away from "Other" is still posted.
+                cleaned_data[other_name] = ""
         return cleaned_data
 
     class Meta:
