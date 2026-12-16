@@ -1636,22 +1636,11 @@ button:hover {
 #playlist-content {
     display: flex;
     flex-direction: column;
+    row-gap: 0.75rem;
     padding: 0 2rem;
 }
 
-#playlist-top {
-    display: flex;
-    flex-direction: column;
-    row-gap: 0.75rem;
-
-    /* Widen the white backing so tile shadows don't peek out at the sides while scrolling under it. */
-    margin: 0 -1rem;
-    padding: 0.75rem 1rem;
-
-    background-color: white;
-}
-
-#playlist-top h2, #playlist-top h3 {
+#playlist-content > header :is(h2, h3), #playlist-videos-header h2 {
     margin: 0;
 }
 
@@ -1688,37 +1677,6 @@ button:hover {
 
 #playlist-publishing-and-collaborators-content {
     align-self: flex-start;
-
-    /* Room for the cards' shadows, which the scroll box would otherwise clip,
-       without shifting the cards out of line with the video tiles. */
-    margin: -5px;
-    padding: 5px;
-}
-
-/*
- * The playlist header and sidebar stay pinned under the site header while the video list
- * scrolls past. Short or zoomed-in windows don't have room for that, so they scroll normally.
- */
-@media (height >= 40rem) {
-    html:has(#playlist-top) {
-        /* Keeps focused videos from landing underneath the pinned header. */
-        scroll-padding-top: calc(var(--site-header-height, var(--header-height)) + var(--playlist-top-height, 0px));
-    }
-
-    #playlist-top {
-        position: sticky;
-        z-index: 10;
-        top: var(--site-header-height, var(--header-height));
-    }
-
-    #playlist-publishing-and-collaborators-content {
-        --sidebar-top: calc(var(--site-header-height, var(--header-height)) + var(--playlist-top-height, 0px));
-
-        position: sticky;
-        top: var(--sidebar-top);
-        overflow-y: auto;
-        max-height: calc(100vh - var(--sidebar-top));
-    }
 }
 
 .playlist-settings-card {

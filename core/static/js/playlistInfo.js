@@ -495,19 +495,7 @@ function setupRemoveMember() {
 }
 
 
-// The publishing sidebar pins just below the playlist's own pinned header, whose height varies.
-function trackPlaylistTopHeight() {
-  const top = document.getElementById("playlist-top");
-  const setHeight = () => {
-    const height = Math.ceil(top.getBoundingClientRect().height);
-    document.documentElement.style.setProperty("--playlist-top-height", `${height}px`);
-  };
-  setHeight();
-  new ResizeObserver(setHeight).observe(top);
-}
-
 function initialize() {
-  trackPlaylistTopHeight();
   setupVideoSearch();
   setupVideoEntryControls();
   setupDeletePlaylist();

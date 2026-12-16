@@ -5,57 +5,55 @@
 {% block content %}
     <div class="main-content">
         <div id="playlist-content" class="standard-page-layout column-flex">
-            <div id="playlist-top">
-                <header class="video-title">
-                    <h2>Playlist</h2>
-                    <div id="playlist-name-wrapper">
-                        <h3>{{ playlist.name }}</h3>
-                        {% if can_edit %}
-                            <input type="text"
-                                   class="playlist-rename-input hidden"
-                                   value="{{ playlist.name }}"
-                                   placeholder="{{ playlist.name }}"
-                                   aria-label="Rename playlist"
-                                   maxlength="255">
-                            <button class="text-edit-icon-button" aria-label="Edit playlist name">
-                                <img src="{% static 'img/edit.svg' %}" alt="">
-                            </button>
-                        {% endif %}
-                    </div>
-                </header>
-                {# some settings features should only be visible by editors or ic_player_editor. A user may meet one or both of those conditions #}
-                {% if can_edit or user.is_ic_editor %}
-                    <div class="row-flex flex-apart-aligned">
-                        {% include 'core/partials/playlist_settings.html' %}
-
-                        {% if can_edit %}
-                            <div class="row-flex">
-                                <button id="add-new-video-button"
-                                        class="blue-button"
-                                        commandfor="add-video-dialog"
-                                        command="show-modal">+ Add New Video</button>
-                                <button id="playlist-settings-thumbnail"
-                                        class="white-button-with-border"
-                                        data-thumbnail-editor-url="{% url 'playlist_thumbnail_editor' playlist.pk %}">
-                                    Change thumbnail
-                                </button>
-                                <button id="playlist-settings-delete"
-                                        class="red-button"
-                                        command="show-modal"
-                                        commandfor="playlist-delete-modal"
-                                        type="button">Delete Playlist</button>
-                            </div>
-                            {% include "core/partials/modals/playlist_delete.html" with dialog_id="playlist-delete-modal" %}
-                            {% include "core/partials/modals/add_video.html" with dialog_id="add-video-dialog" %}
-                            {% include "core/partials/modals/select_resource.html" with dialog_id="select-resource-dialog" previous_dialog_id="add-video-dialog" %}
-                            {% include "core/partials/modals/create_from_resource.html" with dialog_id="create-from-resource-modal" previous_dialog_id="select-resource-dialog" %}
-                        {% endif %}
-                    </div>
-                {% endif %}
-                <div id="playlist-videos-header" class="row-flex">
-                    <h2>Playlist Videos</h2>
-                    {% include "core/partials/search_wrapper.html" with input_id="video-search" aria_label="Search videos" only %}
+            <header class="video-title">
+                <h2>Playlist</h2>
+                <div id="playlist-name-wrapper">
+                    <h3>{{ playlist.name }}</h3>
+                    {% if can_edit %}
+                        <input type="text"
+                               class="playlist-rename-input hidden"
+                               value="{{ playlist.name }}"
+                               placeholder="{{ playlist.name }}"
+                               aria-label="Rename playlist"
+                               maxlength="255">
+                        <button class="text-edit-icon-button" aria-label="Edit playlist name">
+                            <img src="{% static 'img/edit.svg' %}" alt="">
+                        </button>
+                    {% endif %}
                 </div>
+            </header>
+            {# some settings features should only be visible by editors or ic_player_editor. A user may meet one or both of those conditions #}
+            {% if can_edit or user.is_ic_editor %}
+                <div class="row-flex flex-apart-aligned">
+                    {% include 'core/partials/playlist_settings.html' %}
+
+                    {% if can_edit %}
+                        <div class="row-flex">
+                            <button id="add-new-video-button"
+                                    class="blue-button"
+                                    commandfor="add-video-dialog"
+                                    command="show-modal">+ Add New Video</button>
+                            <button id="playlist-settings-thumbnail"
+                                    class="white-button-with-border"
+                                    data-thumbnail-editor-url="{% url 'playlist_thumbnail_editor' playlist.pk %}">
+                                Change thumbnail
+                            </button>
+                            <button id="playlist-settings-delete"
+                                    class="red-button"
+                                    command="show-modal"
+                                    commandfor="playlist-delete-modal"
+                                    type="button">Delete Playlist</button>
+                        </div>
+                        {% include "core/partials/modals/playlist_delete.html" with dialog_id="playlist-delete-modal" %}
+                        {% include "core/partials/modals/add_video.html" with dialog_id="add-video-dialog" %}
+                        {% include "core/partials/modals/select_resource.html" with dialog_id="select-resource-dialog" previous_dialog_id="add-video-dialog" %}
+                        {% include "core/partials/modals/create_from_resource.html" with dialog_id="create-from-resource-modal" previous_dialog_id="select-resource-dialog" %}
+                    {% endif %}
+                </div>
+            {% endif %}
+            <div id="playlist-videos-header" class="row-flex">
+                <h2>Playlist Videos</h2>
+                {% include "core/partials/search_wrapper.html" with input_id="video-search" aria_label="Search videos" only %}
             </div>
             <div id="playlist-lower-content" class="row-flex">
                 <div id="playlist-videos-content" class="column-flex">
