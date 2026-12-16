@@ -677,8 +677,17 @@ export class AnnotationPlayer {
     }
   }
 
-  skipTo(time) {
+  seekMediaTo(time, { preserveTimelineScroll = false } = {}) {
+    if (this.editorMode) {
+      this.videoElem.dispatchEvent(new CustomEvent('playerseekrequest', {
+        detail: { preserveTimelineScroll },
+      }));
+    }
     this.videoElem.currentTime = time;
+  }
+
+  skipTo(time, options) {
+    this.seekMediaTo(time, options);
     this.timeCache = time;
     cancelAnimationFrame(this._pendingSkipApply);
     this._pendingSkipApply = requestAnimationFrame(() => {
@@ -1126,7 +1135,7 @@ export class AnnotationPlayer {
     this.state.currentTime = newTime;
     this.updateTimeDisplay();
 
-    this.videoElem.currentTime = newTime;
+    this.seekMediaTo(newTime);
     this.timeCache = newTime;
   }
 

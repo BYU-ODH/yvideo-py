@@ -75,6 +75,7 @@ export class Editor {
         // See scrubVideoTo
         this.scrubTarget = 0;
         this.scrubSeekInFlight = false;
+        this.preserveTimelineScrollOnSeek = false;
         this.zoomLevel = 1;
         this.timelineScrollRatio = 0;
         this.timelineScrollLeft = 0;
@@ -2397,10 +2398,7 @@ export class Editor {
       // One variable sizes the ruler and every track, so they cannot be zoomed differently.
       this.timelineWrapper.style.setProperty("--timeline-content-width", `${100 * this.zoomLevel}%`);
 
-      const locationRatio = this.video.currentTime / this.video.duration;
-      const trackWidth = this.tickMarksContainer.getBoundingClientRect().width;
-      const parentWidth = this.timelineTicksContent.getBoundingClientRect().width;
-      this.scrollTracksToPoint((trackWidth * locationRatio) - parentWidth / 2);
+      this.centerTimelineOnTime(this.video.currentTime);
       this.renderTickMarksAndLabels();
       // Zoom changes the visible time window, so recompute the scrubber bounds.
       this.adjustScrubberPosition();
@@ -2439,6 +2437,12 @@ export class Editor {
         this.zoomLevel *= ZOOM_STEP_FACTOR;
       }
       this.handleZoom();
+    }
+
+    centerTimelineOnTime(time) {
+      const contentWidth = this.tickMarksContainer.getBoundingClientRect().width;
+      const viewportWidth = this.timelineTicksContent.getBoundingClientRect().width;
+      this.scrollTracksToPoint((time / this.video.duration) * contentWidth - viewportWidth / 2);
     }
 
     scrollTracksToPoint(scrollValue) {
@@ -2526,12 +2530,13 @@ export class Editor {
         return ratio * this.video.duration;
     }
 
-    seekVideoTo(time) {
+    seekVideoTo(time, { preserveTimelineScroll = false } = {}) {
         // The player API seeks the same element and also re-applies annotations; setting
         // currentTime as well would start a second seek that aborts the first.
         if (window.videoPlayer && window.videoPlayer.skipTo) {
-            window.videoPlayer.skipTo(time);
+            window.videoPlayer.skipTo(time, { preserveTimelineScroll });
         } else {
+            this.preserveTimelineScrollOnSeek = preserveTimelineScroll;
             this.video.currentTime = time;
         }
     }
@@ -2552,7 +2557,7 @@ export class Editor {
         // In case a seek never reports back, so later seeks are not held up forever
         const backstop = setTimeout(landed, 500);
         this.video.addEventListener('seeked', landed);
-        this.seekVideoTo(time);
+        this.seekVideoTo(time, { preserveTimelineScroll: true });
     }
 
     // Whether an event target is somewhere a click should seek: inside a seek
@@ -2580,7 +2585,7 @@ export class Editor {
         // Seek to initial position at once: a click is a fresh request, not part of a drag
         // already being chased (see scrubVideoTo, which a seek still in flight hands over to).
         this.scrubTarget = this.timeFromClientX(e.clientX);
-        this.seekVideoTo(this.scrubTarget);
+        this.seekVideoTo(this.scrubTarget, { preserveTimelineScroll: true });
         this.paintScrubber();
 
         e.preventDefault();
@@ -2649,7 +2654,19 @@ export class Editor {
         // timeupdate fires only a few times a second, so it drives the periodic
         // geometry refresh and keeps the scrubber correct while paused/seeking.
         this.video.addEventListener('timeupdate', () => this.adjustScrubberPosition());
-        this.video.addEventListener('seeked', () => this.adjustScrubberPosition());
+        // A seek can finish after mouseup, or be replaced before it finishes. Track the request,
+        // not the current pointer state, to tell timeline scrubs apart from video player seeks.
+        this.video.addEventListener('playerseekrequest', (e) => {
+            this.preserveTimelineScrollOnSeek = e.detail.preserveTimelineScroll;
+        });
+        this.video.addEventListener('seeked', () => {
+            const preserveScroll = this.preserveTimelineScrollOnSeek;
+            this.preserveTimelineScrollOnSeek = false;
+            if (!preserveScroll && !this.isDragging && !this.dragPreview) {
+                this.centerTimelineOnTime(this.video.currentTime);
+            }
+            this.adjustScrubberPosition();
+        });
         window.addEventListener('resize', () => {
             this.restoreTimelineScroll();
             this.adjustScrubberPosition();
