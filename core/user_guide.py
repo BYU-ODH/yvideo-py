@@ -101,7 +101,7 @@ PAGES = [
     ),
     Page(
         "playlists/collaborators",
-        "Add collaborators",
+        "Manage Collaborators",
         "Invite teaching assistants or other faculty to edit a playlist.",
         needs_review=True,
     ),
