@@ -566,6 +566,18 @@
     font-weight: 700;
 }
 
+.guide-panel-indent {
+    margin-inline-start: 1rem;
+}
+
+.guide-panel-indent p {
+    margin: 0;
+}
+
+.guide-panel-indent h5 {
+    margin-bottom: 0.25rem;
+}
+
 @media screen and (width <= 900px) {
     .guide {
         grid-template-columns: minmax(0, 1fr);
