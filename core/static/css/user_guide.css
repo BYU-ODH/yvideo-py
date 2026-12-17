@@ -324,6 +324,11 @@
     margin: 12px 0 0;
 }
 
+#guide-preview-clips-icon,
+#guide-preview-transcript-icon {
+    vertical-align: middle;
+}
+
 .guide-main dl {
     overflow: hidden;
     display: grid;
