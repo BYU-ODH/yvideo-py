@@ -179,7 +179,7 @@ def import_annotations(overlay, content, legacy_annotations, legacy_clips):
                 track=clip_track,
                 name=legacy_clip.get("title")
                 or legacy_clip.get("label")
-                or f"{content.title} Clip {clip_index + 1}",
+                or f"Clip {clip_index + 1}",
                 start_time=start_time,
                 end_time=float(legacy_clip.get("end", start_time) or start_time),
                 description=legacy_clip.get("description", ""),
