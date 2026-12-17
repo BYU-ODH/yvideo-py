@@ -25,22 +25,26 @@
         <li class="guide-step">
             <h3>Choose a semester</h3>
             <p>
-                Choose the semester on the left of <strong>Publishing Details</strong>. The courses and students
-                listed, and any you add, apply only to that semester.
+                Select the semester from the dropdown menu. Any courses or students you add will only apply to that
+                semester.
+            </p>
+            <p>
+                <strong>Note:</strong> You may assign playlists for current and future semesters. However, as soon as a
+                semester is passed, the playlist will automatically unpublish, removing all courses and students.
             </p>
         </li>
         <li class="guide-step">
             <h3>Add a course and its sections</h3>
             <p>
-                Select <strong>+ Add Course</strong> and enter the course. Enter the sections that should see
-                the playlist. If no sections are entered, it will default to all of them.
+                Select <strong>+ Add Course</strong> and enter the department (e.g. ENGL), the catalog number (e.g. 101),
+                and the sections, with different sections separated by a comma (e.g. 001, 003). Then click
+                <strong>Assign</strong> to confirm.
+            </p>
+            <p>
+                This allows all students enrolled in the sections of that course to view the videos published on the
+                playlist.
             </p>
             {% include "core/user_guide/partials/screenshot.html" with caption="Add Course modal" wide=True %}
-        </li>
-        <li class="guide-step">
-            <h3>Confirm courses</h3>
-            {% include "core/user_guide/partials/review_note.html" with note="Text for this step has not been written yet." %}
-            {% include "core/user_guide/partials/screenshot.html" with caption="Confirmed course in Publishing Details" %}
         </li>
         <li class="guide-step">
             <h3>Add a student</h3>
@@ -49,12 +53,29 @@
                 the playlist during the selected semester.
             </p>
         </li>
+        <li class="guide-step">
+            <h3>Select videos to publish</h3>
+            <p>
+                Once you have added all the courses and additional students, publish the videos you’d
+                like students to view by clicking the toggle on each video so that it reads “published.”
+            </p>
+        </li>
+        <li class="guide-step">
+            <h3>Publishing confirmation</h3>
+            <p>
+                After confirming the added courses, students, and video selection, click <strong>Publish</strong> at the
+                top left under the playlist title to make the playlist and its videos visible to students.
+            </p>
+        </li>
     </ol>
     <h2 id="remove-courses-or-students">Remove courses or students</h2>
     <ol class="guide-steps">
         <li class="guide-step">
-            <h3>Select the trash icon on the course row</h3>
-            <p>Students in that course will no longer see the playlist.</p>
+            <h3>Select trash icon</h3>
+            <p>
+                Click the trash icon to the right of the course or student you would like to remove. They will no longer
+                have access to the playlist.
+            </p>
             {% include "core/user_guide/partials/screenshot.html" with caption="Course row trash icon" %}
         </li>
     </ol>
