@@ -311,6 +311,7 @@
     background-color: rgb(255 255 255 / 70%);
 }
 
+.guide-panel > h2,
 .guide-panel h3,
 .guide-step h3 {
     margin: 4px 0 0;
