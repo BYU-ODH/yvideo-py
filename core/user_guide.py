@@ -106,12 +106,6 @@ PAGES = [
         needs_review=True,
     ),
     Page(
-        "playlists/move-copy-delete",
-        "Move, copy, delete, or archive videos and playlists",
-        "Tidy up videos and playlists you no longer need.",
-        needs_review=True,
-    ),
-    Page(
         "edit-video",
         "Edit your video",
         "Use the Overlay Editor and its seven tools to customize a video.",
