@@ -22,7 +22,7 @@ presence, not behaviour, so nobody mistakes one for the other.
 | 4 | [Blur announcements in a screen reader](#4-blur-announcements-in-a-screen-reader) | Medium | 12/18/2026 FAILED |
 | 5 | [A blur actually obscures what is under it](#5-a-blur-actually-obscures-what-is-under-it) | **Critical** | 12/18/2026 FIREFOX PARTIAL FAILURE |
 | 6 | [Imported legacy blurs land on their subjects](#6-imported-legacy-blurs-land-on-their-subjects) | **Critical** | 12/18/2026 |
-| 7 | [What YouTube itself draws over an embed](#7-what-youtube-itself-draws-over-an-embed) | **Critical** | Never |
+| 7 | [What YouTube itself draws over an embed](#7-what-youtube-itself-draws-over-an-embed) | **Critical** | 12/18/2026 PARTIAL FAILURE |
 | 8 | [Adding a person who has never signed in](#8-adding-a-person-who-has-never-signed-in) | Medium | Never |
 | 9 | [International Cinema: a showing in the real booth](#9-international-cinema-a-showing-in-the-real-booth) | **Critical** | Never |
 | 10 | [International Cinema: sync and its indicators against real machines](#10-international-cinema-sync-and-its-indicators-against-real-machines) | **Critical** | Never |
