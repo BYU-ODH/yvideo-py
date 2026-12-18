@@ -437,7 +437,7 @@ def nudge_cue_times(cues, nudge_excluded_cues, seconds_nudge):
 
 
 def validate_subtitle_file(file):
-    """Keep the model's extension validator importable by historical migrations."""
+    """Keep the model's extension validator importable by migrations."""
     if splitext(file.name)[1].lower() not in (".vtt", ".srt"):
         raise ValidationError("Upload a .vtt or .srt subtitle file.")
 
