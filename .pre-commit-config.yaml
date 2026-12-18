@@ -64,6 +64,14 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: migration-conflicts
+        name: new migrations vs origin/main
+        entry: uv run python scripts/check_migration_conflicts.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        # Warn without blocking, since the fix happens after merging main.
+        verbose: true
 
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v10.6.0

@@ -13,16 +13,16 @@
 {% endblock %}
 {% block chooser_title %}Choose an overlay for this video{% endblock %}
 {% block options %}
-    {% if available_overlays %}
-        {% include "core/partials/modals/chooser/option.html" with button_id="overlay-view-existing" pane_id="overlay-use-existing-pane" label="Use an existing overlay" description="Choose from existing overlays. You can only edit one if you are the owner, and any edits the owner makes to it will be reflected on your video." %}
-        {% include "core/partials/modals/chooser/option.html" with button_id="overlay-view-copy" pane_id="overlay-copy-pane" label="Copy an existing overlay" description="Make your own copy of an existing overlay. You will have full editing control, and will not get the changes made to the original overlay by its owner." %}
-    {% endif %}
+    {% include "core/partials/modals/chooser/option.html" with button_id="overlay-view-existing" pane_id="overlay-use-existing-pane" label="Use an existing overlay" description="Choose from existing overlays. You can only edit one if you are the owner, and any edits the owner makes to it will be reflected on your video." disabled_reason=use_existing_overlay_disabled_reason %}
+    {% include "core/partials/modals/chooser/option.html" with button_id="overlay-view-copy" pane_id="overlay-copy-pane" label="Copy an existing overlay" description="Make your own copy of an existing overlay. You will have full editing control, and will not get the changes made to the original overlay by its owner." disabled_reason=copy_overlay_disabled_reason %}
     {% include "core/partials/modals/chooser/option.html" with button_id="overlay-view-import" pane_id="overlay-import-pane" label="Import an overlay" description="Create a new overlay from an exported file." %}
     {% include "core/partials/modals/chooser/option.html" with button_id="overlay-view-create" pane_id="overlay-create-pane" label="Create a new overlay" description="Start from scratch." %}
 {% endblock %}
 {% block panes %}
-    {% if available_overlays %}
+    {% if not use_existing_overlay_disabled_reason %}
         {% include "core/partials/modals/overlay_options/use_existing_overlay.html" with pane_id="overlay-use-existing-pane" %}
+    {% endif %}
+    {% if not copy_overlay_disabled_reason %}
         {% include "core/partials/modals/overlay_options/copy_from_overlay.html" with pane_id="overlay-copy-pane" %}
     {% endif %}
     {% include "core/partials/modals/overlay_options/import_from_file.html" with pane_id="overlay-import-pane" %}

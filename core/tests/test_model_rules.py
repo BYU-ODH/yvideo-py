@@ -1,7 +1,6 @@
 """Rules the models enforce for every writer, not only the forms and views (#554)."""
 
 from datetime import timedelta
-import importlib
 import json
 from pathlib import Path
 import tempfile
@@ -28,8 +27,6 @@ from ..models import PauseAnnotation
 from ..models import Resource
 from ..models import ResourceIntakeRequest
 from ..models import SkipAnnotation
-
-MIGRATION = importlib.import_module("core.migrations.0028_model_rules")
 
 
 class EditorRuleTests(TestCase):
@@ -98,7 +95,7 @@ class EditorRuleTests(TestCase):
 class ContentAdminTests(TestCase):
     def setUp(self):
         self.playlist = PlaylistFactory()
-        self.client.force_login(UserFactory(is_superuser=True, is_staff=True))
+        self.client.force_login(UserFactory(admin=True))
 
     def add_content(self, resource_file):
         return self.client.post(
@@ -255,17 +252,36 @@ class IntakeRequestTests(TestCase):
             ResourceIntakeRequest.objects.get().audio_language, self.english
         )
 
-    def test_a_language_not_in_the_list_can_be_described(self):
-        self.submit(audio_language="other", language_notes="Old Norse")
+    def test_languages_not_in_the_list_can_be_described(self):
+        self.submit(
+            audio_language="other",
+            audio_language_other="Old Norse",
+            subtitle_language="other",
+            subtitle_language_other="Faroese",
+        )
 
         intake_request = ResourceIntakeRequest.objects.get()
         self.assertIsNone(intake_request.audio_language)
-        self.assertEqual(intake_request.language_notes, "Old Norse")
+        self.assertEqual(intake_request.audio_language_other, "Old Norse")
+        self.assertIsNone(intake_request.subtitle_language)
+        self.assertEqual(intake_request.subtitle_language_other, "Faroese")
 
-    def test_choosing_other_needs_a_description(self):
-        self.submit(subtitle_language="other")
+    def test_choosing_other_needs_its_own_description(self):
+        response = self.submit(
+            audio_language="other",
+            audio_language_other="Old Norse",
+            subtitle_language="other",
+        )
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
+        self.assertEqual(
+            list(response.context["form"].errors), ["subtitle_language_other"]
+        )
+
+    def test_other_text_is_dropped_when_a_listed_language_is_chosen(self):
+        self.submit(audio_language_other="Old Norse")
+
+        self.assertEqual(ResourceIntakeRequest.objects.get().audio_language_other, "")
 
     def test_a_request_needs_an_audio_language(self):
         self.submit(audio_language="")
@@ -302,16 +318,6 @@ class IntakeRequestTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Someone has already requested a resource")
         self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
-
-    def test_free_text_languages_are_matched_when_migrating(self):
-        spanish = Language.objects.get(bcp47="es")
-        cases = {"English": self.english, "spanish (Spain)": spanish, "Klingon": None}
-        resolved = {
-            text: MIGRATION.resolve_language(text, Language.objects.all())
-            for text in cases
-        }
-
-        self.assertEqual(resolved, cases)
 
 
 class ResourceWhitespaceTests(TestCase):

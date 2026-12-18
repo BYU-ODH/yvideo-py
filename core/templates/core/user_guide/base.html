@@ -39,6 +39,7 @@
                 {% if guide_page.tool %}<span class="guide-tool-dot guide-tool-{{ guide_page.tool }}"></span>{% endif %}
                 {{ guide_page.heading|default:guide_page.title }}
             </h1>
+            {% block introduction %}{% endblock %}
             {% block guide_content %}{% endblock %}
             <nav class="guide-pager" aria-label="Previous and next pages">
                 {% if previous_page %}

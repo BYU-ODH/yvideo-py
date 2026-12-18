@@ -128,6 +128,11 @@ urlpatterns = [
         name="deny_resource_access_request",
     ),
     path(
+        "resource-intake-requests/<int:intake_request_id>/approve/",
+        views.approve_resource_intake_request,
+        name="approve_resource_intake_request",
+    ),
+    path(
         "resource-intake-requests/<int:intake_request_id>/deny/",
         views.deny_resource_intake_request,
         name="deny_resource_intake_request",

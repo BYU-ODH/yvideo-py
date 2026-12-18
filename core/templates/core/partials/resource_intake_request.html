@@ -143,13 +143,19 @@
                                     <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
                                     {{ form.audio_language }}
                                 </div>
+                                <div class="resource-intake-form-group{% if form.audio_language_other.errors %} resource-intake-field-error{% endif %}"
+                                     {% if form.audio_language.value != "other" %}hidden{% endif %}>
+                                    <label for="{{ form.audio_language_other.id_for_label }}">Other Audio Language <span class="resource-intake-required-marker">*</span></label>
+                                    {{ form.audio_language_other }}
+                                </div>
                                 <div class="resource-intake-form-group">
                                     <label for="{{ form.subtitle_language.id_for_label }}">Subtitle Language (optional)</label>
                                     {{ form.subtitle_language }}
                                 </div>
-                                <div class="resource-intake-form-group{% if form.language_notes.errors %} resource-intake-field-error{% endif %}">
-                                    <label for="{{ form.language_notes.id_for_label }}">Other Language (required if "Other" is chosen)</label>
-                                    {{ form.language_notes }}
+                                <div class="resource-intake-form-group{% if form.subtitle_language_other.errors %} resource-intake-field-error{% endif %}"
+                                     {% if form.subtitle_language.value != "other" %}hidden{% endif %}>
+                                    <label for="{{ form.subtitle_language_other.id_for_label }}">Other Subtitle Language <span class="resource-intake-required-marker">*</span></label>
+                                    {{ form.subtitle_language_other }}
                                 </div>
                             </div>
                         </div>
@@ -213,6 +219,11 @@
             {% if my_requests %}
                 <section aria-labelledby="my-requests-heading">
                     <h3 id="my-requests-heading">Your requests</h3>
+                    <p>
+                        Please bring your VHS, DVD, Blu-ray, or other physical copy of each resource you request to
+                        the Humanities Learning Commons (HLC) in 1141 JFSB as proof of ownership. If the physical copy
+                        is from the library, please bring us the library copy.
+                    </p>
                     <p>
                         Once a request is approved, add the resource to a playlist from the playlist's
                         "Add New Video" button, then "Create from existing resource".

@@ -23,17 +23,12 @@ DURATION_SECONDS = 42 * 60 + 17
 # 1% of the duration: the length the old floor snapped everything to.
 OLD_FLOOR_SECONDS = DURATION_SECONDS / 100
 
-# Early in the video on purpose: zooming in shows only the first minute or so of a 42-minute
-# timeline, and an item outside that window cannot be dragged because it is not on screen.
+# Keep both handles inside the editor's initial zoomed viewport, which shows about 99 seconds
+# of the 42-minute video and makes a 20-second annotation wide enough to drag precisely.
 ITEM_START = 20.0
 ITEM_END = 40.0
 # Short enough to sit under the old 1% floor, so the floor applied from the first pixel of movement.
 ITEM_SECONDS = ITEM_END - ITEM_START
-
-# Enough clicks that the item is wide on screen (1.5x per click), so the drag below is tens of
-# pixels rather than the two or three that a whole-video view would make it. The bug reproduced at
-# every zoom level; this only makes the assertion about *time* precise.
-ZOOM_CLICKS = 8
 
 
 @pytest.fixture
@@ -73,10 +68,6 @@ def long_youtube_editor(fake_youtube, live_server, youtube_content, page):
         }""",
         timeout=15000,
     )
-    for _ in range(ZOOM_CLICKS):
-        page.locator("#zoom-in-button").click()
-    page.wait_for_timeout(200)
-
     return annotation
 
 

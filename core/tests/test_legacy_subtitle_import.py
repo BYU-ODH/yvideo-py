@@ -1,4 +1,5 @@
 import sqlite3
+from unittest import mock
 
 from django.test import TransactionTestCase
 
@@ -28,10 +29,15 @@ class LegacySubtitleImportTests(TransactionTestCase):
             )
             db.execute(
                 "INSERT INTO subtitles (id, title, language, content, content_id)"
-                " VALUES ('s1', 'English', 'en', '[]', 'k1')"
+                " VALUES ('s1', 'English', 'en', ?, 'k1')",
+                ('[{"start": 1, "end": 2, "text": "Hello"}]',),
             )
 
-        LegacyBulkImporter(source=source, yearterm="20265", commit=True).run()
+        with mock.patch(
+            "core.legacy_migration.bulk_import.detect_languages",
+            return_value=({}, None),
+        ):
+            LegacyBulkImporter(source=source, yearterm="20265", commit=True).run()
 
         content = Content.objects.get(title="Lecture")
         self.assertEqual(

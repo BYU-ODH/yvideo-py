@@ -368,7 +368,7 @@ class SubtitleSharingTests(TestCase):
         self.assertNotContains(response, 'id="subtitle-track-copy-pane"')
 
     def test_choosing_a_default_track_in_admin_adds_it_to_the_video(self):
-        login(self.client, UserFactory(is_superuser=True, is_staff=True))
+        login(self.client, UserFactory(admin=True))
 
         response = self.client.post(
             reverse("admin:core_content_change", args=[self.borrower_content.pk]),
@@ -387,7 +387,7 @@ class SubtitleSharingTests(TestCase):
 
     def test_admin_rejects_a_track_from_a_different_resource(self):
         other_track = SubtitleFactory(resource=ResourceFactory(), owner=self.owner)
-        login(self.client, UserFactory(is_superuser=True, is_staff=True))
+        login(self.client, UserFactory(admin=True))
 
         response = self.client.post(
             reverse("admin:core_content_change", args=[self.borrower_content.pk]),

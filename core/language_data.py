@@ -221,7 +221,16 @@ LEGACY_DATA_LANGUAGES = [
     ("Cakchiquel", "cak"),
 ]
 
-DEFAULT_LANGUAGES = MAJOR_LANGUAGES + BYU_EXTRA_LANGUAGES + LEGACY_DATA_LANGUAGES
+# `und` is the BCP 47 code for an undetermined language. The legacy import
+# uses it when a subtitle's label cannot be resolved or detected.
+PLACEHOLDER_LANGUAGES = [("Unknown", "und")]
+
+DEFAULT_LANGUAGES = (
+    MAJOR_LANGUAGES
+    + BYU_EXTRA_LANGUAGES
+    + LEGACY_DATA_LANGUAGES
+    + PLACEHOLDER_LANGUAGES
+)
 
 
 def seed_languages(Language):

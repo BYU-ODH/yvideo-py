@@ -101,14 +101,8 @@ PAGES = [
     ),
     Page(
         "playlists/collaborators",
-        "Add collaborators",
+        "Manage Collaborators",
         "Invite teaching assistants or other faculty to edit a playlist.",
-        needs_review=True,
-    ),
-    Page(
-        "playlists/move-copy-delete",
-        "Move, copy, delete, or archive videos and playlists",
-        "Tidy up videos and playlists you no longer need.",
         needs_review=True,
     ),
     Page(

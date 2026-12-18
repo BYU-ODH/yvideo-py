@@ -4,6 +4,7 @@ from collections import Counter
 from collections import defaultdict
 from contextlib import closing
 import datetime
+import itertools
 import json
 import math
 from pathlib import Path
@@ -15,6 +16,7 @@ from django.db import connection
 from django.db import transaction
 from django.db.models import Model
 from django.db.models import Q
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -43,6 +45,16 @@ from .legacy_roles import map_legacy_collection_role
 from .models import LegacySourceMap
 from .parsers import LEGACY_URL_ONLY_RESOURCE_ID
 from .parsers import map_legacy_media_type
+from .sharing import DEFAULT_LABEL
+from .sharing import DEFAULT_LABEL_CODES
+from .sharing import describe_overlay_difference
+from .sharing import describe_subtitle_difference
+from .sharing import detect_languages
+from .sharing import has_cues
+from .sharing import overlay_items
+from .sharing import repaired_cues
+from .sharing import subtitle_cues
+from .sharing import subtitle_text
 from .sql_dump import iter_postgres_copy_rows
 
 # Keep the source scope explicit: do not import Django's old auth_user table.
@@ -159,8 +171,19 @@ _LEGACY_ZONE_MINUTES = {
 }
 
 
+UNLABELED_VERSION = "Unlabeled"
+
+# Handlers return created=None for a row that joined a shared object.
+OUTCOMES = {True: "created", False: "reused", None: "shared"}
+
+
 class BulkImportError(ValueError):
     pass
+
+
+def netid_key(netid):
+    # Legacy stored netids as typed, sometimes capitalized, padded, or as an email.
+    return (netid or "").strip().lower().removesuffix("@byu.edu")
 
 
 class LegacyBulkImporter:
@@ -170,6 +193,16 @@ class LegacyBulkImporter:
         self.dept_map_written = False
         self.cleaned_map_path = self.source.with_name(self.source.name + ".cleaned-map")
         self.cleaned_map_written = False
+        # Dry-run keys are rolled back, so they must not replace a real run's file.
+        # A later commit must not replace the first committed run's report either.
+        report_suffix = ".report.json" if commit else ".report.dry-run.json"
+        self.report_path = self.source.with_name(self.source.name + report_suffix)
+        if commit and self.report_path.exists():
+            stamp = timezone.now().strftime("%Y%m%dT%H%M%S")
+            self.report_path = self.source.with_name(
+                f"{self.source.name}.report.{stamp}.json"
+            )
+        self.report = {}
         self.yearterm = yearterm
         self.user_map_path = user_map
         self.commit = commit
@@ -177,14 +210,32 @@ class LegacyBulkImporter:
         self.objects = defaultdict(dict)
         self.users_by_netid = defaultdict(list)
         self.source_files_by_version = defaultdict(list)
+        self.source_files_by_resource = defaultdict(list)
         self.counts = {
-            name: {"created": 0, "reused": 0, "deleted": 0, "skipped": 0}
+            name: {"created": 0, "reused": 0, "shared": 0, "deleted": 0, "skipped": 0}
             for name in REQUIRED_COLUMNS
         }
         self.skipped_users = {}
+        self.kept_owners = {}
+        self.kept_tas = {}
+        self.long_netids = []
+        self.unmatched_access = []
+        self.renamed = []
+        self.file_guesses = []
+        self.invalid_courses = []
         self.unusable_url_contents = []
         self.untitled_youtube_videos = set()
         self._overlay_has_retired_column = None
+        # Contents whose overlay or subtitle track is identical on the same
+        # resource share one, keyed by resource and the normalized items or cues.
+        self.shared_overlays = {}
+        self.shared_subtitles = {}
+        self.language_guesses = {}
+        self.detection_skipped = None
+        self.relabelled = []
+        self.empty_subtitles = []
+        self.shared = []
+        self.near_misses = []
         self.context = "configuration"
 
     def run(self):
@@ -222,11 +273,15 @@ class LegacyBulkImporter:
             self._filter_excluded_owned_collections()
             self._filter_unreferenced_resources()
             self._expand_course_sections()
+            self._detect_subtitle_languages()
             with transaction.atomic(durable=True):
                 self._transfer()
+                self._assign_shared_owners()
+                self._find_near_misses()
                 self._write_cleaned_dept_map()
                 if not self.commit:
                     transaction.set_rollback(True)
+            self._write_report()
             return self.counts
         except Exception as exc:
             raise BulkImportError(f"{self.context}: {exc}") from exc
@@ -262,12 +317,15 @@ class LegacyBulkImporter:
             )
         else:
             self._read_sql_dump()
-        for table in self.rows:
-            self.rows[table] = dict(sorted(self.rows[table].items()))
+        # Legacy played the first matching file in database order, so these
+        # lists keep source order rather than ID order.
         for row in self.rows["files"].values():
             self.source_files_by_version[
                 (row["resource_id"], row["file_version"] or "")
             ].append(row)
+            self.source_files_by_resource[row["resource_id"]].append(row)
+        for table in self.rows:
+            self.rows[table] = dict(sorted(self.rows[table].items()))
 
     def _write_dept_map(self):
         self.context = f"department map ({self.dept_map_path})"
@@ -335,7 +393,7 @@ class LegacyBulkImporter:
                 row["name"] for row in source.execute(f'PRAGMA table_info("{table}")')
             }
             self._check_columns(table, columns)
-            for raw in source.execute(f'SELECT * FROM "{table}" ORDER BY id'):
+            for raw in source.execute(f'SELECT * FROM "{table}" ORDER BY rowid'):
                 self._add_source_row(table, dict(raw))
 
     @staticmethod
@@ -345,16 +403,42 @@ class LegacyBulkImporter:
 
     def _filter_excluded_users(self):
         users = self.rows["users"]
-        excluded = {
+        # Legacy marks some faculty as students or without a BYU ID; owning a
+        # collection is better evidence that they teach.
+        owners = {row["owner"] for row in self.rows["collections"].values()}
+        tas = {
+            netid_key(row["username"])
+            for row in self.rows["user_collections_assoc"].values()
+            if row["collection_id"] in self.rows["collections"]
+            and map_legacy_collection_role(row["account_role"])
+            == PlaylistRole.COLLABORATOR
+        }
+        unlikely = {
             identifier
             for identifier, row in users.items()
-            if identifier not in self.user_map
-            and (
-                not self._valid_byu_id(row["byu_person_id"])
-                or not (row["username"] or "").strip()
-                or str(row["account_type"]).strip() == "3"
-            )
+            if not self._valid_byu_id(row["byu_person_id"])
+            or str(row["account_type"]).strip() == "3"
         }
+        # A TA grant on a placeholder account belongs to the real account.
+        tas -= {netid_key(users[i]["username"]) for i in set(users) - unlikely}
+        excluded = set()
+        for identifier, row in users.items():
+            if identifier in self.user_map:
+                continue
+            netid = netid_key(row["username"])
+            unlikely_teacher = identifier in unlikely
+            is_ta = netid in tas
+            if not netid or (
+                unlikely_teacher and identifier not in owners and not is_ta
+            ):
+                excluded.add(identifier)
+            elif len(netid) > 8:
+                self.long_netids.append({"legacy_user": identifier, "netid": netid})
+                excluded.add(identifier)
+            elif unlikely_teacher and identifier in owners:
+                self.kept_owners[identifier] = netid
+            elif unlikely_teacher:
+                self.kept_tas[identifier] = netid
         self.skipped_users = {
             identifier: {
                 "netid": users[identifier]["username"],
@@ -364,28 +448,9 @@ class LegacyBulkImporter:
             for identifier in excluded
         }
 
-        # Associations identify users by netid, so do not exclude associations
-        # when another retained legacy account has the same netid.
-        retained_netids = {
-            row["username"]
-            for identifier, row in users.items()
-            if identifier not in excluded
-        }
-        excluded_netids = {
-            users[identifier]["username"] for identifier in excluded
-        } - retained_netids
         for identifier in excluded:
             del users[identifier]
         self.counts["users"]["skipped"] = len(excluded)
-        for table in ("user_collections_assoc", "resource_access"):
-            identifiers = [
-                identifier
-                for identifier, row in self.rows[table].items()
-                if row["username"] in excluded_netids
-            ]
-            for identifier in identifiers:
-                del self.rows[table][identifier]
-            self.counts[table]["skipped"] = len(identifiers)
 
     def _filter_excluded_owned_collections(self):
         excluded_collections = {
@@ -417,11 +482,15 @@ class LegacyBulkImporter:
             self.counts[table]["skipped"] += len(identifiers)
 
     def _filter_unreferenced_resources(self):
-        """Leave out resources no imported content uses, with their files and grants.
+        """Leave out resources with no imported content, media file, or access grant.
 
         YouTube content gets per-video resources instead of its legacy one.
         """
-        referenced = set()
+        referenced = {
+            row["resource_id"]
+            for row in self.rows["files"].values()
+            if (row["filepath"] or "").strip() not in ("", "empty")
+        } | {row["resource_id"] for row in self.rows["resource_access"].values()}
         for row in self.rows["contents"].values():
             if row["collection_id"] not in self.rows["collections"]:
                 continue
@@ -432,6 +501,7 @@ class LegacyBulkImporter:
                 referenced.add(source_file["resource_id"])
             if row["resource_id"] != LEGACY_URL_ONLY_RESOURCE_ID:
                 referenced.add(row["resource_id"])
+        referenced.discard(LEGACY_URL_ONLY_RESOURCE_ID)
         unreferenced = set(self.rows["resources"]) - referenced
         for identifier in unreferenced:
             del self.rows["resources"][identifier]
@@ -442,16 +512,13 @@ class LegacyBulkImporter:
         for identifier, row in self.rows["courses"].items():
             self.context = f"courses[{identifier}]"
             raw_sections = row["section_number"] or ""
-            if not re.search(r"[,-]", raw_sections):
+            raw_list = re.split(r"[,-]", raw_sections)
+            # Course validation reports a list with an empty section.
+            if len(raw_list) == 1 or not all(part.strip() for part in raw_list):
                 courses[identifier] = row
-
                 continue
             sections = []
-            for raw_section in re.split(r"[,-]", raw_sections):
-                if not raw_section.strip():
-                    raise BulkImportError(
-                        f"Empty section in section_number={raw_sections!r}."
-                    )
+            for raw_section in raw_list:
                 section = raw_section.strip().replace("O", "0").zfill(3)
                 if section not in sections:
                     sections.append(section)
@@ -538,16 +605,21 @@ class LegacyBulkImporter:
                 ):
                     self.counts[table]["skipped"] += 1
                     continue
-                if table == "subtitles" and (
-                    row["content_id"] not in self.objects["contents"]
-                    or not (row["language"] or "").strip()
-                ):
-                    self.counts[table]["skipped"] += 1
-                    continue
+                if table == "subtitles":
+                    content = self.objects["contents"].get(row["content_id"])
+                    if content is not None and not has_cues(
+                        subtitle_cues(row["content"])
+                    ):
+                        self.empty_subtitles.append(row["id"])
+                        content = None
+                    if content is None:
+                        self.counts[table]["skipped"] += 1
+                        continue
                 if table in {"user_collections_assoc", "resource_access"} and (
-                    not self.users_by_netid.get(row["username"])
+                    not self.users_by_netid.get(netid_key(row["username"]))
                 ):
                     self.counts[table]["skipped"] += 1
+                    self._note_unmatched_access(table, row)
                     continue
                 target = self.mapped(source_type, identifier, model)
                 created = False
@@ -568,7 +640,7 @@ class LegacyBulkImporter:
                             "media_pending": table in {"files", "subtitles"},
                         },
                     )
-                    self.counts[table]["created" if created else "reused"] += 1
+                    self.counts[table][OUTCOMES[created]] += 1
                     if created:
                         self._timestamps(target, row)
                 else:
@@ -589,7 +661,7 @@ class LegacyBulkImporter:
 
                 self.objects[table][identifier] = target
                 if table == "users" and row["username"]:
-                    self.users_by_netid[row["username"]].append(target)
+                    self.users_by_netid[netid_key(row["username"])].append(target)
 
     def _require(self, table, identifier):
         target = self.objects[table].get(identifier)
@@ -608,8 +680,30 @@ class LegacyBulkImporter:
             )
         return target
 
+    def _note_unmatched_access(self, table, row):
+        if table == "resource_access":
+            target = self.objects["resources"][row["resource_id"]]
+        elif (
+            map_legacy_collection_role(row["account_role"]) == PlaylistRole.COLLABORATOR
+        ):
+            target = self.objects["collections"].get(row["collection_id"])
+        else:
+            return
+        if target is not None:
+            self.unmatched_access.append(
+                {
+                    "legacy_id": row["id"],
+                    "netid": row["username"],
+                    "kind": "resource" if table == "resource_access" else "collection",
+                    "target": target.pk,
+                    "name": target.name,
+                }
+            )
+
     def _user_by_netid(self, netid):
-        users = {user.pk: user for user in self.users_by_netid.get(netid, [])}
+        users = {
+            user.pk: user for user in self.users_by_netid.get(netid_key(netid), [])
+        }
         if len(users) != 1:
             raise BulkImportError(
                 f"Legacy username {netid!r} resolves to {len(users)} users; resolve users with --user-map."
@@ -715,17 +809,21 @@ class LegacyBulkImporter:
             return False
         raise BulkImportError(f"Invalid legacy boolean: {raw!r}")
 
-    @staticmethod
-    def _name(queryset, field, raw, identifier, limit):
-        base = (raw or "Untitled").strip() or "Untitled"
-        base = base[:limit]
-        if not queryset.filter(**{field: base}).exists():
-            return base
-        suffix = f" [legacy {identifier}]"
-        candidate = base[: limit - len(suffix)] + suffix
-        if queryset.filter(**{field: candidate}).exists():
-            raise BulkImportError(
-                f"Name collision even after legacy-ID suffix: {candidate!r}"
+    def _name(self, queryset, field, raw, identifier, limit):
+        base = ((raw or "").strip() or "Untitled")[:limit]
+        candidate, number = base, 1
+        while queryset.filter(**{field: candidate}).exists():
+            number += 1
+            suffix = f" ({number})"
+            candidate = base[: limit - len(suffix)] + suffix
+        if candidate != base and queryset.model in (Playlist, Content):
+            self.renamed.append(
+                {
+                    "kind": "collection" if queryset.model is Playlist else "video",
+                    "legacy_id": identifier,
+                    "legacy_name": base,
+                    "imported_name": candidate,
+                }
             )
         return candidate
 
@@ -735,11 +833,7 @@ class LegacyBulkImporter:
             if target is None:
                 raise BulkImportError("--user-map must name an existing target user.")
             return target, False
-        netid = (row["username"] or "").strip()
-        if len(netid) > 8:
-            raise BulkImportError(
-                "Legacy netid exceeds eight characters; map this user explicitly with --user-map."
-            )
+        netid = netid_key(row["username"])
         candidates = list(User.objects.filter(netid__iexact=netid).order_by("pk"))
         if len(candidates) > 1:
             identifiers = ", ".join(str(user.pk) for user in candidates)
@@ -759,7 +853,6 @@ class LegacyBulkImporter:
             first_name=first,
             last_name=last,
             privilege_level=PrivilegeLevel.STUDENT,
-            is_staff=False,
             is_superuser=False,
         )
         user.set_unusable_password()
@@ -852,18 +945,17 @@ class LegacyBulkImporter:
         try:
             course.full_clean(validate_unique=False, validate_constraints=False)
         except ValidationError as exc:
-            dept = f"dept={row['department']!r}"
-            if row["department"] != values["dept"]:
-                dept += f" (normalized to {values['dept']!r})"
-            catalog = f"catalog_number={row['catalog_number']!r}"
-            if row["catalog_number"] != values["catalog_number"]:
-                catalog += f" (normalized to {values['catalog_number']!r})"
-            section = f"section_number={row['section_number']!r}"
-            if row["section_number"] != values["section_number"]:
-                section += f" (normalized to {values['section_number']!r})"
-            raise BulkImportError(
-                f"Course validation failed, {dept}, {catalog}, {section}: {exc}"
-            ) from exc
+            self.invalid_courses.append(
+                {
+                    "legacy_course": row["id"],
+                    "department": row["department"],
+                    "catalog_number": row["catalog_number"],
+                    "section_number": row["section_number"],
+                    "normalized": values,
+                    "error": "; ".join(exc.messages),
+                }
+            )
+            return None, False
         existing = Course.objects.filter(**values).first()
         return (existing, False) if existing else (self._save(course), True)
 
@@ -931,7 +1023,11 @@ class LegacyBulkImporter:
             and owner.privilege_level_override != PrivilegeLevel.STUDENT
         ):
             owner.privilege_level_override = PrivilegeLevel.INSTRUCTOR
-            owner.privilege_level_override_expires_at = default_override_expiry()
+            owner.privilege_level_override_expires_at = (
+                timezone.now() + datetime.timedelta(days=548)
+                if row["owner"] in self.kept_owners
+                else default_override_expiry()
+            )
             owner.save(
                 update_fields=[
                     "privilege_level_override",
@@ -955,13 +1051,22 @@ class LegacyBulkImporter:
 
     def _file(self, row):
         resource = self._require("resources", row["resource_id"])
-        version = self._name(
-            ResourceFile.objects.filter(resource=resource),
-            "version",
-            row["file_version"],
-            row["id"],
-            100,
-        )
+        if (row["file_version"] or "").strip() == DEFAULT_LABEL:
+            # The plain name goes to the file legacy played for this label.
+            first = self.source_files_by_version[
+                (row["resource_id"], row["file_version"] or "")
+            ][0]
+            version = UNLABELED_VERSION
+            if first["id"] != row["id"]:
+                version += f" [legacy {row['id']}]"
+        else:
+            version = self._name(
+                ResourceFile.objects.filter(resource=resource),
+                "version",
+                row["file_version"],
+                row["id"],
+                100,
+            )
         source_resource = self.rows["resources"][row["resource_id"]]
         target = ResourceFile(
             resource=resource,
@@ -981,6 +1086,7 @@ class LegacyBulkImporter:
         url = (row["url"] or "").strip()
         video_id = parse_youtube_video_id(url)
         file = None
+        file_guess = None
         resource = self.objects["resources"].get(resource_id)
         if not video_id and file_id and file_id != LEGACY_URL_ONLY_RESOURCE_ID:
             file = self.objects["files"].get(file_id)
@@ -998,7 +1104,12 @@ class LegacyBulkImporter:
             candidates = self.source_files_by_version[
                 (resource_id, row["file_version"] or "")
             ]
-            if len(candidates) == 1:
+            if len(candidates) > 1:
+                file_guess = "first of several files with the content's version"
+            if not candidates and len(self.source_files_by_resource[resource_id]) == 1:
+                candidates = self.source_files_by_resource[resource_id]
+                file_guess = "only file on the resource; its version differs"
+            if candidates:
                 file = self.objects["files"].get(candidates[0]["id"])
         if video_id:
             # The same video shares one resource across playlists, as in the app.
@@ -1031,6 +1142,26 @@ class LegacyBulkImporter:
                 views=int(row["views"] or 0),
             )
         )
+        if file_guess:
+            self.file_guesses.append(
+                {
+                    "reason": file_guess,
+                    "legacy_content": row["id"],
+                    "content": target.pk,
+                    "content_version": row["file_version"],
+                    "imported_resource_file": file.pk,
+                    "candidates": [
+                        {
+                            "legacy_file": source["id"],
+                            "resource_file": self.objects["files"][source["id"]].pk,
+                            "version": source["file_version"],
+                            "filepath": source["filepath"],
+                        }
+                        for source in self.source_files_by_resource[resource_id]
+                        if source["id"] in self.objects["files"]
+                    ],
+                }
+            )
         annotations = self._events(row["annotations"], annotations=True)
         clips = self._events(row["clips"])
         if annotations or clips:
@@ -1039,34 +1170,53 @@ class LegacyBulkImporter:
                     raise BulkImportError(
                         f"Unsupported tool type: {event.get('type')!r}"
                     )
+            items = overlay_items(annotations, clips)
             for event in annotations:
                 label = (
                     event.get("title") or event.get("label") or event.get("type", "")
                 )
                 event["title"] = str(label)[:255]
-            for index, clip in enumerate(clips):
-                label = (
-                    clip.get("title")
-                    or clip.get("label")
-                    or f"{target.title} Clip {index + 1}"
-                )
-                clip["title"] = str(label)[:255]
-            # Overlay names are unique per resource/owner, not per playlist.
-            overlay = self._create_overlay(
-                name=self._name(
-                    Overlay.objects.filter(
-                        resource=target.resource, owner=playlist.owner
-                    ),
-                    "name",
-                    f"Imported {target.title} Overlay",
-                    row["id"],
-                    255,
+            untitled = sorted(
+                (
+                    clip
+                    for clip in clips
+                    if not (clip.get("title") or clip.get("label"))
                 ),
-                resource=target.resource,
-                owner=playlist.owner,
+                key=lambda clip: float(clip.get("start") or 0),
             )
+            for number, clip in enumerate(untitled, start=1):
+                clip["title"] = f"Clip {number}"
+            for clip in clips:
+                clip["title"] = str(clip.get("title") or clip["label"])[:255]
+            group_key = (target.resource.pk, json.dumps(items, sort_keys=True))
+            shared = self.shared_overlays.get(group_key)
+            if shared is None:
+                # Overlay names are unique per resource/owner, not per playlist.
+                overlay = self._create_overlay(
+                    name=self._name(
+                        Overlay.objects.filter(
+                            resource=target.resource, owner=playlist.owner
+                        ),
+                        "name",
+                        f"Imported {target.title} Overlay",
+                        row["id"],
+                        255,
+                    ),
+                    resource=target.resource,
+                    owner=playlist.owner,
+                )
+                import_annotations(overlay, target, annotations, clips)
+                self.shared_overlays[group_key] = {
+                    "target": overlay,
+                    "items": items,
+                    "content": target,
+                    "legacy_id": row["id"],
+                }
+            else:
+                overlay = shared["target"]
+                target.overlay = overlay
+                target.save(update_fields=["overlay", "updated_at"])
             self.record("overlay", str(target.pk), overlay, {})
-            import_annotations(overlay, target, annotations, clips)
         return target, True
 
     @staticmethod
@@ -1095,6 +1245,9 @@ class LegacyBulkImporter:
                     remaining = remaining[1:].lstrip()
         if events is None:
             return []
+        if isinstance(events, dict) and all(str(key).isdigit() for key in events):
+            # Legacy saved some clip lists as objects keyed by position.
+            events = [events[key] for key in sorted(events, key=int)]
         if isinstance(events, dict):
             events = [events]
         if not isinstance(events, list) or any(
@@ -1120,18 +1273,44 @@ class LegacyBulkImporter:
     def _subtitle(self, row):
         content = self._require("contents", row["content_id"])
         language_code = (row["language"] or "").strip()
-        languages = list(
-            Language.objects.filter(
-                Q(bcp47__iexact=language_code) | Q(language__iexact=language_code)
+        language = None
+        if language_code:
+            languages = list(
+                Language.objects.filter(
+                    Q(bcp47__iexact=language_code) | Q(language__iexact=language_code)
+                )
             )
-        )
-        if len(languages) != 1:
-            raise BulkImportError(
-                f"Unresolved or ambiguous subtitle language {language_code!r}; "
-                "expected exactly one matching Language record."
+            if len(languages) == 1:
+                language = languages[0]
+        if language is None or language.bcp47 in DEFAULT_LABEL_CODES:
+            guess = self.language_guesses.get(subtitle_cues(row["content"]))
+            detected = (
+                guess
+                and Language.objects.filter(
+                    bcp47__in=[guess["iso639_1"], guess["iso639_3"]]
+                ).first()
             )
-        language = languages[0]
+            new_language = detected or Language.objects.get(bcp47="und")
+            self.relabelled.append(
+                {
+                    "legacy_subtitle": row["id"],
+                    "legacy_content": row["content_id"],
+                    "editor": reverse("video_editor", args=[content.pk]),
+                    "legacy_label": (
+                        language.language if language else language_code or "no label"
+                    ),
+                    "imported_language": new_language.language,
+                    "confidence": guess["confidence"] if detected else None,
+                }
+            )
+            language = new_language
         owner = content.playlist.owner
+        cues = subtitle_cues(row["content"])
+        group_key = (content.resource.pk, language.pk, cues)
+        shared = self.shared_subtitles.get(group_key)
+        if shared is not None:
+            content.subtitle_tracks.add(shared["target"])
+            return shared["target"], None
 
         target = Subtitle(
             resource=content.resource,
@@ -1151,7 +1330,200 @@ class LegacyBulkImporter:
         target.subtitles_file.name = ""
         subtitle = self._save(target)
         content.subtitle_tracks.add(subtitle)
+        self.shared_subtitles[group_key] = {
+            "target": subtitle,
+            "items": cues,
+            "content": content,
+            "legacy_id": row["id"],
+        }
         return subtitle, True
+
+    @staticmethod
+    def _user_label(user):
+        name = user.get_full_name()
+        return (
+            f"{name} ({user.netid})" if name and user.netid else name or user.username
+        )
+
+    def _assign_shared_owners(self):
+        """Give each shared overlay or subtitle to the owner of its oldest content."""
+        self.context = "shared overlays and subtitles"
+        for kind, groups in (
+            ("overlay", self.shared_overlays),
+            ("subtitles", self.shared_subtitles),
+        ):
+            for group in groups.values():
+                target = group["target"]
+                contents = list(
+                    target.contents.select_related("playlist__owner").order_by(
+                        "created_at", "pk"
+                    )
+                )
+                if len(contents) < 2:
+                    continue
+                owner = contents[0].playlist.owner
+                if target.owner_id != owner.pk:
+                    siblings = type(target).objects.filter(
+                        resource=target.resource, owner=owner
+                    )
+                    if isinstance(target, Subtitle):
+                        siblings = siblings.filter(language=target.language)
+                    target.name = self._name(
+                        siblings, "name", target.name, group["legacy_id"], 255
+                    )
+                    target.owner = owner
+                    target.save(update_fields=["name", "owner", "updated_at"])
+                owner_label = self._user_label(owner)
+                self.shared.append(
+                    {
+                        "kind": kind,
+                        "target": target.pk,
+                        "name": target.name,
+                        "resource": target.resource.name,
+                        "owner": owner_label,
+                        "read_only": sorted(
+                            {self._user_label(c.playlist.owner) for c in contents}
+                            - {owner_label}
+                        ),
+                        "videos": len(contents),
+                    }
+                )
+
+    def _find_near_misses(self):
+        """Pairs of overlays or subtitle tracks on one resource that differ only slightly."""
+        self.context = "near-identical overlays and subtitles"
+        candidates = defaultdict(list)
+        for (resource_pk, _), group in self.shared_overlays.items():
+            candidates[("overlay", resource_pk)].append(group)
+        for (resource_pk, language_pk, _), group in self.shared_subtitles.items():
+            candidates[("subtitles", resource_pk, language_pk)].append(group)
+        for (kind, *_), groups in candidates.items():
+            describe = (
+                describe_overlay_difference
+                if kind == "overlay"
+                else describe_subtitle_difference
+            )
+            for first, second in itertools.combinations(groups, 2):
+                difference = describe(first["items"], second["items"])
+                if difference:
+                    self.near_misses.append(
+                        {
+                            "kind": kind,
+                            "resource": first["target"].resource.name,
+                            "difference": difference,
+                            "items": [
+                                {
+                                    "legacy_id": g["legacy_id"],
+                                    "editor": reverse(
+                                        "video_editor", args=[g["content"].pk]
+                                    ),
+                                    "target": g["target"].pk,
+                                }
+                                for g in (first, second)
+                            ],
+                        }
+                    )
+
+    def _write_report(self):
+        """Everything the import listed or guessed, as JSON for people and scripts.
+
+        Items name imported objects by primary key and record what the import
+        chose, so a follow-up script can skip anything edited since.
+        """
+        self.context = f"report ({self.report_path})"
+        subtitles = self.objects["subtitles"]
+        cue_repairs = {}
+        for legacy_id, subtitle in subtitles.items():
+            cues = repaired_cues(self.rows["subtitles"][legacy_id]["content"])
+            if cues and subtitle.pk not in cue_repairs:
+                cue_repairs[subtitle.pk] = {
+                    "legacy_subtitle": legacy_id,
+                    "subtitle": subtitle.pk,
+                    "cues": cues,
+                }
+        self.report = {
+            "existing_users_without_netid": list(
+                User.objects.filter(Q(netid__isnull=True) | Q(netid=""))
+                .order_by("username")
+                .values_list("username", flat=True)
+            ),
+            "kept_owners": [
+                {
+                    "legacy_user": legacy_id,
+                    "user": self.objects["users"][legacy_id].pk,
+                    "netid": netid,
+                }
+                for legacy_id, netid in sorted(self.kept_owners.items())
+            ],
+            "kept_tas": [
+                {
+                    "legacy_user": legacy_id,
+                    "user": self.objects["users"][legacy_id].pk,
+                    "netid": netid,
+                }
+                for legacy_id, netid in sorted(self.kept_tas.items())
+            ],
+            "long_netids": self.long_netids,
+            "unmatched_access": self.unmatched_access,
+            "renamed": [
+                {
+                    **item,
+                    "target": self.objects[
+                        "collections" if item["kind"] == "collection" else "contents"
+                    ][item["legacy_id"]].pk,
+                }
+                for item in self.renamed
+            ],
+            "invalid_courses": self.invalid_courses,
+            "unusable_url_contents": [
+                {"legacy_content": legacy_id, "title": title, "url": url}
+                for legacy_id, title, url in self.unusable_url_contents
+            ],
+            "untitled_youtube_videos": sorted(self.untitled_youtube_videos),
+            "empty_subtitles": self.empty_subtitles,
+            "shared": self.shared,
+            "near_identical": self.near_misses,
+            "relabelled_subtitles": [
+                {**track, "subtitle": subtitles[track["legacy_subtitle"]].pk}
+                for track in self.relabelled
+            ],
+            "file_choices": self.file_guesses,
+            "cue_timing_repairs": list(cue_repairs.values()),
+        }
+        self.report_path.write_text(
+            json.dumps(
+                {
+                    "written_at": timezone.now().isoformat(),
+                    "committed": self.commit,
+                    "subtitle_language_detection_skipped": self.detection_skipped,
+                    **self.report,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+    def _detect_subtitle_languages(self):
+        """Guess the language of each distinct set of subtitle cues."""
+        self.context = "subtitle language detection"
+        first_with_cues = {}
+        for identifier, row in self.rows["subtitles"].items():
+            first_with_cues.setdefault(subtitle_cues(row["content"]), identifier)
+        texts = {
+            identifier: subtitle_text(cues)
+            for cues, identifier in first_with_cues.items()
+            if subtitle_text(cues).strip()
+        }
+        detection, self.detection_skipped = detect_languages(texts)
+        if detection is None:
+            return
+        self.language_guesses = {
+            cues: detection[identifier]
+            for cues, identifier in first_with_cues.items()
+            if identifier in detection
+        }
 
     def _collection_access(self, row):
         user = self._user_by_netid(row["username"])

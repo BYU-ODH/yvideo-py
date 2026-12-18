@@ -44,15 +44,11 @@ class UserFactory(factory.django.DjangoModelFactory):
     email = factory.LazyAttribute(lambda user: f"{user.username}@example.test")
     privilege_level = PrivilegeLevel.STUDENT
     is_active = True
-    is_staff = False
     is_superuser = False
     password = factory.django.Password("password123")
 
     class Params:
-        admin = factory.Trait(
-            is_staff=True,
-            is_superuser=True,
-        )
+        admin = factory.Trait(is_superuser=True)
         instructor = factory.Trait(privilege_level=PrivilegeLevel.INSTRUCTOR)
         student = factory.Trait(privilege_level=PrivilegeLevel.STUDENT)
 

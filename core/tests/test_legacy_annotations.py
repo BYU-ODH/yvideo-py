@@ -10,7 +10,7 @@ copyrighted, violent, or explicit content means the bottom-right of the subject 
 Nothing had been imported from the legacy server before the conversion landed, so these tests
 guard the path rather than describing damage already in the database.
 
-The other cases here are legacy quirks that the invariants added in migration 0004 turned into
+The other cases here are legacy quirks that the blur invariants turned into
 hard failures or dead ends: arbitrary keys mean two keyframes can share a time (now a unique
 index), `position: {}` was a legitimate legacy state for a censor created from the timeline
 (now a blur that cannot render and, since the editor has no create-a-region gesture, cannot be
@@ -100,12 +100,12 @@ class LegacyCensorImportTests(TestCase):
         self.assertEqual(stored.x, 27.77)
         self.assertEqual(stored.y, 33.33)
 
-    # --- legacy quirks the 0004 invariants made load-bearing -----------------
+    # --- legacy quirks the blur invariants made load-bearing -----------------
 
     def test_two_keyframes_at_the_same_time_do_not_abort_the_import(self):
         """Legacy keys are arbitrary ids, so nothing stopped two sharing a time.
 
-        The unique (blur_annotation, time) index added in migration 0004 turns that into an
+        The unique (blur_annotation, time) index turns that into an
         IntegrityError, which would abort the whole import.
 
         The duplicated time is deliberately not the earliest, so collapsing it is the only thing
@@ -189,11 +189,7 @@ class LegacyCensorImportTests(TestCase):
         self.assertEqual([p.time for p in blur.blur_anchor_points.all()], [2.0])
 
     def test_only_the_latest_keyframe_before_the_start_survives(self):
-        """That one is the geometry showing when the censor begins; earlier ones are history.
-
-        Matches what migration 0004 did to blurs imported before this conversion existed, so a
-        re-import cannot produce data the migration would have cleaned up.
-        """
+        """That one is the geometry showing when the censor begins; earlier ones are history."""
         blur = self._import(
             _censor(
                 {
