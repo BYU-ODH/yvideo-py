@@ -15,6 +15,7 @@ from core.models import Playlist
 from core.models import PrivilegeLevel
 from core.models import User
 from core.testing import make_legacy_source
+from core.testing import read_import_report
 from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
 
 BYU_ID = "111222333"
@@ -114,8 +115,11 @@ class LegacyUserIdentityTests(TransactionTestCase):
             stdout=out,
         )
 
-        self.assertIn("1 existing user(s) have no netid", out.getvalue())
-        self.assertIn("444555666", out.getvalue())
+        self.assertEqual(
+            read_import_report(self.source)["existing_users_without_netid"],
+            ["444555666"],
+        )
+        self.assertIn("existing_users_without_netid: 1", out.getvalue())
 
     def test_import_reuses_existing_user_with_same_netid(self):
         existing = User.objects.create(username=BYU_ID, netid="jdoe")

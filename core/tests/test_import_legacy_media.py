@@ -1,6 +1,7 @@
 from io import BytesIO
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -24,6 +25,7 @@ from ..legacy_migration.io_limits import read_chunks
 from ..models import Content
 from ..models import Resource
 from ..models import ResourceFile
+from ..subtitle_uploads import read_subtitle_cues
 
 
 @mock.patch("core.management.commands.import_legacy_media.lower_process_priority")
@@ -41,6 +43,9 @@ class ImportLegacyMediaTests(TestCase):
         )
         settings_override.enable()
         self.addCleanup(settings_override.disable)
+        # The command writes its lists of linked and skipped files to the working directory.
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(root)
 
     def placeholder_file(self, legacy_id, filepath, payload=None, **resource_fields):
         if payload is not None:
@@ -114,6 +119,45 @@ class ImportLegacyMediaTests(TestCase):
         stdout, _ = self.run_command("--commit")
         self.assertIn("nothing pending", stdout)
 
+    def test_linked_legacy_files_are_listed_for_deletion(self, _priority):
+        self.placeholder_file("f1", "a.mp4", b"video-a")
+        (self.legacy_root / "unlinked.mp4").write_bytes(b"video-b")
+        listing = self.media_root.parent / "linked.txt"
+
+        stdout, _ = self.run_command("--commit", "--linked-list", str(listing))
+
+        self.assertEqual(
+            listing.read_text().splitlines(), [str(self.legacy_root / "a.mp4")]
+        )
+        self.assertIn("1 legacy file(s) share their data", stdout)
+
+    def test_subtitle_cues_with_broken_timing_or_arrows_keep_their_text(
+        self, _priority
+    ):
+        subtitle = self.placeholder_subtitle(
+            "s1",
+            [
+                {"start": 5, "end": 1, "text": "Ends before it starts"},
+                {"start": 7, "end": 9, "text": "12 00:00:07 ---> 00:00:09"},
+                {"start": 10, "end": 10, "text": "Long gap after this"},
+                {"start": 30, "end": 30, "text": "Last line"},
+            ],
+        )
+
+        self.run_command("--commit")
+
+        subtitle.refresh_from_db()
+        cues = read_subtitle_cues(subtitle.subtitles_file)
+        self.assertEqual(
+            [(cue.start_time, cue.end_time, cue.payload) for cue in cues],
+            [
+                (5, 7, "Ends before it starts"),
+                (7, 9, "12 00:00:07 -> 00:00:09"),
+                (10, 17, "Long gap after this"),
+                (30, 37, "Last line"),
+            ],
+        )
+
     def test_missing_source_is_skipped_and_stays_pending(self, _priority):
         self.placeholder_file("missing", "gone.mp4")
         self.placeholder_file("present", "b.mp4", b"video-b")
@@ -167,7 +211,11 @@ class ImportLegacyMediaTests(TestCase):
         _, stderr = self.run_command("--commit")
 
         self.assertIn("file f2: skipped", stderr)
-        self.assertIn("another resource", stderr)
+        (item,) = json.loads(Path("legacy-media-skipped.json").read_text())["skipped"]
+        self.assertEqual(
+            (item["legacy_id"], item["target_id"], item["same_bytes_as_resource_file"]),
+            ("f2", second.pk, first.pk),
+        )
         content.refresh_from_db()
         self.assertEqual(content.resource_file_id, second.pk)
         self.assertTrue(Content.objects.filter(resource_file=first).exists())

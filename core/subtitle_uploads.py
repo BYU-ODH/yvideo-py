@@ -378,7 +378,8 @@ def build_subtitle_vtt(raw_content):
                 raise ValueError
             cue = VTTCue(
                 type="CUE",
-                payload=data.get("text", ""),
+                # "-->" would end the cue's text early when the file is read back.
+                payload=re.sub(r"-{2,}>", "->", str(data.get("text") or "")),
                 start_time=float(start),
                 end_time=float(end),
             )
@@ -387,7 +388,18 @@ def build_subtitle_vtt(raw_content):
                 "Legacy subtitle times must be numeric seconds."
             ) from exception
         cues.append(cue)
+    # Legacy saved some cues ending before they start; readers drop those.
+    starts = [cue.start_time for cue in cues]
+    for cue in cues:
+        if cue.end_time <= cue.start_time:
+            cue.end_time = repaired_cue_end(cue.start_time, starts)
     return build_vtt_file_string_from_cues(cues)
+
+
+def repaired_cue_end(start, starts):
+    """An end for a legacy cue that ends before it starts: the next cue's start, within 7 seconds."""
+    next_start = min((other for other in starts if other > start), default=start + 7)
+    return min(next_start, start + 7)
 
 
 def _decode_subtitle_bytes(data):
@@ -425,7 +437,7 @@ def nudge_cue_times(cues, nudge_excluded_cues, seconds_nudge):
 
 
 def validate_subtitle_file(file):
-    """Keep the model's extension validator importable by historical migrations."""
+    """Keep the model's extension validator importable by migrations."""
     if splitext(file.name)[1].lower() not in (".vtt", ".srt"):
         raise ValidationError("Upload a .vtt or .srt subtitle file.")
 

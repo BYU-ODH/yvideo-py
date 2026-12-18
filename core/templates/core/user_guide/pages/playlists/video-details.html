@@ -6,21 +6,90 @@
     <h2>Video details</h2>
     <p>These settings are on the Original Resource Video page.</p>
     <div class="guide-panel">
-        <h3>Make Available To Faculty</h3>
-        <p>Turn this toggle on to let other faculty find and use the video.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="“Make Available To Faculty” toggle" %}
-    </div>
-    <div class="guide-panel">
-        <h3>Available Languages</h3>
-        <p>Choose the languages available for the video from the dropdown.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Available Languages dropdown" %}
-    </div>
-    <div class="guide-panel">
-        <h3>Renew Permission</h3>
+        <h3>Edit Content</h3>
         <p>
-            Each video has an Approve Date and an Expire Date. Select “Renew Permission” to request an extension
-            before the video expires.
+            This opens up the Overlay Editor for the selected video. Please refer to the <a href="{% url 'user_guide' 'edit-video' %}">Edit your video</a> section of this user guide.
         </p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Renew Permission button with Approve and Expire dates" wide=True %}
+    </div>
+    <div class="guide-panel">
+        <h3>Preview</h3>
+        <p>This allows you to watch the video from the student view, ensuring that your edits are complete.</p>
+    </div>
+    <div class="guide-panel">
+        <h3>Change thumbnail</h3>
+        <div class="guide-panel-indent">
+            <h4>Background</h4>
+            <div class="guide-panel-indent">
+                <h5>Solid color</h5>
+                <p>Select the color of the thumbnail background.</p>
+                <h5>Video frame</h5>
+                <p>Use the scroll bar to select a frame from the video to use as the thumbnail background.</p>
+                <h5>Upload</h5>
+                <p>Upload your own image file to use as the thumbnail background.</p>
+            </div>
+        </div>
+        <div class="guide-panel-indent">
+            <h4>Text</h4>
+            <div class="guide-panel-indent">
+                <h5>Use content title</h5>
+                <p>
+                    By default, the thumbnail will display the same title as the main video page.
+                    You can change this by clicking the toggle and adjusting the text in the field.
+                    To remove the text, delete the text from the field.
+                </p>
+                <h5>Color</h5>
+                <p>Select the color of the thumbnail text to be white or black.</p>
+                <h5>Size</h5>
+                <p>Use the scroll bar to change the size of the thumbnail text.</p>
+            </div>
+        </div>
+    </div>
+    <div class="guide-panel">
+        <h3>Remove from playlist</h3>
+        <p>
+            This removes the video from the playlist. After confirming the action, the video, its overlay,
+            and any attached details will no longer appear on the playlist page.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Default subtitle track</h3>
+        <p>
+            If there are multiple subtitle tracks available for the video, you can select which one will
+            appear by default by selecting it from the dropdown menu.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Allow Definitions</h3>
+        <p>The old Y-video had the ability to translate and define subtitle words. This toggle allows the instructor to turn that feature on or off. This feature has not been implemented in the new Y-video yet.</p>
+    </div>
+    <div class="guide-panel">
+        <h3>Allow captions</h3>
+        <p>
+            When this setting is turned off, the player shows no captions or subtitle sidebar, including
+            for you and other editors. The player then looks the way it does for students. Subtitles are still available in the video editor, where you can keep working on them.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Allow fast playback</h3>
+        <p>
+            When this setting is turned off, the player removes options for playback speeds faster than 1x
+            (such as 1.5x or 2x) for you, other editors, or students.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Clips only</h3>
+        <p>
+            When this setting is turned on, viewers can only watch the parts of this video that are defined
+            as clips in the video editor. Playback pauses at the end of each clip. Seeking to a point
+            outside every clip moves to the closest start or end of a clip.
+        </p>
+        <p>
+            Showing only the portions of a video needed for instruction gives better Fair Use protection
+            when using copyrighted material.
+        </p>
+        <p>
+            <strong>Note:</strong> If no clips are defined, turning this setting on will prevent viewers
+            from being able to watch any part of the video.
+        </p>
     </div>
 {% endblock %}
