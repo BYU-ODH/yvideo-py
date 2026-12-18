@@ -196,6 +196,7 @@ urlpatterns = [
         name="stream_waveform",
     ),
     path("invalid-login", views.invalid_login, name="invalid_login"),
+    path("logged-out/", views.logged_out, name="logged_out"),
     path("spoof-user-start/", views.spoof_user_start, name="start_spoofing"),
     path("spoof-user-stop/", views.spoof_user_stop, name="stop_spoofing"),
     path("spoof-user-search/", views.spoof_user_search, name="spoof_user_search"),

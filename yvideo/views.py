@@ -1,9 +1,15 @@
+from urllib.parse import urlencode
+
+from django.conf import settings
+from django.contrib import auth
 from django.contrib.auth import login as django_login
 from django.contrib.auth.decorators import login_not_required
 from django.http import HttpResponse
 from django.http import HttpResponseRedirect
+from django.shortcuts import render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from core.dev_features import DEMO_ADMIN_USERNAME
 from core.dev_features import is_dev_quick_login_enabled
@@ -17,6 +23,27 @@ def oidc_login(request):
     if request.user.is_authenticated:
         return HttpResponseRedirect("/playlists")
     return HttpResponseRedirect(reverse("oidc_authentication_init"))
+
+
+# Ending only the Y-Video session would leave BYU sign-in active, and the next visit
+# would sign the user straight back in. So without BYU's logout endpoint, nothing is
+# logged out. The user does not need to be signed in, so a stale tab can still log
+# out of BYU.
+@require_POST
+@login_not_required
+def log_out(request):
+    if not settings.OIDC_OP_LOGOUT_ENDPOINT:
+        return render(request, "core/logout_failed.html")
+    auth.logout(request)
+    query = urlencode(
+        {
+            "client_id": settings.OIDC_RP_CLIENT_ID,
+            "post_logout_redirect_uri": request.build_absolute_uri(
+                reverse("logged_out")
+            ),
+        }
+    )
+    return HttpResponseRedirect(f"{settings.OIDC_OP_LOGOUT_ENDPOINT}?{query}")
 
 
 @login_not_required

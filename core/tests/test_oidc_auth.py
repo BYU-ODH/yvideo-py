@@ -7,6 +7,7 @@ from django.contrib.messages import get_messages
 from django.contrib.messages.storage.cookie import CookieStorage
 from django.test import RequestFactory
 from django.test import TestCase
+from django.test import override_settings
 from django.utils import timezone
 
 from core.models import PrivilegeLevel
@@ -296,3 +297,18 @@ class UpdateUserTests(TestCase):
 
         self.assertEqual(logged_in, user)
         self.assertEqual(len(self._warnings()), 1)
+
+
+@override_settings(
+    OIDC_OP_LOGOUT_ENDPOINT="https://byu.example/logout", OIDC_RP_CLIENT_ID="yvideo"
+)
+class LogOutTests(TestCase):
+    def test_log_out_sends_user_to_byu_and_back_to_logged_out_page(self):
+        response = self.client.post("/oidc/logout/")
+
+        self.assertRedirects(
+            response,
+            "https://byu.example/logout?client_id=yvideo&post_logout_redirect_uri="
+            "http%3A%2F%2Ftestserver%2Flogged-out%2F",
+            fetch_redirect_response=False,
+        )

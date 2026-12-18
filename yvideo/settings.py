@@ -197,7 +197,9 @@ LOGIN_REDIRECT_URL = _login_secret("LOGIN_REDIRECT_URL")
 # The default failure page requires login, which would send a refused person
 # straight back through BYU sign-in.
 LOGIN_REDIRECT_URL_FAILURE = "/invalid-login"
-LOGOUT_REDIRECT_URL = _login_secret("LOGOUT_REDIRECT_URL")
+# BYU's end-session endpoint. Older secret_settings.py files lack it; logout then
+# fails with a message instead of crashing.
+OIDC_OP_LOGOUT_ENDPOINT = getattr(secret_settings, "OIDC_OP_LOGOUT_ENDPOINT", "")
 OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = _login_secret(
     "OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS", 43200
 )  # 12 hours in seconds
