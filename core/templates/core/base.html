@@ -2,37 +2,6 @@
 
 {% load static %}
 
-{% block siteBanner %}
-    <div id="yvideo-beta-banner" popover>
-        <h2>Welcome to Y-Video Beta!</h2>
-        <p>
-            First, read <a href="https://odh.byu.edu/blog/meet-the-new-y-video/" target="_blank">our blog post about the new Y-Video</a>.
-            The new Y-Video goes live on <strong>December 18</strong>. Both servers will be down that day
-            while we move your data over.
-        </p>
-        <p>
-            This site contains a snapshot of your data from <strong>November 21</strong>. Any changes
-            you make here will be thrown away on December 18. Before then, please check your content
-            here and tell us what's wrong:
-        </p>
-        <ul>
-            <li>Are any of your playlists, videos, overlays, or subtitles missing or incorrect?</li>
-            <li>
-                <strong>Are your blurs in the right place?</strong> Some may have shifted. Make a note of
-                any blurs that need fixing, then correct them <strong>after December 18</strong>, since
-                changes made here will be lost.
-            </li>
-            <li>Does anything you normally do in Y-Video not work?</li>
-        </ul>
-        <p>
-            Report problems by coming to the Office of Digital Humanities (1141 JFSB) or through
-            <button class="link-button"
-                    command="show-modal"
-                    commandfor="help-and-feedback-dialog">Help and Feedback</button>.
-            Click anywhere outside this banner to dismiss it.
-        </p>
-    </div>
-{% endblock %}
 {% block extra_css %}
     {{ block.super }}
 {% endblock %}
@@ -64,16 +33,5 @@
                 event.detail.headers['X-CSRFToken'] = getCookie('csrftoken');
             });
         });
-    </script>
-    <script>
-        const timeKey = "lastYvideoBetaBannerShowTime";
-        const lastBannerShowTime = Number(localStorage.getItem(timeKey));
-
-        if (lastBannerShowTime == 0 || Date.now() - lastBannerShowTime > (60*1000)) {
-          window.addEventListener('DOMContentLoaded', () => {
-            document.getElementById('yvideo-beta-banner').showPopover();
-            localStorage.setItem(timeKey, Date.now().toString());
-          });
-        }
     </script>
 {% endblock %}
