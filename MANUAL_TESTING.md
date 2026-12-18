@@ -19,7 +19,7 @@ presence, not behaviour, so nobody mistakes one for the other.
 | 1 | [Inline playback and blur compositing on iOS](#1-inline-playback-and-blur-compositing-on-ios) | **Critical** | 12/18/2026 |
 | 2 | [Remote playback is refused (AirPlay / Cast)](#2-remote-playback-is-refused-airplay--cast) | Medium | Never |
 | 3 | [Blur editing by touch](#3-blur-editing-by-touch) | Medium | 12/18/2026 |
-| 4 | [Blur announcements in a screen reader](#4-blur-announcements-in-a-screen-reader) | Medium | Never |
+| 4 | [Blur announcements in a screen reader](#4-blur-announcements-in-a-screen-reader) | Medium | 12/18/2026 FAILED |
 | 5 | [A blur actually obscures what is under it](#5-a-blur-actually-obscures-what-is-under-it) | **Critical** | Never |
 | 6 | [Imported legacy blurs land on their subjects](#6-imported-legacy-blurs-land-on-their-subjects) | **Critical** | Never |
 | 7 | [What YouTube itself draws over an embed](#7-what-youtube-itself-draws-over-an-embed) | **Critical** | Never |
