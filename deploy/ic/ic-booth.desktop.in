@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=IC Booth Player
+Comment=Open the International Cinema control panel and projection player
+Exec=/usr/bin/systemctl --user start @APP_NAME@-ic-kiosk.service
+Icon=applications-multimedia
+Terminal=false
