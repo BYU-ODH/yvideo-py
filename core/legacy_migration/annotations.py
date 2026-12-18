@@ -36,8 +36,7 @@ def blur_anchor_points_from_legacy(position_map, start_time, end_time):
 
     The keys were arbitrary ids, so they carry no ordering and nothing stopped two keyframes sharing a
     moment. That was harmless in an unordered JSON blob and is not here: the unique
-    (blur_annotation, time) index added in migration 0004 makes it an IntegrityError, which would
-    abort the whole import.
+    (blur_annotation, time) index makes it an IntegrityError, which would abort the whole import.
 
     Returns creation kwargs sorted by time. Corners that convert to negatives are left as they are -
     BlurAnchorPoint.save clamps them onto the frame, which keeps a single definition of what a
@@ -71,8 +70,7 @@ def blur_anchor_points_from_legacy(position_map, start_time, end_time):
 
     blur_anchor_points = [by_quantized_time[time] for time in sorted(by_quantized_time)]
     # Of the keyframes before the censor starts, only the last was still showing when it began;
-    # ensure_first_blur_anchor_point pins that one to start_time. Migration 0004 applies the same rule, so a
-    # re-import cannot reintroduce data that migration was written to clean up.
+    # ensure_first_blur_anchor_point pins that one to start_time.
     started_early = sum(
         1
         for blur_anchor_point in blur_anchor_points

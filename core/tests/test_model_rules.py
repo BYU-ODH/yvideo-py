@@ -1,7 +1,6 @@
 """Rules the models enforce for every writer, not only the forms and views (#554)."""
 
 from datetime import timedelta
-import importlib
 import json
 from pathlib import Path
 import tempfile
@@ -28,8 +27,6 @@ from ..models import PauseAnnotation
 from ..models import Resource
 from ..models import ResourceIntakeRequest
 from ..models import SkipAnnotation
-
-MIGRATION = importlib.import_module("core.migrations.0028_model_rules")
 
 
 class EditorRuleTests(TestCase):
@@ -321,16 +318,6 @@ class IntakeRequestTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Someone has already requested a resource")
         self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
-
-    def test_free_text_languages_are_matched_when_migrating(self):
-        spanish = Language.objects.get(bcp47="es")
-        cases = {"English": self.english, "spanish (Spain)": spanish, "Klingon": None}
-        resolved = {
-            text: MIGRATION.resolve_language(text, Language.objects.all())
-            for text in cases
-        }
-
-        self.assertEqual(resolved, cases)
 
 
 class ResourceWhitespaceTests(TestCase):
