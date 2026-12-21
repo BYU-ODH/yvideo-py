@@ -136,10 +136,7 @@ def test_open_output_and_reloading_the_controller_leave_a_film_alone(
     assert output.evaluate("() => window.stillTheSamePage") is True
 
 
-def test_unmuting_at_a_pause_message_keeps_its_layout(
-    logged_in_page, live_server, ic_program
-):
-    page = logged_in_page
+def _stop_at_a_pause_message(page, live_server, ic_program):
     page.goto(f"{live_server.url}/ic/program/{ic_program['program'].pk}/")
     output = open_output(page)
     page.locator("[data-ic-load='0']").click()
@@ -160,6 +157,14 @@ def test_unmuting_at_a_pause_message_keeps_its_layout(
     )
     message = output.locator(".annotation-box-showing-message")
     expect(message).to_have_text("Intermission")
+    return output, message
+
+
+def test_unmuting_at_a_pause_message_keeps_its_layout(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    output, message = _stop_at_a_pause_message(page, live_server, ic_program)
 
     page.keyboard.press("m")
     output.wait_for_function("() => document.getElementById('video-player').muted")
@@ -167,3 +172,19 @@ def test_unmuting_at_a_pause_message_keeps_its_layout(
     output.wait_for_function("() => !document.getElementById('video-player').muted")
 
     expect(message).to_have_text("Intermission")
+
+
+def test_resuming_after_a_pause_message_clears_it(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    output, message = _stop_at_a_pause_message(page, live_server, ic_program)
+    expect(page.locator("#ic-play-pause")).to_have_text("Play")
+
+    page.locator("#ic-play-pause").click()
+    output.wait_for_function(
+        "() => !document.getElementById('video-player').paused && window.icOutputPlayer.getCurrentTime() > 0.3"
+    )
+
+    expect(message).to_have_count(0)
+    expect(output.get_by_text("Intermission")).to_have_count(0)
