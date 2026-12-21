@@ -2529,15 +2529,10 @@ export class Editor {
         return ratio * this.video.duration;
     }
 
-    seekVideoTo(time, { preserveTimelineScroll = false } = {}) {
+    seekVideoTo(time, seekOptions) {
         // The player API seeks the same element and also re-applies annotations; setting
         // currentTime as well would start a second seek that aborts the first.
-        if (window.videoPlayer && window.videoPlayer.skipTo) {
-            window.videoPlayer.skipTo(time, { preserveTimelineScroll });
-        } else {
-            this.preserveTimelineScrollOnSeek = preserveTimelineScroll;
-            this.video.currentTime = time;
-        }
+        window.videoPlayer.skipTo(time, seekOptions);
     }
 
     // Seek for a drag. A new seek aborts an unfinished one, so seeking on every mousemove lets a

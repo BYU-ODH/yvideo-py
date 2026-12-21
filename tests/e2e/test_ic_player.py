@@ -210,3 +210,36 @@ def test_resuming_after_a_pause_message_clears_it(
 
     expect(message).to_have_count(0)
     expect(output.get_by_text("Intermission")).to_have_count(0)
+
+
+def test_sound_returns_when_the_operator_unmutes_during_a_mute_annotation(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/ic/program/{ic_program['program'].pk}/")
+    output = open_output(page)
+    page.locator("[data-ic-load='0']").click()
+    page.locator("#ic-play-pause").click()
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 0.1", timeout=8000
+    )
+    is_muted = "() => document.getElementById('video-player').muted"
+    page.keyboard.press("m")
+    output.wait_for_function(is_muted)
+
+    output.evaluate(
+        "() => { window.icOutputPlayer.annotations = [{ id: 1, type: 'mute', start: 0, end: 3 }]; }"
+    )
+    output.wait_for_function("() => window.icOutputPlayer.isMuteAnnotationActive")
+    page.keyboard.press("m")
+    expect(page.locator("#ic-mute")).to_have_attribute("aria-pressed", "false")
+    page.wait_for_timeout(300)
+    assert output.evaluate(is_muted), "unmuting let the annotation's sound through"
+    assert output.evaluate("() => window.icOutputPlayer.getCurrentTime()") < 3, (
+        "the annotation had already ended, so this proves nothing"
+    )
+
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 3.2", timeout=8000
+    )
+    assert not output.evaluate(is_muted)

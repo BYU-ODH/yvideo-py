@@ -122,7 +122,6 @@ async function load({ item, autoplay = false, startAt = 0 }) {
 
 function play() {
   hideIdle();
-  if (player.messageIsShowing) player.removeMessage();
   player.play();
 }
 

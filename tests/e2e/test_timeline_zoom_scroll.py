@@ -361,3 +361,45 @@ def test_picking_an_item_in_the_panel_scrolls_the_timeline_to_it(page, open_edit
         }"""
     )
     assert offset_from_center == pytest.approx(0, abs=5)
+
+
+def test_the_timeline_follows_the_playhead_during_playback(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+
+    # Start with the playhead just inside the right edge, so playing on takes it past that edge.
+    page.evaluate(
+        """async () => {
+            const player = window.videoPlayer;
+            const video = player.videoElem;
+            video.muted = true;
+            player.annotations = [];
+            const landed = new Promise((done) => video.addEventListener('seeked', done, {once: true}));
+            player.setCurrentTime(video.duration * 0.4);
+            await landed;
+            const ruler = document.getElementById('timeline-ticks-content');
+            ruler.scrollLeft -= ruler.clientWidth / 2 - 20;
+        }"""
+    )
+    page.wait_for_timeout(200)
+    before = _timeline_state(page)
+    page.evaluate("() => window.videoPlayer.play()")
+    page.wait_for_timeout(1000)
+    page.evaluate("() => window.videoPlayer.pause()")
+    page.wait_for_timeout(200)
+    after = _timeline_state(page)
+
+    assert after["scrollLeft"] > before["scrollLeft"] + 50
+    playhead_past_right_edge = page.evaluate(
+        """() => {
+            const ruler = document.getElementById('timeline-ticks-content');
+            const width = document.getElementById('tick-marks-container').getBoundingClientRect().width;
+            const video = window.videoPlayer.videoElem;
+            return (video.currentTime / video.duration) * width
+                - (ruler.scrollLeft + ruler.clientWidth);
+        }"""
+    )
+    # A few frames of travel can separate the last scroll from the pause.
+    assert playhead_past_right_edge < 30
