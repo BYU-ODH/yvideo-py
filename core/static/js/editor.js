@@ -493,8 +493,10 @@ export class Editor {
       const annotationId = element.dataset["annotationId"];
       element.addEventListener("click", async (e) => {
         e.preventDefault();
-        this.getItemFormDetails(annotationType, annotationId, this.contentId);
-        this.markItemAsActive(annotationType, annotationId);
+        // An item clicked in the timeline stays under the pointer; one picked in the panel is scrolled to.
+        const seekOptions = { preserveTimelineScroll: element.classList.contains("track-item") };
+        this.getItemFormDetails(annotationType, annotationId, this.contentId, seekOptions);
+        this.markItemAsActive(annotationType, annotationId, {seekOptions});
       });
 
       const annotationItemDeleteButton = element.querySelector(".annotation-item-delete");
@@ -786,13 +788,13 @@ export class Editor {
       });
     }
 
-    setUpItemForm() {
+    setUpItemForm(seekOptions) {
       this.autoSaveItemForm();
       this.setUpItemFormDeleteButton();
-      this.changeAnnotationInFocus();
+      this.changeAnnotationInFocus(seekOptions);
     }
 
-    changeAnnotationInFocus() {
+    changeAnnotationInFocus(seekOptions) {
       const previousTypeInFocus = this.typeOfAnnotationInFocus;
       const itemForm = document.getElementById("existing-item-form");
       if (itemForm == null) {
@@ -814,7 +816,7 @@ export class Editor {
       }
 
       if (this.typeOfAnnotationInFocus == "blur" ) {
-        this.blurEditor.select(this.annotationIdInFocus);
+        this.blurEditor.select(this.annotationIdInFocus, seekOptions);
       }
     }
 
@@ -1410,9 +1412,9 @@ export class Editor {
       if (rect && this.commentRig && !this.commentRig.hidden) this._paintComment(rect);
     }
 
-    setUpLoadedItemForm(annotationType, annotationId) {
+    setUpLoadedItemForm(annotationType, annotationId, seekOptions) {
       const detailForm = document.getElementById("detail-form");
-      this.setUpItemForm();
+      this.setUpItemForm(seekOptions);
       if (annotationType == "comment") {
         this.setUpCommentChangeListeners(detailForm);
         this.presentCommentBoxPositionAndSizeControls(annotationId);
@@ -1451,7 +1453,7 @@ export class Editor {
       }
     }
 
-    async getItemFormDetails(annotationType, annotationId, contentId) {
+    async getItemFormDetails(annotationType, annotationId, contentId, seekOptions) {
       const response = await fetch(`/annotations/${annotationType}/${annotationId}/form/?content_id=${contentId}`, {
         method: "GET"
       });
@@ -1465,11 +1467,11 @@ export class Editor {
       }
       const detailForm = document.getElementById("detail-form");
       detailForm.innerHTML = await response.text();
-      this.setUpLoadedItemForm(annotationType, annotationId);
+      this.setUpLoadedItemForm(annotationType, annotationId, seekOptions);
       return true;
     }
 
-    markItemAsActive(annotationType, annotationId, {navigate = true, seek = navigate} = {}) {
+    markItemAsActive(annotationType, annotationId, {navigate = true, seek = navigate, seekOptions} = {}) {
       if (!annotationType || !annotationId) {
         displayUserMessage("error", "The item you tried to select is invalid. Please refresh the page.");
         return;
@@ -1541,7 +1543,7 @@ export class Editor {
       // skip to start of this annotation in video
       const startTime = Number(trackItem.dataset["start"]);
       if (seek && startTime && !isNaN(startTime)) {
-        this.video.currentTime = startTime;
+        window.videoPlayer.seekMediaTo(startTime, seekOptions);
       }
     }
 

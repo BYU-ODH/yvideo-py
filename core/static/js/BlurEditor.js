@@ -216,21 +216,21 @@ export class BlurEditor {
 
   // --- selection -------------------------------------------------------------
 
-  select(annotationId) {
+  select(annotationId, seekOptions) {
     this.annotationId = String(annotationId);
     this._readWindow();
 
     const requested = this.pendingBlurAnchorPoint;
     this.pendingBlurAnchorPoint = null;
     if (requested) {
-      this.video.currentTime = requested.time;
+      this.player.seekMediaTo(requested.time, seekOptions);
       this._selectBlurAnchorPoint(requested.blurAnchorPointId);
     } else if (
       this.video.currentTime < this.startTime ||
       this.video.currentTime > this.endTime
     ) {
       // There has to be a box on screen to grab: outside the blur's window the frame is empty.
-      this.video.currentTime = this.startTime;
+      this.player.seekMediaTo(this.startTime, seekOptions);
     }
     this._render();
   }

@@ -305,3 +305,59 @@ def test_resizing_an_item_away_from_the_playhead_keeps_it_on_screen(page, open_e
 
     assert item.get_attribute("data-end") != original_end, "the resize did not happen"
     assert _timeline_state(page)["scrollLeft"] == pytest.approx(before, abs=2)
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        '.track-item[data-annotation-type="mute"] .track-item-content',
+        # Of a blur that isn't selected, which seeks again once its form has loaded.
+        ".blur-anchor-point-dot",
+    ],
+)
+def test_clicking_in_the_timeline_leaves_it_in_place(page, open_editor, target):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+    element = page.locator(target).first
+    # Off-center, so a timeline that centers on the click visibly moves.
+    element.evaluate(
+        """(el) => {
+            const ruler = document.getElementById('timeline-ticks-content');
+            const view = ruler.getBoundingClientRect();
+            ruler.scrollLeft += el.getBoundingClientRect().left - (view.left + view.width / 5);
+        }"""
+    )
+    page.wait_for_timeout(200)
+    before = _timeline_state(page)["scrollLeft"]
+    assert before > 0, "the timeline did not scroll, so this proves nothing"
+
+    # Not element.click(), which scrolls a wide item into view by itself.
+    box = element.bounding_box()
+    page.mouse.click(box["x"] + min(40, box["width"] / 2), box["y"] + box["height"] / 2)
+    page.wait_for_selector("#existing-item-form")
+    page.wait_for_timeout(500)
+
+    assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") > 0
+    assert _timeline_state(page)["scrollLeft"] == pytest.approx(before, abs=2)
+
+
+def test_picking_an_item_in_the_panel_scrolls_the_timeline_to_it(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+
+    page.evaluate("() => document.querySelector('[id^=mute-panel-item-]').click()")
+    page.wait_for_selector("#existing-item-form")
+    page.wait_for_timeout(500)
+
+    offset_from_center = page.evaluate(
+        """() => {
+            const view = document.getElementById('timeline-ticks-content').getBoundingClientRect();
+            const item = document.querySelector('.track-item[data-annotation-type="mute"]');
+            return item.getBoundingClientRect().left - (view.left + view.width / 2);
+        }"""
+    )
+    assert offset_from_center == pytest.approx(0, abs=5)
