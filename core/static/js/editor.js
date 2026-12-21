@@ -2657,10 +2657,13 @@ export class Editor {
             this.preserveTimelineScrollOnSeek = e.detail.preserveTimelineScroll;
         });
         this.video.addEventListener('seeked', () => {
-            const preserveScroll = this.preserveTimelineScrollOnSeek;
-            this.preserveTimelineScrollOnSeek = false;
-            if (!preserveScroll && !this.isDragging && !this.dragPreview) {
-                this.centerTimelineOnTime(this.video.currentTime);
+            // While a newer seek is under way, the scroll request belongs to that one.
+            if (!this.video.seeking) {
+                const preserveScroll = this.preserveTimelineScrollOnSeek;
+                this.preserveTimelineScrollOnSeek = false;
+                if (!preserveScroll && !this.isDragging && !this.dragPreview) {
+                    this.centerTimelineOnTime(this.video.currentTime);
+                }
             }
             this.adjustScrubberPosition();
         });
