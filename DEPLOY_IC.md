@@ -108,8 +108,8 @@ set `LimitRequestBody`, keep it above 16 MB for `/ic/`.
 #### The booth user
 
 One account, `yvideo-ic`, owns the checkout, runs the containers, and logs in to the
-desktop automatically so the kiosk runs in its graphical session. Leave it out of the
-`sudo` group, since anyone at the booth is using its desktop. Run the admin steps from
+desktop automatically so operators can open the player from the desktop. Leave it out of
+the `sudo` group, since anyone at the booth is using its desktop. Run the admin steps from
 your own account:
 
 ```bash
@@ -146,8 +146,9 @@ With the largest real master IC expects:
    `FFmpegVideoDecoder`; dropped frames near 0). Try, in order: Chrome's defaults;
    `--enable-features=VaapiVideoDecoder,VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks`;
    that plus `--ozone-platform=x11`; and an "Ubuntu on Xorg" login.
-2. **Output placement.** With the same flags, open a program and press *Open output*:
-   the output should land on screen 2 and go fullscreen (or after one click on it).
+2. **Output placement.** With the same flags, open the controller (`/ic/`) and the
+   output (`/ic/output/`) in separate Chrome tabs. Drag the output tab into its own
+   window, move it to screen 2, and click the output once to go fullscreen.
 3. Record what worked: the flags in `.env` `IC_CHROME_FLAGS`, and `"hevc"` in
    production's `IC_BOOTH_VIDEO_CODECS` only if HEVC decoded in hardware. The UHD 630
    has no AV1 decoder, so AV1 masters are always refused.
@@ -191,20 +192,25 @@ bash deploy/ic/install_kiosk.sh
 ```
 
 `deploy.sh` builds the image, installs the units, and starts `yvideo-ic.service` and
-`yvideo-ic-ic-sync-agent.service`. `install_kiosk.sh` installs `<app>-ic-kiosk.service` (Chrome in `--app` mode on the
-controller) and prints a command to run once with `sudo`, which installs the Chrome
-policy (pop-ups, autoplay, fullscreen and window placement for the kiosk; no sign-in,
-translation or notifications):
+`yvideo-ic-ic-sync-agent.service`. `install_kiosk.sh` installs the **IC Booth Player**
+launcher on the booth user's desktop and the Chrome service it starts. It disables the
+previous login autostart and stops any running booth Chrome service, so run it between
+showings. Install or update the managed Chrome policy once as an administrator:
 
 ```bash
 sudo install -D -m 644 var/ic/chrome-policy.json /etc/opt/chrome/policies/managed/ic.json
 ```
 
-Deploys don't touch the kiosk unit or the policy. After changing `IC_CHROME_FLAGS` or
-`HOST_PORT`, run `install_kiosk.sh` again (and the `sudo` command, if `HOST_PORT`
-changed), then `systemctl --user restart yvideo-ic-ic-kiosk.service`.
+On the booth desktop, right-click **IC Booth Player** and select **Allow Launching** the
+first time. It opens one Chrome window with two tabs: the controller at
+`http://localhost:8001/ic/` and the output at `http://localhost:8001/ic/output/`.
+The icon opens the browser; the local app and sync agent already run as services.
 
-The booth needs no inbound firewall openings. The kiosk listens on 127.0.0.1 only; being
+Deploys don't touch the launcher, Chrome service, or policy. After changing
+`IC_CHROME_FLAGS` or `HOST_PORT`, run `bash deploy/ic/install_kiosk.sh` again (and repeat
+the `sudo` command if `HOST_PORT` changed), then reopen the desktop icon.
+
+The booth needs no inbound firewall openings. The local app listens on 127.0.0.1 only; being
 userless is safe only because nothing off the booth can reach it.
 
 ### 5. First sync
@@ -220,6 +226,10 @@ controller; it shows live progress and ends in one of:
 
 ## Operating
 
+- **Start a showing.** Open **IC Booth Player** and choose a program on the controller
+  tab. Drag the output tab into its own window on the projector screen and click the
+  output to go fullscreen. The controller should say *Output connected*. Use *Open
+  output* if the output tab or window has been closed.
 - **What and when.** Programs that are showing or upcoming (and yesterday's), within
   about 30 seconds of a change on production, when the projectionist presses *Sync now*,
   and when the agent starts. A sync that didn't finish cleanly is retried 15 minutes later.
@@ -250,7 +260,7 @@ controller; it shows live progress and ends in one of:
 | Booth badge: *Can't reach production* | Network, DNS or TLS between the booth and production, or a wrong `IC_PARENT_URL`/`IC_SYNC_TOKEN` (the *Sync status* page shows the error). Playback is unaffected. |
 | *Sync agent isn't running* | `systemctl --user restart <app>-ic-sync-agent`. |
 | Sync fails: *Production sends player data format …* | Production deployed a new player data format that the booth's player doesn't have yet; the booth keeps playing its previous data. It updates after `IC_PLAYBACK_HOURS` end; to update it now (no film playing), run `bash deploy/deploy.sh` on it after `git pull`. |
-| Output not fullscreen | Click the output window once; if it opens on the wrong screen, revisit the spike's flags. |
+| Output not fullscreen | Drag the output tab into its own window, move it to the projector screen, and click the page once. |
 | Stutter at high bitrate | Check `chrome://media-internals` for a hardware decoder; re-encode the master at a lower bitrate. |
 
 ## Moving off the Electron IC Player
