@@ -2382,7 +2382,7 @@ export class Editor {
         // At once rather than queued behind a preview seek; one still in flight sees the new
         // target when it lands and seeks here again, which is harmless.
         this.scrubTarget = preview.parkedTime;
-        this.seekVideoTo(preview.parkedTime);
+        this.seekVideoTo(preview.parkedTime, { preserveTimelineScroll: true });
       }
       if (preview.wasPlaying) this.video.play();
       this.paintScrubber();

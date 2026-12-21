@@ -272,3 +272,36 @@ def test_a_track_added_while_zoomed_lines_up_with_the_ruler(page, open_editor):
 
     assert _timeline_state(page)["scrollLeft"] > 0
     assert _misalignments(page) == []
+
+
+def test_resizing_an_item_away_from_the_playhead_keeps_it_on_screen(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+
+    item = page.locator('.track-item[data-annotation-type="mute"]')
+    handle = item.locator(".resize-handle-right")
+    handle.evaluate(
+        """(el) => {
+            const ruler = document.getElementById('timeline-ticks-content');
+            const view = ruler.getBoundingClientRect();
+            ruler.scrollLeft += el.getBoundingClientRect().left - (view.left + view.width / 2);
+        }"""
+    )
+    page.wait_for_timeout(200)
+    before = _timeline_state(page)["scrollLeft"]
+    assert before > 0, "the timeline did not scroll, so this proves nothing"
+    original_end = item.get_attribute("data-end")
+
+    box = handle.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y, steps=6)
+    page.wait_for_timeout(200)
+    page.mouse.up()
+    page.wait_for_timeout(500)
+
+    assert item.get_attribute("data-end") != original_end, "the resize did not happen"
+    assert _timeline_state(page)["scrollLeft"] == pytest.approx(before, abs=2)
