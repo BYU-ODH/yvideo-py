@@ -78,6 +78,34 @@ def test_viewer_mute_holds_outside_a_mute_annotation(page, open_player):
     assert page.evaluate("() => window.videoPlayer.videoElem.muted")
 
 
+def test_play_resumes_from_the_exact_start_of_a_pause(page, open_player):
+    open_player()
+    page.evaluate(
+        """() => {
+            const player = window.videoPlayer;
+            player.videoElem.muted = true;
+            // Two at one moment, so that neither can set the other off again.
+            player.annotations = [1, 2].map((id) => (
+                { id, type: 'pause', start: 2, end: 3, message: 'Discuss' }
+            ));
+            player.setCurrentTime(2);
+        }"""
+    )
+    message = page.locator(".annotation-box-showing-message")
+    expect(message).to_have_text("Discuss")
+
+    page.locator(".play-pause-btn").click()
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 2.3", timeout=5000
+    )
+    expect(message).to_have_count(0)
+
+    # Coming back to the pause stops the video again.
+    page.evaluate("() => window.videoPlayer.setCurrentTime(2)")
+    expect(message).to_have_text("Discuss")
+    assert page.evaluate("() => window.videoPlayer.videoElem.paused")
+
+
 def test_player_time_indicator_includes_hundredths(page, open_player):
     open_player()
 

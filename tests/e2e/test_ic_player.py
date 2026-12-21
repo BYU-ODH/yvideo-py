@@ -141,8 +141,9 @@ def _stop_at_a_pause_message(page, live_server, ic_program):
     output = open_output(page)
     page.locator("[data-ic-load='0']").click()
     page.locator("#ic-play-pause").click()
+    # Once the film advances its own data has loaded, and can't replace the pause added below.
     output.wait_for_function(
-        "() => !document.getElementById('video-player').paused", timeout=8000
+        "() => window.icOutputPlayer.getCurrentTime() > 0.1", timeout=8000
     )
     output.evaluate(
         """() => {
@@ -157,6 +158,8 @@ def _stop_at_a_pause_message(page, live_server, ic_program):
     )
     message = output.locator(".annotation-box-showing-message")
     expect(message).to_have_text("Intermission")
+    # The button pauses rather than plays until the output has reported that it stopped.
+    expect(page.locator("#ic-play-pause")).to_have_text("Play")
     return output, message
 
 
@@ -174,16 +177,35 @@ def test_unmuting_at_a_pause_message_keeps_its_layout(
     expect(message).to_have_text("Intermission")
 
 
+def test_play_resumes_after_seeking_to_the_exact_start_of_a_pause(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    output, message = _stop_at_a_pause_message(page, live_server, ic_program)
+    page.locator("#ic-play-pause").click()
+    output.wait_for_function("() => window.icOutputPlayer.getCurrentTime() > 0.8")
+
+    output.evaluate("() => { window.icOutputPlayer.annotations[0].start = 2; }")
+    page.evaluate("() => window.icControl.send('seek', { time: 2 })")
+    expect(message).to_have_text("Intermission")
+    expect(page.locator("#ic-play-pause")).to_have_text("Play")
+
+    page.locator("#ic-play-pause").click()
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 2.3", timeout=5000
+    )
+    expect(message).to_have_count(0)
+
+
 def test_resuming_after_a_pause_message_clears_it(
     logged_in_page, live_server, ic_program
 ):
     page = logged_in_page
     output, message = _stop_at_a_pause_message(page, live_server, ic_program)
-    expect(page.locator("#ic-play-pause")).to_have_text("Play")
 
     page.locator("#ic-play-pause").click()
     output.wait_for_function(
-        "() => !document.getElementById('video-player').paused && window.icOutputPlayer.getCurrentTime() > 0.3"
+        "() => !document.getElementById('video-player').paused && window.icOutputPlayer.getCurrentTime() > 0.8"
     )
 
     expect(message).to_have_count(0)

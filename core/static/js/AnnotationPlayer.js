@@ -112,7 +112,7 @@ export class AnnotationPlayer {
 
     this.annotations = [];
     this.subtitleTrackBlobUrls = []; // Store subtitle track blob URLs for cleanup
-    this.currently = { muting: -1, blanking: -1, screenBlurring: -1 };
+    this.currently = { muting: -1, blanking: -1, screenBlurring: -1, pausing: new Set() };
 
     this.mouseTimer = null;
     this.controlsTimeout = null;
@@ -710,7 +710,7 @@ export class AnnotationPlayer {
 
   setupVideoElemAnnotations() {
     this._onPlaying = () => this.applyAnnotations();
-    this.currently = { muting: -1, blanking: -1, screenBlurring: -1 };
+    this.currently = { muting: -1, blanking: -1, screenBlurring: -1, pausing: new Set() };
     this.videoElem.addEventListener("playing", this._onPlaying);
   }
 
@@ -773,7 +773,11 @@ export class AnnotationPlayer {
               startRange = 0;
             }
             let endRange = aStart + pauseRange;
-            if (time >= startRange && time <= endRange) {
+            if (time < startRange || time > endRange) {
+              this.currently.pausing.delete(i);
+            } else if (!this.currently.pausing.has(i)) {
+              // Once per visit, so that pressing play here resumes the video.
+              this.currently.pausing.add(i);
               if (a["message"]) {
                 this.pause(a["message"]);
               }
