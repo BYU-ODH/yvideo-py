@@ -797,7 +797,8 @@ export class AnnotationPlayer {
                 this.mute(true); // pass true for annotation mute
               }
             } else {
-              if (vMuted) {
+              // Only end a mute this annotation started, never the viewer's own.
+              if (vMuted && this.currently.muting === i) {
                 this.currently.muting = -1;
                 this.unmute(true); // pass true for annotation mute
               }

@@ -62,6 +62,22 @@ def test_video_can_be_played_on_the_player_page(page, open_player):
     _assert_video_plays(page, console_errors)
 
 
+def test_viewer_mute_holds_outside_a_mute_annotation(page, open_player):
+    open_player()
+
+    page.evaluate(
+        """async () => {
+            const player = window.videoPlayer;
+            player.annotations = [{ id: 1, type: 'mute', start: 1000, end: 1001 }];
+            await player.videoElem.play();
+        }"""
+    )
+    page.keyboard.press("m")
+    page.wait_for_timeout(300)
+
+    assert page.evaluate("() => window.videoPlayer.videoElem.muted")
+
+
 def test_player_time_indicator_includes_hundredths(page, open_player):
     open_player()
 

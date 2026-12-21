@@ -133,7 +133,11 @@ function setBlank(on) {
 function setMute(on) {
   state.muted = Boolean(on);
   if (state.muted) player.mute(false);
-  else if (!player.isMuteAnnotationActive) player.unmute(false);
+  else {
+    player.unmute(false);
+    // A mute annotation covering this moment takes the mute over, and releases it when it ends.
+    player.applyAnnotations();
+  }
 }
 
 // The operator's mute must hold even when a mute annotation ends and the player unmutes.
