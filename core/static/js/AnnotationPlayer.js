@@ -627,18 +627,14 @@ export class AnnotationPlayer {
     this.state.started = true;
   }
 
-  toggleAnnotationBoxMessageAppearance() {
-    this.annotationBox.classList.toggle("annotation-box-showing-message");
-  }
-
   presentMessage(message) {
-    this.toggleAnnotationBoxMessageAppearance();
+    this.annotationBox.classList.add("annotation-box-showing-message");
     this.annotationBox.innerText = message;
     this.messageIsShowing = true;
   }
 
   removeMessage() {
-    this.toggleAnnotationBoxMessageAppearance();
+    this.annotationBox.classList.remove("annotation-box-showing-message");
     this.annotationBox.innerText = "";
     this.messageIsShowing = false;
   }
