@@ -10,7 +10,6 @@ from dataclasses import replace
 from django.conf import settings
 
 from .models import ICBoothReport
-from .models import ICVideo
 
 ERROR = "error"
 WARNING = "warning"
@@ -49,11 +48,7 @@ def _file_problems(master):
     booth = ICBoothReport.get()
     if booth.holds_verified_copy(master):
         return problems
-    if isinstance(master, ICVideo):
-        lost = not master.bytes_on_this_server
-    else:
-        lost = master.master_released_at is not None
-    if lost:
+    if master.master_released_at or not master.bytes_on_this_server:
         problems.append(
             Problem(
                 ERROR,

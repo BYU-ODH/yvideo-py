@@ -14,7 +14,10 @@
         {% if rows %}
             <ol class="ic-items" id="ic-items">
                 {% for row in rows %}
-                    <li class="ic-item" id="ic-item-{{ row.item.pk }}">
+                    {# A save's response doesn't replace a title typed since it was sent; leaving the title saves it. #}
+                    <li class="ic-item"
+                        id="ic-item-{{ row.item.pk }}"
+                        hx-on::before-swap="const field = document.activeElement; if (this.contains(field) && field.type === 'text' && field.value !== event.detail.requestConfig.parameters[field.name]) event.detail.shouldSwap = false">
                         <div class="ic-item-header">
                             <strong>{{ forloop.counter }}. {{ row.item.display_title }}</strong>
                             <span class="ic-muted">{% if row.item.video_id %}Slideshow or trailer{% else %}{{ row.item.content.playlist.name }}{% endif %}</span>
@@ -57,6 +60,7 @@
                               novalidate
                               hx-post="{% url 'ic_item_update' program.pk row.item.pk %}"
                               hx-trigger="change"
+                              hx-sync="this:replace"
                               hx-target="closest .ic-item"
                               hx-select="#ic-item-{{ row.item.pk }}"
                               hx-select-oob="#ic-program-header"
@@ -153,7 +157,8 @@
                     {% elif upload.status == "failed" %}
                         <span class="ic-error">{{ upload.error }}</span>
                     {% else %}
-                        {{ upload.received_bytes|filesizeformat }} of {{ upload.expected_size|filesizeformat }} received. Choose the same file again to continue.
+                        {{ upload.received_bytes|filesizeformat }} of {{ upload.expected_size|filesizeformat }} received.
+                        {% if upload.owner == user %}Choose the same file again to continue.{% endif %}
                         <progress aria-label="Received of {{ upload.filename }}"
                                   max="{{ upload.expected_size }}"
                                   value="{{ upload.received_bytes }}"></progress>

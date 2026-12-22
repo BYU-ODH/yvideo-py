@@ -68,6 +68,9 @@ def ingest(job):
     )
     if upload is None:
         raise JobFailed("The program or film this was uploaded for has been deleted.")
+    if upload.status == ICUpload.Status.DONE:
+        # The worker stopped after storing the file, before recording the job's success.
+        return "Already stored."
     try:
         return _ingest(upload)
     except Exception as exc:
@@ -114,8 +117,9 @@ def _queue_transcode(master, replaces, playlists):
 
 
 def _delete_video(video):
-    video.file.storage.delete(video.file.name)
+    # The row first: a program that just listed the video again stops its deletion.
     video.delete()
+    video.file.storage.delete(video.file.name)
 
 
 def _ingest(upload):

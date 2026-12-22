@@ -14,6 +14,8 @@ const RETRY_DELAY_MS = 3000;
 const MAX_RETRIES = 20;
 
 let uploading = false;
+// Once the server has accepted the file, sending it again continues the upload.
+let resumable = false;
 
 function setStatus(text, kind = "") {
   statusLine.textContent = text;
@@ -63,7 +65,9 @@ async function run(file) {
   uploading = true;
   startButton.disabled = true;
   progress.hidden = false;
+  resumable = false;
   const upload = await createUpload(file);
+  resumable = true;
   let offset = upload.received_bytes;
   let retries = 0;
   const started = performance.now();
@@ -105,7 +109,8 @@ root.addEventListener("submit", (event) => {
   run(input.files[0]).catch((error) => {
     uploading = false;
     startButton.disabled = false;
-    setStatus(`Upload stopped: ${error.message} Choose the same file and press Upload to continue.`, "error");
+    const advice = resumable ? " Choose the same file and press Upload to continue." : "";
+    setStatus(`Upload stopped: ${error.message}${advice}`, "error");
   });
 });
 

@@ -11,7 +11,6 @@ import time
 
 import xxhash
 
-from core.models import ResourceFile
 from ic.models import ICProgram
 
 # Bump when the player data's shape changes, so a booth whose AnnotationPlayer.js
@@ -101,12 +100,6 @@ def program_entry(program):
     )
 
 
-def _held_by_production(master):
-    # Only films' masters are released early; a video's bytes are just there or not.
-    released = isinstance(master, ResourceFile) and master.master_released_at
-    return not released and master.bytes_on_this_server
-
-
 def build_bundle(on=None):
     """(bundle, its hash) for the current syncable programs."""
     entries, players = [], {}
@@ -140,7 +133,9 @@ def build_bundle(on=None):
                 "size": master.size_bytes,
                 "first_program_start": first.isoformat(),
                 "last_program_end": last.isoformat(),
-                "available_from_parent": _held_by_production(master),
+                "available_from_parent": (
+                    not master.master_released_at and master.bytes_on_this_server
+                ),
             }
             for master, first, last in (spans[key] for key in sorted(spans))
         ],

@@ -105,3 +105,30 @@ def test_saving_one_item_leaves_typing_in_the_next_alone(
     expect(page.locator(".ic-item-header", has_text="Trailer A1")).to_be_visible()
     expect(second_title).to_have_value("Half a ti")
     expect(second_title).to_be_focused()
+
+
+def test_quick_changes_to_one_item_are_all_kept(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    program = ic_program["program"]
+    trailer = make_video_item(program, "Trailer")
+    page.goto(f"{live_server.url}/ic/manage/programs/{program.pk}/")
+    item = page.locator(f"#ic-item-{trailer.pk}")
+    title = item.get_by_label("Title", exact=True)
+    held = []
+    page.route("**/update/", lambda route: held.append(route))
+    # A second change while the first is still being saved.
+    title.fill("Trailer 1")
+    item.get_by_label("Playback").select_option("loop")
+    # Then typing while that is being saved.
+    title.select_text()
+    title.press_sequentially("Trailer 2")
+    with page.expect_response("**/programs/*/"):
+        held[-1].continue_()
+    page.unroute("**/update/")
+    expect(title).to_have_value("Trailer 2")
+    title.blur()
+    expect(item.locator(".ic-item-header")).to_contain_text("Trailer 2")
+    trailer.refresh_from_db()
+    assert (trailer.title, trailer.mode) == ("Trailer 2", "loop")

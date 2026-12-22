@@ -290,6 +290,28 @@ class UploadFlowTests(ICTempDirsMixin, TestCase):
         run_due_jobs()
         self.assertTrue(self.playlist.contents.filter(resource=self.resource).exists())
 
+    def test_a_refused_file_gives_no_access_to_the_film(self):
+        self.assertEqual(self.start(8, filename="amelie.mov").status_code, 400)
+        self.assertFalse(ResourceAccess.objects.filter(resource=self.resource).exists())
+
+    @unittest.skipUnless(FFMPEG_AVAILABLE, "needs ffmpeg and ffprobe")
+    def test_a_check_repeated_after_a_restart_changes_nothing(self):
+        today = timezone.localdate()
+        self.program = ICProgram.objects.create(
+            name="This week", start_date=today, end_date=today
+        )
+        source = make_mp4(self._ic_tmp / "trailer.mp4")
+        upload = self.upload_file(source, self.start_video)
+        run_due_jobs()
+        MediaJob.objects.update(status=MediaJob.Status.RUNNING)
+        jobs.recover_interrupted_jobs()
+        run_due_jobs()
+        self.assertEqual(MediaJob.objects.get().status, MediaJob.Status.SUCCEEDED)
+        self.assertEqual(
+            ICUpload.objects.get(pk=upload["id"]).status, ICUpload.Status.DONE
+        )
+        self.assertEqual(self.program.items.count(), 1)
+
     def test_deleting_a_program_deletes_its_partial_uploads(self):
         today = timezone.localdate()
         self.program = ICProgram.objects.create(

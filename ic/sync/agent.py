@@ -121,6 +121,22 @@ def _tracked_fields(entry):
     }
 
 
+def _follow_rename(entry, path):
+    """Move a file already here to its new name on production, instead of keeping two:
+    a film first uploaded as a trailer comes back under a film's name."""
+    local = (
+        ICLocalFile.objects.filter(xxh64=entry["xxh64"])
+        .exclude(name=entry["name"])
+        .first()
+    )
+    if local is None or not _storage_path(local.name).exists():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(_storage_path(local.name), path)
+    local.name = entry["name"]
+    local.save(update_fields=["name"])
+
+
 def _plan_files(ctx, manifest, *, full_rehash):
     """Split the manifest's files into ones already verified here and ones to hash or fetch.
 
@@ -131,6 +147,7 @@ def _plan_files(ctx, manifest, *, full_rehash):
     todo = []
     for entry in sorted(manifest["files"], key=itemgetter("first_program_start")):
         path = _storage_path(entry["name"])
+        _follow_rename(entry, path)
         on_disk = path.exists() and path.stat().st_size == entry["size"]
         # Keep what production says about a verified file current, for prune.
         verified = ICLocalFile.objects.filter(xxh64=entry["xxh64"]).update(

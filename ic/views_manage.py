@@ -99,7 +99,7 @@ def dashboard(request):
             "breadcrumbs": ic_trail(),
             "active": rows(p for p in programs if p.is_active(today)),
             "upcoming": rows(p for p in programs if p.is_upcoming(today)),
-            "past": rows(p for p in programs if p.is_past(today)),
+            "past": [{"program": p} for p in programs if p.is_past(today)],
             "booth": booth,
             "matches": booth.applied_manifest_hash == build_bundle()[1],
             "in_contact": booth.checked_in_recently(),
@@ -606,8 +606,7 @@ def upload_create(request, resource_id):
     if not form.is_valid():
         return HttpResponseBadRequest(_form_error_text(form))
     playlist = form.cleaned_data["playlist"]
-    grant_access(resource, request.user, *([playlist.owner] if playlist else []))
-    return _start_upload(
+    response = _start_upload(
         request.user,
         filename,
         size,
@@ -617,6 +616,9 @@ def upload_create(request, resource_id):
             for name in ("playlist", "audio_language", "burned_in_subtitles_language")
         },
     )
+    if response.status_code < 400:
+        grant_access(resource, request.user, *([playlist.owner] if playlist else []))
+    return response
 
 
 @require_POST

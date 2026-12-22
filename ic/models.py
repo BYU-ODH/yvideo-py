@@ -105,6 +105,8 @@ class ICVideo(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     # When the media worker first found that no program lists this video.
     unused_since = models.DateTimeField(null=True, blank=True, editable=False)
+    # Only films' masters are released early (ResourceFile.master_released_at).
+    master_released_at = None
 
     class Meta:
         verbose_name = "IC video"
