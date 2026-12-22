@@ -22,7 +22,7 @@ def open_output(page):
     output = popup_info.value
     output.wait_for_load_state()
     expect(page.locator("#ic-output-status")).to_contain_text(
-        "Output connected", timeout=5000
+        "Projection window connected", timeout=5000
     )
     return output
 
@@ -123,7 +123,7 @@ def test_open_output_and_reloading_the_controller_leave_a_film_alone(
     page.keyboard.press("m")
     expect(page.locator("#ic-mute")).to_have_attribute("aria-pressed", "true")
 
-    # "Open output" while a film plays must not reload the projector window.
+    # "Open projection window" while a film plays must not reload the projector window.
     output.evaluate("() => { window.stillTheSamePage = true; }")
     page.locator("#ic-open-output").click()
     page.wait_for_timeout(500)

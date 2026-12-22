@@ -20,18 +20,18 @@
                 {% endif %}
             </div>
             <div class="ic-output-controls">
-                <button type="button" id="ic-open-output" class="ic-button">Open output (O)</button>
-                <p id="ic-output-status" class="ic-muted" data-connected="false">Output not open</p>
+                <button type="button" id="ic-open-output" class="ic-button">Open projection window (O)</button>
+                <p id="ic-output-status" class="ic-muted" data-connected="false">Projection window not open</p>
             </div>
         </section>
         <div id="ic-output-lost" class="ic-panel ic-alert" role="alert" hidden>
-            <span id="ic-output-lost-text">Output lost.</span>
+            <span id="ic-output-lost-text">Projection window lost.</span>
             <button type="button" id="ic-reopen-output" class="ic-button">Reopen and resume</button>
         </div>
         <p id="ic-message" class="ic-message" role="status" hidden></p>
         {% if booth %}
             <div id="ic-stale" class="ic-panel ic-alert" role="status" hidden>
-                <span>The booth received new program data from production. Reload this page between films to see it; the output keeps playing.</span>
+                <span>The booth received new program data from production. Reload this page between films to see it; the projection window keeps playing.</span>
                 <button type="button" id="ic-reload" class="ic-button">Reload</button>
             </div>
         {% endif %}
@@ -163,7 +163,7 @@
         {% endif %}
         <details class="ic-panel ic-help">
             <summary>Keyboard shortcuts</summary>
-            <p>Space play/pause · N next · P previous · B blank · M mute · S subtitles · ← → 5 seconds · O open output</p>
+            <p>Space play/pause · N next · P previous · B blank · M mute · S subtitles · ← → 5 seconds · O open projection window</p>
         </details>
     </div>
     <script type="module" src="{% static 'ic/js/ic-control.js' %}"></script>

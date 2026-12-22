@@ -100,7 +100,7 @@ async function openOutput() {
   // the output stops answering (the "Reopen" banner), it may be replaced.
   if (state.connected) {
     outputWindow?.focus();
-    showMessage("The output is already open.");
+    showMessage("The projection window is already open.");
     return false;
   }
   const screen = await otherScreen();
@@ -109,13 +109,13 @@ async function openOutput() {
     : "popup,width=1280,height=720";
   outputWindow = window.open(data.output_url, "ic-output", features);
   if (!outputWindow) {
-    showMessage("The browser blocked the output window. Allow pop-ups for this page.", "error");
+    showMessage("The browser blocked the projection window. Allow pop-ups for this page.", "error");
     return false;
   }
   showMessage(
     screen
-      ? "Output opened on the second screen. If it isn't fullscreen, click it once."
-      : "Output opened. Drag it to the projector screen and click it once to fill the screen.",
+      ? "Projection window opened on the second screen. If it isn't fullscreen, click it once."
+      : "Projection window opened. Drag it to the projector screen and click it once to fill the screen.",
   );
   outputWindow.addEventListener("load", () => {
     if (screen) {
@@ -225,9 +225,9 @@ function render() {
   ui.upcoming.textContent = output?.next ? `${output.next.label} at ${formatClock(output.next.at)}` : "None";
   ui.outputStatus.textContent = state.connected
     ? output?.fullscreen
-      ? "Output connected (fullscreen)"
-      : "Output connected (not fullscreen: click the output once)"
-    : "Output not open";
+      ? "Projection window connected (fullscreen)"
+      : "Projection window connected (not fullscreen: click it once)"
+    : "Projection window not open";
   ui.outputStatus.dataset.connected = String(state.connected);
 }
 
@@ -345,7 +345,7 @@ setInterval(() => {
   if (lost) {
     state.connected = false;
     ui.lost.hidden = false;
-    ui.lostText.textContent = `Output lost${state.output ? ` at ${formatClock(state.output.time)}` : ""}.`;
+    ui.lostText.textContent = `Projection window lost${state.output ? ` at ${formatClock(state.output.time)}` : ""}.`;
     render();
   }
 }, LOST_CHECK_MS);

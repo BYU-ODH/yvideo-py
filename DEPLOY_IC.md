@@ -229,8 +229,8 @@ controller; it shows live progress and ends in one of:
 
 - **Start a showing.** Open **IC Booth Player** and choose a program on the controller
   tab. Drag the output tab into its own window on the projector screen and click the
-  output to go fullscreen. The controller should say *Output connected*. Use *Open
-  output* if the output tab or window has been closed.
+  output to go fullscreen. The controller should say *Projection window connected*. Use
+  *Open projection window* if the output tab or window has been closed.
 - **What and when.** Programs that are showing or upcoming (and yesterday's), within
   about 30 seconds of a change on production, when the projectionist presses *Sync now*,
   and when the agent starts. A sync that didn't finish cleanly is retried 15 minutes later.

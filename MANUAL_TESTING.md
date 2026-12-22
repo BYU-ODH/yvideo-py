@@ -338,7 +338,7 @@ after any Chrome or graphics-driver update.
 skips, mutes, blanks, blurs and VTT subtitles:
 
 - [ ] The controller is readable in the dark and doesn't light up the room.
-- [ ] *Open output* puts the output on the projector screen; it fills the screen (after one
+- [ ] *Open projection window* puts the output on the projector screen; it fills the screen (after one
       click on it, at most), with no cursor, controls or browser UI visible to the audience.
 - [ ] Between items the projector shows black, then the IC logo and *INTERNATIONAL CINEMA*.
 - [ ] The announcement loops until **N**; the feature then starts.
@@ -350,7 +350,7 @@ skips, mutes, blanks, blurs and VTT subtitles:
 - [ ] `chrome://media-internals` shows a hardware decoder and almost no dropped frames for
       the whole feature; there is no visible stutter, including while a sync downloads.
 - [ ] Sound comes out of the booth's speakers, at the right level, in sync with the picture.
-- [ ] Close the output window mid-film: the controller says *Output lost* within two
+- [ ] Close the output window mid-film: the controller says *Projection window lost* within two
       seconds; *Reopen and resume* continues from about the same moment.
 - [ ] Unplug the network, reboot the booth, and run the whole program: it plays normally,
       and the badge says the last sync failed but playback is from the local copy.
@@ -362,7 +362,7 @@ speakers, so a test there would pass whether or not any of this works.
 
 **What is guarded automatically.** `tests/e2e/test_ic_player.py` drives the controller and a
 real output window in Chromium: looping, advancing, a skip firing, VTT tracks, emergency
-blank, recovery from a closed output, and *Open output* or a controller reload leaving a
+blank, recovery from a closed output, and *Open projection window* or a controller reload leaving a
 playing film alone. None of it proves the picture on the projector is right.
 
 ## 10. International Cinema: sync and its indicators against real machines
