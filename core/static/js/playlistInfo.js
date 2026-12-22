@@ -55,6 +55,11 @@ function setupVideoEntryControls() {
       toggle.querySelector(".setting-toggle-text").textContent = published
         ? toggle.dataset.checkedWord
         : toggle.dataset.uncheckedWord;
+      // The server sends updated playlist settings only when it also published the playlist.
+      if (response.status === 200) {
+        document.getElementById("playlist-settings").outerHTML = await response.text();
+        displayUserMessage("success", "The playlist was published along with the video.");
+      }
     } catch {
       displayUserMessage("error", "Could not update the video's published status. Please try again.");
     } finally {

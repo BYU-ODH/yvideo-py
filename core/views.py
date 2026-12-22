@@ -919,6 +919,18 @@ def unassign_playlist_from_course(request, playlist):
     return HttpResponse(status=204)
 
 
+def _render_playlist_settings(request, playlist):
+    return render(
+        request,
+        "core/partials/playlist_settings.html",
+        {
+            "playlist": playlist,
+            "form": PlaylistSettingsForm(instance=playlist),
+            "can_edit": playlist.can_be_edited_by(request.user),
+        },
+    )
+
+
 @require_POST
 @playlist_write_required
 def update_playlist_settings(request, playlist):
@@ -934,15 +946,7 @@ def update_playlist_settings(request, playlist):
             if playlist.owner == request.user and request.user.is_ic_editor:
                 playlist.is_ic = form.cleaned_data["is_ic"]
             playlist.save()
-            return render(
-                request,
-                "core/partials/playlist_settings.html",
-                {
-                    "playlist": playlist,
-                    "form": PlaylistSettingsForm(instance=playlist),
-                    "can_edit": playlist.can_be_edited_by(request.user),
-                },
-            )
+            return _render_playlist_settings(request, playlist)
         except Exception:
             logger.exception("Failed to update settings for playlist %s", playlist.pk)
             return HttpResponseServerError()
@@ -1407,13 +1411,23 @@ def update_content(request, content):
         ):
             return HttpResponseBadRequest()
 
+    playlist = content.playlist
+    publish_playlist = (
+        data.get("published") and not playlist.published and not playlist.archived
+    )
     try:
-        for field, value in data.items():
-            setattr(content, field, value)
-        content.save(update_fields=[*data, "updated_at"])
+        with transaction.atomic():
+            for field, value in data.items():
+                setattr(content, field, value)
+            content.save(update_fields=[*data, "updated_at"])
+            if publish_playlist:
+                playlist.published = True
+                playlist.save(update_fields=["published", "updated_at"])
     except Exception:
         logger.exception("Failed to update settings for content %s", content.pk)
         return HttpResponseServerError()
+    if publish_playlist:
+        return _render_playlist_settings(request, playlist)
     return HttpResponse(status=204)
 
 
