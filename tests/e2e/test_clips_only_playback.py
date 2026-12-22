@@ -1,3 +1,4 @@
+from playwright.sync_api import expect
 import pytest
 
 from core.models import Content
@@ -175,3 +176,25 @@ def test_clips_only_with_no_clips_defined_blocks_playback_with_a_message(
         "playback should not advance at all when there are no clips to restrict to"
     )
     assert "no clips have been defined" in result["message"]
+
+
+def test_no_clips_notice_stays_readable_when_the_viewer_seeks(page, open_player):
+    content = _enable_clips_only_on_content_with_no_clips()
+
+    open_player(content)
+    page.locator(".annotation-player-container .play-pause-btn").click()
+    notice = page.locator(".annotation-box")
+    expect(notice).to_contain_text("no clips have been defined")
+    expect(notice).to_have_css("background-color", "rgb(0, 0, 0)")
+
+    scrubber = page.locator(".annotation-player-container .scrubber")
+    for x in (50, 100):
+        scrubber.click(position={"x": x, "y": 2})
+        page.evaluate(
+            "() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"
+        )
+        expect(notice).to_contain_text("no clips have been defined")
+        assert (
+            notice.evaluate("(el) => getComputedStyle(el).backgroundColor")
+            == "rgb(0, 0, 0)"
+        )
