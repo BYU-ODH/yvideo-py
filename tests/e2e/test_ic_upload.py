@@ -80,3 +80,27 @@ def test_deleting_a_program_asks_first(logged_in_page, live_server, ic_program):
     dialog.get_by_role("button", name="Delete", exact=True).click()
     page.wait_for_url("**/ic/manage/")
     assert not ICProgram.objects.filter(pk=program.pk).exists()
+
+
+def test_saving_one_item_leaves_typing_in_the_next_alone(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    program = ic_program["program"]
+    first = make_video_item(program, "Trailer A")
+    second = make_video_item(program, "Trailer B")
+    page.goto(f"{live_server.url}/ic/manage/programs/{program.pk}/")
+    held = []
+    page.route(f"**/items/{first.pk}/update/", lambda route: held.append(route))
+    first_title = page.locator(f"#ic-item-{first.pk}").get_by_label("Title", exact=True)
+    second_title = page.locator(f"#ic-item-{second.pk}").get_by_label(
+        "Title", exact=True
+    )
+    first_title.fill("Trailer A1")
+    second_title.click()
+    second_title.select_text()
+    second_title.press_sequentially("Half a ti")
+    held[0].continue_()
+    expect(page.locator(".ic-item-header", has_text="Trailer A1")).to_be_visible()
+    expect(second_title).to_have_value("Half a ti")
+    expect(second_title).to_be_focused()

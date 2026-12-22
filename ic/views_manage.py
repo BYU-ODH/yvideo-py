@@ -212,7 +212,8 @@ def program_edit(request, program_id):
             request,
             "ic/manage/program_edit.html",
             {
-                **_program_edit_context(program, form),
+                # Validating the form changed `program`, so show the saved one.
+                **_program_edit_context(ICProgram.objects.get(pk=program_id), form),
                 "from_htmx": "HX-Request" in request.headers,
             },
             status=400 if form.is_bound else 200,
@@ -314,8 +315,8 @@ def item_update(request, program_id, item_id):
         form.save()
         _record(request, program, "Updated IC program item")
     # The program page posts here as soon as a setting changes (htmx follows the
-    # redirect and swaps in the program with fresh readiness); without JavaScript the
-    # item form has a Save button.
+    # redirect and swaps in the item and the page header, with fresh readiness); without
+    # JavaScript the item form has a Save button.
     return redirect("ic_program_edit", program.pk)
 
 
