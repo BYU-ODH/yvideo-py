@@ -37,12 +37,12 @@ jobs:
         fetch-depth: 0
         token: ${{ steps.app-token.outputs.token }}
 
-    # Merge the commit that passed tests, not whatever main has moved on to since.
-    - name: Merge main into prod
+    # Advance prod to the commit that passed tests, not whatever main has moved on to
+    # since. Fast-forward only, so prod stays an exact copy of main's history; this fails
+    # if anything was committed to prod directly.
+    - name: Fast-forward prod to main
       env:
         MERGE_REF: ${{ github.event.workflow_run.head_sha || 'origin/main' }}
       run: |
-        git config user.name "${{ steps.app-token.outputs.app-slug }}[bot]"
-        git config user.email "${{ steps.app-token.outputs.app-slug }}[bot]@users.noreply.github.com"
-        git merge --no-edit "$MERGE_REF"
+        git merge --ff-only "$MERGE_REF"
         git push origin prod

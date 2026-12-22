@@ -1,6 +1,6 @@
 import { SubtitleSidebar } from "./SubtitleSidebar.js";
-import { formatSecondsToString, animateDuringPlayback } from "./utils.js";
-import { contentRect, rectAtTime } from "./video-geometry.js";
+import { formatSecondsToString, animateDuringPlayback, applyBlurMaskRect, drawCues } from "./utils.js";
+import { rectAtTime } from "./video-geometry.js";
 
 export class AnnotationPlayer {
   constructor(options = {}) {
@@ -34,15 +34,39 @@ export class AnnotationPlayer {
     }
     this.videoWrapper = videoWrapper;
 
+    // CSS sizes the frame to the picture. The video and everything drawn over it fill the frame,
+    // so blurs line up with the picture.
+    this.videoFrame = document.createElement('div');
+    this.videoFrame.className = 'video-frame';
+    this.videoElem.replaceWith(this.videoFrame);
+    this.videoFrame.appendChild(this.videoElem);
+
     this.annotationBox = this._getElement(options.annotationBox) ||
                                this.videoWrapper.querySelector('.annotation-box');
     if (!this.annotationBox) {
       this.annotationBox = document.createElement('div');
       this.annotationBox.className = 'annotation-box';
       this.annotationBox.id = "annotation-box";
-      this.videoWrapper.appendChild(this.annotationBox);
     }
+    this.videoFrame.appendChild(this.annotationBox);
     this.messageIsShowing = false;
+
+    // Shown during a blank, and always for audio (see AnnotationPlayer.css); YouTube content has its own layer.
+    if (this.videoElem.tagName === 'VIDEO') {
+      this.captionLayer = document.createElement('div');
+      this.captionLayer.className = 'caption-layer';
+      this.videoElem.after(this.captionLayer);
+      const drawShowingCues = () => drawCues(
+        this.captionLayer,
+        Array.from(this.videoElem.textTracks)
+          .filter((track) => track.mode === 'showing')
+          .flatMap((track) => Array.from(track.activeCues)),
+      );
+      // cuechange doesn't bubble, but capturing on the <video> catches it from each <track> child.
+      this.videoElem.addEventListener('cuechange', drawShowingCues, true);
+      this.videoElem.textTracks.addEventListener('change', drawShowingCues);
+      this.videoElem.textTracks.addEventListener('removetrack', drawShowingCues);
+    }
 
     if (!this.annotationBox.querySelector('.bezel-icon')) {
       const bezelIcon = document.createElement('div');
@@ -55,12 +79,12 @@ export class AnnotationPlayer {
       this.annotationBox.appendChild(bezelText);
     }
 
+    this.editorMode = options.editorMode === true;
     this.disabledControls = options.disabledControls || [];
     this._createControls();
     this.videoElem.controls = false;
 
     this.allowFastPlayback = options.allowFastPlayback !== false;
-    this.editorMode = options.editorMode === true;
     // Ignore allow_captions restriction in editor mode so subtitles can still be edited/previewed.
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
     // Ignore clips_only restriction in editor mode.
@@ -88,11 +112,12 @@ export class AnnotationPlayer {
 
     this.annotations = [];
     this.subtitleTrackBlobUrls = []; // Store subtitle track blob URLs for cleanup
-    this.currently = { muting: -1, blanking: -1, screenBlurring: -1 };
+    this.currently = { muting: -1, blanking: -1, screenBlurring: -1, pausing: new Set() };
 
     this.mouseTimer = null;
     this.controlsTimeout = null;
     this.timeCache = 0;
+    this.lastFrameTime = null; // Null after a seek, when no playback led up to the current time
     this.isDragging = false;
     this.wasPlayingBeforeDrag = false;
     this.draggingRAF = null; // Track requestAnimationFrame for dragging
@@ -134,29 +159,11 @@ export class AnnotationPlayer {
     }
   };
 
-  _syncOverlayToFrame(elemWidth, elemHeight) {
-    if (!this.annotationBox) return;
-
-    if (elemWidth === undefined || elemHeight === undefined) {
-      const box = this.videoElem.getBoundingClientRect();
-      elemWidth = box.width;
-      elemHeight = box.height;
+  _setVideoAspect() {
+    const aspect = this.videoElem.videoWidth / this.videoElem.videoHeight;
+    if (aspect > 0 && Number.isFinite(aspect)) {
+      this.videoWrapper.style.setProperty('--video-aspect', aspect);
     }
-
-    const frame = contentRect(
-      elemWidth,
-      elemHeight,
-      this.videoElem.videoWidth,
-      this.videoElem.videoHeight,
-    );
-    this.annotationBox.style.left = `${this.videoElem.offsetLeft + frame.x}px`;
-    this.annotationBox.style.top = `${this.videoElem.offsetTop + frame.y}px`;
-    this.annotationBox.style.width = `${frame.width}px`;
-    this.annotationBox.style.height = `${frame.height}px`;
-    this.videoWrapper.style.setProperty(
-      "--blur-radius",
-      `${frame.height * 0.1}px`,
-    );
   }
 
   _getElement(selector) {
@@ -205,53 +212,55 @@ export class AnnotationPlayer {
       </div>
     `;
 
+    // The player overlays its controls on the picture; the editor shows them below it.
+    const controlsRoot = this.editorMode ? this.container : this.videoFrame;
     const tempControlsDiv = document.createElement('div');
     tempControlsDiv.innerHTML = controlBarHTML;
     while (tempControlsDiv.firstChild) {
-      this.videoWrapper.appendChild(tempControlsDiv.firstChild);
+      controlsRoot.appendChild(tempControlsDiv.firstChild);
     }
 
     // Store references to controls (skip disabled ones)
     if (!this.disabledControls.includes('playPauseBtn')) {
-      this.controls.playPauseBtn = this.videoWrapper.querySelector('.play-pause-btn');
+      this.controls.playPauseBtn = controlsRoot.querySelector('.play-pause-btn');
       this.controls.playPauseBtn.innerHTML = AnnotationPlayer.icons.playPauseBtn.play;
     }
     if (!this.disabledControls.includes('volume')) {
-        this.controls.volumeBtn = this.videoWrapper.querySelector('.volume-btn');
-        this.controls.volumeSlider = this.videoWrapper.querySelector('.volume-slider');
+        this.controls.volumeBtn = controlsRoot.querySelector('.volume-btn');
+        this.controls.volumeSlider = controlsRoot.querySelector('.volume-slider');
     }
     if (!this.disabledControls.includes('scrubber')) {
-      this.controls.scrubber = this.videoWrapper.querySelector('.scrubber');
-      this.controls.scrubberBuffered = this.videoWrapper.querySelector('.scrubber-buffered');
-      this.controls.scrubberProgress = this.videoWrapper.querySelector('.scrubber-progress');
-      this.controls.scrubberDot = this.videoWrapper.querySelector('.scrubber-dot');
+      this.controls.scrubber = controlsRoot.querySelector('.scrubber');
+      this.controls.scrubberBuffered = controlsRoot.querySelector('.scrubber-buffered');
+      this.controls.scrubberProgress = controlsRoot.querySelector('.scrubber-progress');
+      this.controls.scrubberDot = controlsRoot.querySelector('.scrubber-dot');
     }
     if (!this.disabledControls.includes('playTime')) {
-      this.controls.playTime = this.videoWrapper.querySelector('.play-time');
+      this.controls.playTime = controlsRoot.querySelector('.play-time');
     }
     if (!this.disabledControls.includes('speedBtn')) {
-      this.controls.speedBtnWrapper = this.videoWrapper.querySelector('.speed-btn-wrapper');
-      this.controls.speedBtn = this.videoWrapper.querySelector('.speed-btn');
-      this.controls.speedMenu = this.videoWrapper.querySelector('.speed-menu');
+      this.controls.speedBtnWrapper = controlsRoot.querySelector('.speed-btn-wrapper');
+      this.controls.speedBtn = controlsRoot.querySelector('.speed-btn');
+      this.controls.speedMenu = controlsRoot.querySelector('.speed-menu');
     }
     if (!this.disabledControls.includes('clipsBtn')) {
-      this.controls.clipsBtnWrapper = this.videoWrapper.querySelector('.clips-btn-wrapper');
-      this.controls.clipsBtn = this.videoWrapper.querySelector('.clips-btn');
-      this.controls.clipsMenu = this.videoWrapper.querySelector('.clips-menu');
+      this.controls.clipsBtnWrapper = controlsRoot.querySelector('.clips-btn-wrapper');
+      this.controls.clipsBtn = controlsRoot.querySelector('.clips-btn');
+      this.controls.clipsMenu = controlsRoot.querySelector('.clips-menu');
       this.controls.clipsBtn.innerHTML = AnnotationPlayer.icons.clipsBtn;
     }
     if (!this.disabledControls.includes('captionsBtn')) {
-      this.controls.captionsBtnWrapper = this.videoWrapper.querySelector('.captions-btn-wrapper');
-      this.controls.captionsBtn = this.videoWrapper.querySelector('.captions-btn');
-      this.controls.captionsMenu = this.videoWrapper.querySelector('.captions-menu');
+      this.controls.captionsBtnWrapper = controlsRoot.querySelector('.captions-btn-wrapper');
+      this.controls.captionsBtn = controlsRoot.querySelector('.captions-btn');
+      this.controls.captionsMenu = controlsRoot.querySelector('.captions-menu');
       this.controls.captionsBtn.innerHTML = AnnotationPlayer.icons.captionsBtn;
     }
     if (!this.disabledControls.includes('subtitleSidebarBtn')) {
-      this.controls.subtitleSidebarBtn = this.videoWrapper.querySelector('.subtitle-sidebar-btn');
+      this.controls.subtitleSidebarBtn = controlsRoot.querySelector('.subtitle-sidebar-btn');
       this.controls.subtitleSidebarBtn.innerHTML = AnnotationPlayer.icons.subtitleSidebarBtn;
     }
     if (!this.disabledControls.includes('fullscreenBtn')) {
-      this.controls.fullscreenBtn = this.videoWrapper.querySelector('.fullscreen-btn');
+      this.controls.fullscreenBtn = controlsRoot.querySelector('.fullscreen-btn');
       this.controls.fullscreenBtn.innerHTML = AnnotationPlayer.icons.fullscreenBtn.enter;
     }
 
@@ -272,7 +281,7 @@ export class AnnotationPlayer {
       };
       const selector = classMap[controlName];
       if (selector) {
-        const element = this.videoWrapper.querySelector(selector);
+        const element = controlsRoot.querySelector(selector);
         if (element) element.remove();
       }
     });
@@ -423,7 +432,6 @@ export class AnnotationPlayer {
         start: anno.start,
         end: anno.end,
         type: anno.type,
-        message: anno.message || "",
         details: anno.details || {},
         positions: anno.positions || [],
         id: anno.id,
@@ -471,7 +479,7 @@ export class AnnotationPlayer {
         this.annotations = [];
       }
     }
-    this._removeOverlaysForDeletedAnnotations();
+    this._removeDeletedAnnotationElements();
     this._clearAnnotationEffects();
     this.setupVideoElemAnnotations();
     this.renderSkipsOnScrubber();
@@ -619,18 +627,14 @@ export class AnnotationPlayer {
     this.state.started = true;
   }
 
-  toggleAnnotationBoxMessageAppearance() {
-    this.annotationBox.classList.toggle("annotation-box-showing-message");
-  }
-
   presentMessage(message) {
-    this.toggleAnnotationBoxMessageAppearance();
+    this.annotationBox.classList.add("annotation-box-showing-message");
     this.annotationBox.innerText = message;
     this.messageIsShowing = true;
   }
 
   removeMessage() {
-    this.toggleAnnotationBoxMessageAppearance();
+    this.annotationBox.classList.remove("annotation-box-showing-message");
     this.annotationBox.innerText = "";
     this.messageIsShowing = false;
   }
@@ -649,9 +653,6 @@ export class AnnotationPlayer {
 
   togglePlayPause() {
     if (this.videoElem.paused) {
-      if (this.messageIsShowing) {
-        this.removeMessage();
-      }
       this.play();
     } else {
       this.pause();
@@ -669,8 +670,17 @@ export class AnnotationPlayer {
     }
   }
 
-  skipTo(time) {
+  seekMediaTo(time, { preserveTimelineScroll = false } = {}) {
+    if (this.editorMode) {
+      this.videoElem.dispatchEvent(new CustomEvent('playerseekrequest', {
+        detail: { preserveTimelineScroll },
+      }));
+    }
     this.videoElem.currentTime = time;
+  }
+
+  skipTo(time, options) {
+    this.seekMediaTo(time, options);
     this.timeCache = time;
     cancelAnimationFrame(this._pendingSkipApply);
     this._pendingSkipApply = requestAnimationFrame(() => {
@@ -691,19 +701,40 @@ export class AnnotationPlayer {
     this.skipTo(time);
   }
 
+  playFromCue(cue) {
+    if (this._getClipsOnlyBoundary(cue.startTime) !== null) {
+      this._flashClipRestrictionWarning();
+      return;
+    }
+
+    const clip = this.clips?.[this.activeClipIndex];
+    if (clip && cue.startTime >= clip.end) {
+      this.setActiveClip('off');
+    }
+
+    let time = Math.max(0, cue.startTime - 0.08); // Slightly before cue start for context
+    if (this._getClipsOnlyBoundary(time) !== null) {
+      time = cue.startTime;
+    }
+    this.videoElem.currentTime = time;
+    this.play();
+  }
+
   isPaused() {
     return this.videoElem.paused;
   }
 
   setupVideoElemAnnotations() {
     this._onPlaying = () => this.applyAnnotations();
-    this.currently = { muting: -1, blanking: -1, screenBlurring: -1 };
+    this.currently = { muting: -1, blanking: -1, screenBlurring: -1, pausing: new Set() };
     this.videoElem.addEventListener("playing", this._onPlaying);
   }
 
   applyAnnotations() {
     if (!this.annotations) return;
     let time = this.videoElem.currentTime;
+    const previousTime = this.lastFrameTime;
+    this.lastFrameTime = this.videoElem.seeking ? null : time;
     this.timeCache = time;
     this.state.currentTime = time;
 
@@ -760,13 +791,16 @@ export class AnnotationPlayer {
               startRange = 0;
             }
             let endRange = aStart + pauseRange;
-            if (time >= startRange && time <= endRange) {
-              if (a["message"]) {
-                this.pause(a["message"]);
-              }
-              else {
-                this.pause();
-              }
+            // Slow frames can step right over the range. The one-second limit ignores the
+            // jump after a background tab, where frames stop but the video plays on.
+            const steppedOver = previousTime !== null && previousTime < aStart
+              && time > endRange && time - previousTime < 1;
+            if ((time < startRange || time > endRange) && !steppedOver) {
+              this.currently.pausing.delete(i);
+            } else if (!this.currently.pausing.has(i)) {
+              // Once per visit, so that pressing play here resumes the video.
+              this.currently.pausing.add(i);
+              this.pause();
             }
           }
           break;
@@ -780,7 +814,8 @@ export class AnnotationPlayer {
                 this.mute(true); // pass true for annotation mute
               }
             } else {
-              if (vMuted) {
+              // Only end a mute this annotation started, never the viewer's own.
+              if (vMuted && this.currently.muting === i) {
                 this.currently.muting = -1;
                 this.unmute(true); // pass true for annotation mute
               }
@@ -818,7 +853,7 @@ export class AnnotationPlayer {
           }
           break;
         case "blur": {
-          const blurId = "blur-overlay-" + a.id;
+          const blurId = "blur-mask-" + a.id;
           const existingBlur = this.annotationBox.querySelector("#" + blurId);
           const isBlurVisible = time >= aStart && time <= aEnd;
           const rect = isBlurVisible ? rectAtTime(blurAnchorPoints, time) : null;
@@ -839,10 +874,7 @@ export class AnnotationPlayer {
           }
           blur.dataset["annotationId"] = a.id;
           blur.dataset["annotationType"] = a.type;
-          blur.style.left = rect.x + "%";
-          blur.style.top = rect.y + "%";
-          blur.style.width = rect.width + "%";
-          blur.style.height = rect.height + "%";
+          applyBlurMaskRect(blur, rect);
           break;
         }
         case "comment":
@@ -884,19 +916,19 @@ export class AnnotationPlayer {
     this._applyAnnotationsFrame = requestAnimationFrame(() => this.applyAnnotations());
   }
 
-  static _overlayKey(annotationType, annotationId) {
+  static _renderedKey(annotationType, annotationId) {
     return `${annotationType}:${annotationId}`;
   }
 
-  _removeOverlaysForDeletedAnnotations() {
+  _removeDeletedAnnotationElements() {
     if (!this.annotationBox) return;
     const live = new Set(
       (this.annotations || []).map((a) =>
-        AnnotationPlayer._overlayKey(a["type"], a["id"])
+        AnnotationPlayer._renderedKey(a["type"], a["id"])
       )
     );
     for (const element of this.annotationBox.querySelectorAll("[data-annotation-id]")) {
-      const key = AnnotationPlayer._overlayKey(
+      const key = AnnotationPlayer._renderedKey(
         element.dataset["annotationType"],
         element.dataset["annotationId"]
       );
@@ -1121,7 +1153,7 @@ export class AnnotationPlayer {
     this.state.currentTime = newTime;
     this.updateTimeDisplay();
 
-    this.videoElem.currentTime = newTime;
+    this.seekMediaTo(newTime);
     this.timeCache = newTime;
   }
 
@@ -1174,7 +1206,8 @@ export class AnnotationPlayer {
 
     const ranges = this.clips.map(clip => [parseFloat(clip.start), parseFloat(clip.end)]);
 
-    if (ranges.some(([start, end]) => time >= start && time < end)) return null; // already inside a clip
+    // Browsers can report a time very slightly before the one they were asked to seek to.
+    if (ranges.some(([start, end]) => time >= start - 0.001 && time < end)) return null; // already inside a clip
 
     // A clip's end is exclusive, so landing exactly on one wouldn't count as
     // "inside" it - nudge just inside instead.
@@ -1281,7 +1314,7 @@ export class AnnotationPlayer {
 
     if (!this.state.fullscreen) {
       // iPhone Safari can only fullscreen a bare <video> through the system player, which does
-      // not draw our blur overlay, so there we stretch the player over the page instead.
+      // not draw our blurs, so there we stretch the player over the page instead.
       const enabled = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
         document.mozFullScreenEnabled || document.msFullscreenEnabled;
       if (!enabled) {
@@ -1322,7 +1355,6 @@ export class AnnotationPlayer {
       if (this._lockedOrientation === 'portrait') this._ignoreRotationsUntil = performance.now() + 1000;
       this._forgetOrientationLock();
     }
-    this._syncOverlayToFrame();
   }
 
   // Only when the phone is held the "wrong" way for the video, since a lock stops the screen
@@ -1376,7 +1408,6 @@ export class AnnotationPlayer {
     this.controls.container.classList.toggle('viewport-fullscreen', on);
     this.state.fullscreen = on;
     this._updateFullscreenIcon();
-    this._syncOverlayToFrame();
   }
 
   _updateFullscreenIcon() {
@@ -1491,7 +1522,7 @@ export class AnnotationPlayer {
       }
 
       if (this._enableSubtitleSidebar && !this.subtitleSidebar) {
-        this.subtitleSidebar = new SubtitleSidebar(this.videoElem);
+        this.subtitleSidebar = new SubtitleSidebar(this.videoElem, (cue) => this.playFromCue(cue));
       }
 
       this._conditionallyUpdateControlsIconVisibility();
@@ -1516,17 +1547,28 @@ export class AnnotationPlayer {
 
     const subtitleTrackElems = Array.from(this.videoElem.textTracks);
 
-    let menuHTML = '<div class="caption-option" data-subtitle-track="off" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">Off</div>';
+    const makeOption = (text) => {
+      const option = document.createElement('div');
+      option.className = 'caption-option';
+      option.style.cssText = 'padding:8px 16px;cursor:pointer;white-space:nowrap;';
+      option.textContent = text;
+      return option;
+    };
 
-    subtitleTrackElems.forEach((trackElem) => {
+    const offOption = makeOption('Off');
+    offOption.dataset.subtitleTrack = 'off';
+    const trackOptions = subtitleTrackElems.map((trackElem) => {
       let label = trackElem.label || `Subtitle track ${trackElem.id}`;
       if (trackElem.language) {
         label += ` (${trackElem.language})`;
       }
-      menuHTML += `<div id="${this._renderCaptionTrackOptionIdFromTextTrack(trackElem)}" class="caption-option available-track" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">${label}</div>`;
+      const option = makeOption(label);
+      option.id = this._renderCaptionTrackOptionIdFromTextTrack(trackElem);
+      option.classList.add('available-track');
+      return option;
     });
 
-    this.controls.captionsMenu.innerHTML = menuHTML;
+    this.controls.captionsMenu.replaceChildren(offOption, ...trackOptions);
     this.controls.captionsMenu.style.minWidth = '180px';
 
     this._updateCaptionsMenuHighlight();
@@ -1747,10 +1789,11 @@ export class AnnotationPlayer {
     this.videoElem.addEventListener('loadedmetadata', () => {
       this.renderSkipsOnScrubber();
       this._conditionallyUpdateControlsIconVisibility();
-      this._syncOverlayToFrame();
+      this._setVideoAspect();
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
+    this.videoElem.addEventListener('seeking', () => { this.lastFrameTime = null; });
     this.videoElem.addEventListener('seeked', () => {
       if (this.videoElem.paused) this.applyAnnotations();
     });
@@ -1760,6 +1803,10 @@ export class AnnotationPlayer {
       this.paused = false;
       this.state.playing = true;
       this.state.started = true;
+
+      if (this.messageIsShowing) {
+        this.removeMessage();
+      }
 
       if (this.controls.playPauseBtn) {
         this.controls.playPauseBtn.classList.add('playing');
@@ -1815,8 +1862,8 @@ export class AnnotationPlayer {
     if (this.controls.fullscreenBtn) {
       this.controls.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
 
-      // Like phone video apps: turning the phone sideways enters fullscreen, turning it upright
-      // leaves. Not in the editor, where landscape is just a roomier editing layout.
+      // Turning a phone upright leaves fullscreen. Turning it sideways enters fullscreen unless
+      // the page keeps the player inline. The editor keeps its layout in either orientation.
       const isPhone = window.matchMedia('(pointer: coarse)').matches &&
         Math.min(screen.width, screen.height) <= 500;
       if (isPhone && !this.editorMode) {
@@ -1886,18 +1933,8 @@ export class AnnotationPlayer {
 
     document.addEventListener('keydown', (e) => this.onKeydown(e));
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === this.videoElem) {
-          this._syncOverlayToFrame(
-            entry.contentRect.width,
-            entry.contentRect.height,
-          );
-        }
-      }
-    });
-    resizeObserver.observe(this.videoElem);
-    this.videoElem.addEventListener('resize', () => this._syncOverlayToFrame());
+    this._setVideoAspect();
+    this.videoElem.addEventListener('resize', () => this._setVideoAspect());
 
     if (this.controls.speedBtn && this.controls.speedMenu) {
       this._renderSpeedMenu();

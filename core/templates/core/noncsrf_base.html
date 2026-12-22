@@ -26,7 +26,6 @@
     </head>
     <body>
         <header class="site-header">
-            {% block siteBanner %}{% endblock %}
             {% block headerContent %}
                 {% include "core/partials/header.html" %}
             {% endblock %}
@@ -42,5 +41,6 @@
             </div>
         </main>
         {% include "core/partials/modals/help_and_feedback.html" with dialog_id="help-and-feedback-dialog" %}
+        {% include "core/partials/modals/log_out.html" with dialog_id="log-out-dialog" %}
     </body>
 </html>

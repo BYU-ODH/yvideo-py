@@ -53,6 +53,8 @@ def file_xxh64(
 
 def player_data(item):
     """The AnnotationPlayer payload for one item, subtitles chosen by its setting."""
+    if not item.content_id:
+        return {"annotations": [], "subtitleTracks": []}
     content = item.content
     player_json = content.get_player_json(include_subtitles=True)
     subtitle_tracks = []
@@ -71,7 +73,8 @@ def player_data(item):
 def _item_entry(item, master):
     return {
         "id": item.pk,
-        "title": item.content.title,
+        "title": item.display_title,
+        "disc": item.is_disc,
         "mode": item.mode,
         "auto_advance": item.auto_advance,
         "subtitles": item.subtitles,
@@ -131,8 +134,9 @@ def build_bundle(on=None):
                 "size": master.size_bytes,
                 "first_program_start": first.isoformat(),
                 "last_program_end": last.isoformat(),
-                "available_from_parent": master.master_released_at is None
-                and master.bytes_on_this_server,
+                "available_from_parent": (
+                    not master.master_released_at and master.bytes_on_this_server
+                ),
             }
             for master, first, last in (spans[key] for key in sorted(spans))
         ],

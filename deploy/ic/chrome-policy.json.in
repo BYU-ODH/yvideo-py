@@ -8,6 +8,5 @@
   "PasswordManagerEnabled": false,
   "BrowserSignin": 0,
   "MetricsReportingEnabled": false,
-  "RestoreOnStartup": 4,
-  "RestoreOnStartupURLs": ["http://localhost:@HOST_PORT@/ic/"]
+  "BackgroundModeEnabled": false
 }

@@ -1,6 +1,8 @@
 from collections import Counter
+import json
 import os
 from pathlib import Path
+from stat import S_ISREG
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -16,13 +18,25 @@ from core.legacy_migration import io_limits
 from core.legacy_migration.file_index import compute_checksum
 from core.legacy_migration.io_limits import lower_process_priority
 from core.models import Content
+from core.models import Resource
 from core.models import ResourceFile
 from core.models import Subtitle
 from core.subtitle_uploads import build_subtitle_vtt
 
 
+def _regular_files(root):
+    for directory, _, names in os.walk(root):
+        for name in names:
+            file = Path(directory) / name
+            stat = file.lstat()
+            if S_ISREG(stat.st_mode):
+                yield file, stat
+
+
 class SkipItem(Exception):
-    pass
+    def __init__(self, message, **details):
+        super().__init__(message)
+        self.details = details
 
 
 def _storage_destination(source_path, resource, version):
@@ -51,6 +65,18 @@ class Command(BaseCommand):
             "--commit",
             action="store_true",
             help="Place files in MEDIA_ROOT, write subtitles, and update the database.",
+        )
+        parser.add_argument(
+            "--linked-list",
+            default="linked-legacy-files.txt",
+            help="Where to list legacy files that are hardlinked into MEDIA_ROOT "
+            "and so are safe to delete. Default: linked-legacy-files.txt.",
+        )
+        parser.add_argument(
+            "--skipped-list",
+            default="legacy-media-skipped.json",
+            help="Where to list, as JSON, the files and subtitles this run skipped. "
+            "Default: legacy-media-skipped.json.",
         )
         parser.add_argument(
             "--max-read-mbps",
@@ -83,6 +109,7 @@ class Command(BaseCommand):
         )
 
         counts = Counter()
+        skipped = []
         pending_ids = list(
             LegacySourceMap.objects.filter(
                 source_system="legacy",
@@ -103,12 +130,55 @@ class Command(BaseCommand):
             except (SkipItem, OSError, ValidationError) as exc:
                 counts["skipped"] += 1
                 self.stderr.write(self.style.WARNING(f"{label}: skipped: {exc}"))
+                skipped.append(
+                    {
+                        "source_type": mapping.source_type,
+                        "legacy_id": mapping.source_id,
+                        "target_model": mapping.target_model,
+                        "target_id": mapping.target_id,
+                        "filepath": mapping.metadata.get("source_row", {}).get(
+                            "filepath"
+                        ),
+                        "reason": str(exc),
+                        **getattr(exc, "details", {}),
+                    }
+                )
                 continue
             counts[outcome] += 1
             self.stdout.write(f"{label}: {outcome}")
 
         summary = ", ".join(f"{count} {name}" for name, count in sorted(counts.items()))
         self.stdout.write(f"Summary: {summary or 'nothing pending'}.")
+        skipped_path = Path(options["skipped_list"])
+        skipped_path.write_text(
+            json.dumps(
+                {"committed": self.commit, "skipped": skipped},
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self.stdout.write(
+            f"{len(skipped)} skipped item(s) are listed in {skipped_path.absolute()}"
+        )
+        self._write_linked_list(Path(options["linked_list"]))
+
+    def _write_linked_list(self, path):
+        media = {
+            (stat.st_dev, stat.st_ino)
+            for _, stat in _regular_files(settings.MEDIA_ROOT)
+        }
+        linked = sorted(
+            str(file.absolute())
+            for file, stat in _regular_files(self.legacy_root)
+            if (stat.st_dev, stat.st_ino) in media
+        )
+        path.write_text("".join(f"{line}\n" for line in linked), encoding="utf-8")
+        self.stdout.write(
+            f"{len(linked)} legacy file(s) share their data with a file in MEDIA_ROOT "
+            f"and can be deleted; listed in {path.absolute()}"
+        )
 
     def _file(self, mapping):
         resource_file = (
@@ -138,10 +208,11 @@ class Command(BaseCommand):
         )
         if existing and existing.resource_id != resource_file.resource_id:
             # Repointing would move the content to another resource and
-            # detach it from its subtitles and annotation sets.
+            # detach it from its subtitles and overlays.
             raise SkipItem(
                 f"Same bytes as ResourceFile {existing.pk} in another "
-                "resource; needs manual review."
+                "resource; needs manual review.",
+                same_bytes_as_resource_file=existing.pk,
             )
         if existing:
             with transaction.atomic():
@@ -163,6 +234,11 @@ class Command(BaseCommand):
             resource_file.checksum_at = timezone.now()
             resource_file.save()
             self._mark_done(mapping)
+        if (
+            resource_file.resource.media_type == Resource.MediaType.AUDIO
+            and not resource_file.update_waveform_peaks()
+        ):
+            return "link without waveform"
         return "link"
 
     def _check_source(self, path):

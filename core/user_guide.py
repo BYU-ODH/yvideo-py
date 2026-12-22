@@ -101,7 +101,7 @@ PAGES = [
     ),
     Page(
         "playlists/collaborators",
-        "Add collaborators",
+        "Manage Collaborators",
         "Invite teaching assistants or other faculty to edit a playlist.",
         needs_review=True,
     ),
@@ -168,23 +168,17 @@ PAGES = [
     Page(
         "edit-video/preview",
         "Preview your edits",
-        "Play back your overlay, jump between clips, and read the transcript.",
+        "Play back your edited video, jump between clips, and read the transcript.",
     ),
     Page(
         "overlays",
         "Manage overlays",
-        "Import, export, change, retire, move, copy, delete, and archive overlays.",
+        "Import, export, change, or delete overlays.",
     ),
     Page(
         "overlays/import-export",
-        "Import, export, change, or retire an overlay",
+        "Import, export, change, or delete an overlay",
         "Bring in an exported overlay, or use the Overlay Settings menu in the editor.",
-        needs_review=True,
-    ),
-    Page(
-        "overlays/move-copy-delete",
-        "Move, copy, delete, or archive an overlay",
-        "Tidy up overlays, videos, and playlists you no longer need.",
         needs_review=True,
     ),
     Page(

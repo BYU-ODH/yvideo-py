@@ -10,7 +10,7 @@ copyrighted, violent, or explicit content means the bottom-right of the subject 
 Nothing had been imported from the legacy server before the conversion landed, so these tests
 guard the path rather than describing damage already in the database.
 
-The other cases here are legacy quirks that the invariants added in migration 0004 turned into
+The other cases here are legacy quirks that the blur invariants turned into
 hard failures or dead ends: arbitrary keys mean two keyframes can share a time (now a unique
 index), `position: {}` was a legitimate legacy state for a censor created from the timeline
 (now a blur that cannot render and, since the editor has no create-a-region gesture, cannot be
@@ -22,8 +22,8 @@ import json
 
 from django.test import TestCase
 
-from core.factories import AnnotationSetFactory
 from core.factories import ContentFactory
+from core.factories import OverlayFactory
 from core.legacy_migration.annotations import import_annotations
 from core.models import BlankAnnotation
 from core.models import BlurAnnotation
@@ -45,9 +45,7 @@ def _censor(position, start=2.0, end=6.0):
 
 class LegacyCensorImportTests(TestCase):
     def _import(self, *legacy_events):
-        import_annotations(
-            AnnotationSetFactory(), ContentFactory(), list(legacy_events), []
-        )
+        import_annotations(OverlayFactory(), ContentFactory(), list(legacy_events), [])
         return BlurAnnotation.objects.get()
 
     def _stored(self, blur):
@@ -102,12 +100,12 @@ class LegacyCensorImportTests(TestCase):
         self.assertEqual(stored.x, 27.77)
         self.assertEqual(stored.y, 33.33)
 
-    # --- legacy quirks the 0004 invariants made load-bearing -----------------
+    # --- legacy quirks the blur invariants made load-bearing -----------------
 
     def test_two_keyframes_at_the_same_time_do_not_abort_the_import(self):
         """Legacy keys are arbitrary ids, so nothing stopped two sharing a time.
 
-        The unique (blur_annotation, time) index added in migration 0004 turns that into an
+        The unique (blur_annotation, time) index turns that into an
         IntegrityError, which would abort the whole import.
 
         The duplicated time is deliberately not the earliest, so collapsing it is the only thing
@@ -191,11 +189,7 @@ class LegacyCensorImportTests(TestCase):
         self.assertEqual([p.time for p in blur.blur_anchor_points.all()], [2.0])
 
     def test_only_the_latest_keyframe_before_the_start_survives(self):
-        """That one is the geometry showing when the censor begins; earlier ones are history.
-
-        Matches what migration 0004 did to blurs imported before this conversion existed, so a
-        re-import cannot produce data the migration would have cleaned up.
-        """
+        """That one is the geometry showing when the censor begins; earlier ones are history."""
         blur = self._import(
             _censor(
                 {
@@ -224,9 +218,9 @@ class LegacyCensorImportTests(TestCase):
 
 class LegacyAnnotationImportTests(TestCase):
     def test_each_supported_legacy_type_is_imported(self):
-        annotation_set = AnnotationSetFactory()
+        overlay = OverlayFactory()
         legacy_annotations = [
-            {"type": "Pause", "layer": 0, "start": 5, "message": "stop here"},
+            {"type": "Pause", "layer": 0, "start": 5},
             {"type": "Skip", "layer": 0, "start": 1, "end": 2},
             {"type": "Mute", "layer": 1, "start": 3, "end": 4},
             {"type": "Blank", "layer": 1, "start": 6, "end": 7},
@@ -241,42 +235,36 @@ class LegacyAnnotationImportTests(TestCase):
             {"type": "Mystery", "layer": 9, "start": 0, "end": 1},
         ]
 
-        import_annotations(annotation_set, ContentFactory(), legacy_annotations, [])
+        import_annotations(overlay, ContentFactory(), legacy_annotations, [])
 
-        pause = PauseAnnotation.objects.get(track__annotation_set=annotation_set)
+        pause = PauseAnnotation.objects.get(track__overlay=overlay)
         self.assertEqual(pause.start_time, 5.0)
         self.assertEqual(pause.end_time, 5.0)
-        self.assertEqual(pause.message, "stop here")
         for model in (SkipAnnotation, MuteAnnotation, BlankAnnotation):
-            self.assertEqual(
-                model.objects.filter(track__annotation_set=annotation_set).count(), 1
-            )
-        comment = CommentAnnotation.objects.get(track__annotation_set=annotation_set)
+            self.assertEqual(model.objects.filter(track__overlay=overlay).count(), 1)
+        comment = CommentAnnotation.objects.get(track__overlay=overlay)
         self.assertEqual(
             (comment.text, comment.x, comment.y, comment.width),
             ("look here", 30.0, 40.0, 70.0),
         )
         # The unrecognized "Mystery" event must not leave an empty track behind.
-        self.assertEqual(annotation_set.tracks.count(), 2)
+        self.assertEqual(overlay.tracks.count(), 2)
 
     def test_tracks_are_numbered_without_gaps(self):
-        annotation_set = AnnotationSetFactory()
+        overlay = OverlayFactory()
         legacy_annotations = [
             {"type": "Skip", "layer": 5, "start": 1, "end": 2},
             {"type": "Mute", "layer": 2, "start": 3, "end": 4},
         ]
 
         import_annotations(
-            annotation_set,
+            overlay,
             ContentFactory(),
             legacy_annotations,
             [{"title": "Intro", "start": 1, "end": 3}],
         )
 
         self.assertEqual(
-            [
-                (track.name, track.stack_position)
-                for track in annotation_set.get_tracks()
-            ],
+            [(track.name, track.stack_position) for track in overlay.get_tracks()],
             [("Imported Layer 2", 0), ("Imported Layer 5", 1), ("Imported Clips", 2)],
         )

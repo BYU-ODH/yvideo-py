@@ -69,7 +69,7 @@ class _VideoTagParser(HTMLParser):
 
 
 class InlinePlaybackAttributeTests(SimpleTestCase):
-    """The <video> attributes that stop iOS taking playback away from our annotation overlay.
+    """The <video> attributes that stop iOS taking playback away from our annotation box.
 
     Without `playsinline`, iOS hands playback to the OS fullscreen player, where
     `#annotation-box` is not composited - so blur annotations silently do not apply. Blurs cover

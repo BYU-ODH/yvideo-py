@@ -7,7 +7,7 @@ annotations on `seeked`, BlurEditor's rig and active-point highlight track `time
 and flush a pending nudge on `seeking`, and the editor's comment rig and scrubber use the same
 pair.
 
-Without it, scrubbing a paused YouTube video left every overlay painted for the time the playhead
+Without it, scrubbing a paused YouTube video left every blur painted for the time the playhead
 used to be at. That is not a cosmetic bug: the blur box an instructor then drags is drawn for the
 wrong frame, so the position that gets stored describes a moment nobody was looking at.
 
@@ -60,11 +60,11 @@ def _load_blur(page):
         }""",
         BLUR,
     )
-    page.wait_for_selector("#blur-overlay-1", state="attached")
+    page.wait_for_selector("#blur-mask-1", state="attached")
 
 
-def _overlay_left(page):
-    return page.eval_on_selector("#blur-overlay-1", "el => parseFloat(el.style.left)")
+def _blur_mask_left(page):
+    return page.eval_on_selector("#blur-mask-1", "el => parseFloat(el.style.left)")
 
 
 def _pause_after_playing(page):
@@ -77,23 +77,23 @@ def _pause_after_playing(page):
     page.wait_for_function("() => document.querySelector('#video-player').paused")
 
 
-def test_blur_overlay_follows_a_paused_seek(
+def test_blur_mask_follows_a_paused_seek(
     fake_youtube, live_server, youtube_content, page
 ):
-    _open_player(page, live_server, youtube_content("Paused Seek - Overlay"))
+    _open_player(page, live_server, youtube_content("Paused Seek - Blur"))
     _load_blur(page)
     _pause_after_playing(page)
 
-    before = _overlay_left(page)
+    before = _blur_mask_left(page)
     page.evaluate("(t) => window.videoPlayer.setCurrentTime(t)", SEEK_TO_SECONDS)
     page.wait_for_function(
         "(expected) => Math.abs(parseFloat("
-        "document.querySelector('#blur-overlay-1').style.left) - expected) < 2",
+        "document.querySelector('#blur-mask-1').style.left) - expected) < 2",
         arg=EXPECTED_LEFT_PERCENT,
         timeout=5000,
     )
 
-    after = _overlay_left(page)
+    after = _blur_mask_left(page)
     assert after != before
     assert after == pytest.approx(EXPECTED_LEFT_PERCENT, abs=2)
     assert page.evaluate("() => document.querySelector('#video-player').paused"), (
@@ -123,7 +123,7 @@ def test_a_paused_seek_emits_the_same_events_a_video_would(
     seen = page.evaluate("() => window.__seen")
     assert seen["seeking"] == 1
     assert seen["seeked"] == 1
-    # At least one, since the overlays repaint off timeupdate during the settle rather than only
+    # At least one, since the blurs repaint off timeupdate during the settle rather than only
     # once the seek completes.
     assert seen["timeupdate"] >= 1
     assert (

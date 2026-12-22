@@ -83,15 +83,32 @@
   background-color: black;
 }
 
+/* The space the picture may use. It fills the player when the player has a set height, and is
+   otherwise the picture's shape. --video-aspect is set by AnnotationPlayer. */
 .video-wrapper {
   position: relative;
 
+  container-type: size;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
   align-self: stretch;
 
+  aspect-ratio: var(--video-aspect, 16 / 9);
   min-width: 0;
-  height: 100%;
+  min-height: 0;
 
   transition: margin-right 0.3s ease;
+}
+
+/* The largest rectangle of the picture's shape that fits the wrapper. */
+.video-frame {
+  --blur-radius: 10cqh;
+
+  position: relative;
+  container-type: size;
+  aspect-ratio: var(--video-aspect, 16 / 9);
+  width: min(100cqw, 100cqh * (var(--video-aspect, 16 / 9)));
 }
 
 .video-title {
@@ -187,12 +204,34 @@
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: fill;
 }
 
 .annotation-player-container youtube-video {
   position: relative;
-  aspect-ratio: 16 / 9;
+}
+
+/* Audio has no picture to size the player by. The waveform stands in for it (until one
+   exists, a flat line does), with a band below it for captions so they never sit under
+   the controls. */
+.annotation-player-container[data-audio="true"] {
+  --audio-caption-band: 4.5rem;
+  --audio-controls-band: 0px;
+}
+
+.annotation-player-container[data-audio="true"][data-editor-mode="false"] {
+  --audio-controls-band: 4.5rem;
+}
+
+.annotation-player-container[data-audio="true"] video {
+  background:
+    var(--waveform, linear-gradient(transparent calc(50% - 1px), #8fb3dc calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)))
+    center top 1rem / 100% calc(100% - var(--audio-caption-band) - var(--audio-controls-band) - 1rem) no-repeat,
+    #111;
+}
+
+.annotation-player-container[data-audio="true"][data-editor-mode="false"] video {
+  min-height: calc(10rem + var(--audio-caption-band) + var(--audio-controls-band));
 }
 
 .annotation-player-container youtube-video > * {
@@ -204,14 +243,79 @@
   border: 0;
 }
 
-.annotation-player-container video.blanked,
-.annotation-player-container youtube-video.blanked {
-  filter: brightness(0);
+.annotation-player-container youtube-video > track {
+  display: none;
+}
+
+.caption-layer {
+  pointer-events: none;
+
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+
+  padding-bottom: 5%;
+}
+
+.caption-layer > div {
+  max-width: 90%;
+  padding: 0.1em 0.4em;
+
+  font-size: 5cqh;
+  color: #fff;
+  text-align: center;
+  white-space: pre-line;
+
+  background: rgb(0 0 0 / 80%);
+}
+
+/* A <video> draws its own captions, which a blank blacks out with the picture. */
+.annotation-player-container video + .caption-layer {
+  position: absolute;
+  inset: 0;
+}
+
+.annotation-player-container:not([data-audio="true"]) video:not(.blanked) + .caption-layer {
+  display: none;
+}
+
+/* The browser sizes its own captions by the player's height, which is unreadably small for
+   audio, so the caption layer draws them in the caption band instead. */
+.annotation-player-container[data-audio="true"] video::cue {
+  color: transparent;
+  text-shadow: none;
+  background: transparent;
+}
+
+/* Safari still draws a dark backdrop behind invisible cues, so hide its caption box outright. */
+.annotation-player-container[data-audio="true"] video::-webkit-media-text-track-container {
+  display: none;
+}
+
+.annotation-player-container[data-audio="true"] video + .caption-layer {
+  padding-bottom: calc(var(--audio-controls-band) + 1rem);
+}
+
+.annotation-player-container[data-audio="true"] .caption-layer > div {
+  font-size: 2rem;
 }
 
 .annotation-player-container video.screen-blurred,
 .annotation-player-container youtube-video.screen-blurred {
   filter: blur(var(--blur-radius, 80px));
+}
+
+/* After the blur so a blank wins where the two overlap. The caption layer is left unfiltered so
+   subtitles stay readable over a blank. */
+.annotation-player-container video.blanked,
+.annotation-player-container youtube-video.blanked > iframe {
+  filter: brightness(0);
+}
+
+.annotation-player-container youtube-video.blanked {
+  filter: none;
 }
 
 .youtube-video-error {
@@ -266,20 +370,14 @@
   opacity: 0;
 }
 
+/* Keeps the editor's controls right under the picture instead of at the bottom of the player. */
 .annotation-player-container[data-editor-mode="true"] .video-wrapper {
-  display: flex;
-  flex-direction: column;
-}
-
-.annotation-player-container[data-editor-mode="true"] .video-wrapper video,
-.annotation-player-container[data-editor-mode="true"] .video-wrapper youtube-video {
-  flex: 1;
-  height: auto;
-  min-height: 0;
+  flex: 0 1 auto;
 }
 
 .annotation-player-container[data-editor-mode="true"] .video-controls {
   position: static;
+  align-self: stretch;
   margin: 0 12px;
 }
 
@@ -297,14 +395,6 @@
 
 .annotation-box .comment-text-box {
   z-index: 2;
-}
-
-.annotation-box .blur.black {
-  background-color: black;
-}
-
-.annotation-box .blur.red {
-  background-color: red;
 }
 
 .annotation-box .blur-position.blur {

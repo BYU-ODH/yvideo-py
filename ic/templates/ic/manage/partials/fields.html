@@ -1,0 +1,11 @@
+{% if form.non_field_errors %}
+    <div class="intake-approval-alert" role="alert">{{ form.non_field_errors|join:" " }}</div>
+{% endif %}
+{% for field in form %}
+    {% if field.name != "acknowledged_compliance" and field.name != "acknowledged_fair_use_limitation" %}
+        {% include "ic/manage/partials/field.html" %}
+    {% endif %}
+{% endfor %}
+{% if form.acknowledged_compliance %}
+    {% include "core/partials/legal_compliance_checkboxes.html" %}
+{% endif %}

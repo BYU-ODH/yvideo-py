@@ -67,10 +67,15 @@ input, textarea, select, option, button {
     font-size: inherit;
 }
 
+html {
+    scroll-padding-top: var(--site-header-height, var(--header-height));
+}
+
+/* The sticky header stays pinned only while body is on screen, so body must grow with the page. */
 body {
     display: flex;
     flex-direction: column;
-    height: 100vh;
+    min-height: 100vh;
 }
 
 dialog {
@@ -95,18 +100,6 @@ dialog input, dialog select, dialog textarea {
 
 button:hover {
     cursor: pointer;
-}
-
-#yvideo-beta-banner {
-    top: 2rem;
-
-    width: 50rem;
-    margin: 0;
-    margin-right: auto;
-    margin-left: auto;
-    padding: 0.5rem;
-
-    box-shadow: 3px 3px 3px var(--box-shadow-color);
 }
 
 .text-edit-icon-button {
@@ -239,6 +232,12 @@ button:hover {
     color: var(--red);
 }
 
+.resource-intake-error-message {
+    max-width: 320px;
+    margin: 0.25rem 0 0;
+    color: var(--red);
+}
+
 .clips-only-warning {
     padding: 12px 16px;
     border: 1px solid var(--red);
@@ -269,6 +268,10 @@ button:hover {
     align-self: center;
 }
 
+.push-right {
+    margin-left: auto;
+}
+
 .row-flex {
     display: flex;
     flex-direction: row;
@@ -291,22 +294,15 @@ button:hover {
     row-gap: 1rem;
 }
 
+.column-flex-half-gap {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+}
+
 .column-flex-no-gap {
     display: flex;
     flex-direction: column;
-}
-
-.accordian-folded {
-    overflow: hidden;
-
-    height: 0;
-    margin: 0 !important; /* eslint-disable-line css/no-important */
-    padding: 0 !important; /* eslint-disable-line css/no-important */
-    border: none !important; /* eslint-disable-line css/no-important */
-}
-
-.turned {
-    transform: rotate(180deg);
 }
 
 .hidden {
@@ -350,7 +346,7 @@ button:hover {
 /* Django messages */
 #django-messages-container {
     position: fixed;
-    z-index: 10;
+    z-index: 101;
     top: 4rem;
     right: 4rem;
 
@@ -556,22 +552,6 @@ button:hover {
     background-color: inherit;
 }
 
-/* Video Overlay and Blank Screen */
-.video-overlay {
-    position: absolute;
-    z-index: 10;
-    top: 0;
-
-    width: 100%;
-    height: 100%;
-
-    background-color: transparent;
-}
-
-.video-overlay.blank {
-    background-color: black;
-}
-
 /* Play Button (before video starts) */
 .play-button {
     cursor: pointer;
@@ -732,81 +712,6 @@ button:hover {
     background: var(--red);
 }
 
-/* Pause and Alert Messages */
-.pause-message {
-    cursor: pointer;
-
-    position: absolute;
-    z-index: 10000;
-    top: 15%;
-    left: 5%;
-
-    display: block;
-
-    width: 90%;
-    height: 50%;
-    padding: 1%;
-    border: 1px solid var(--deep-blue);
-    border-radius: 1px;
-
-    font-size: 1.5rem;
-
-    visibility: hidden;
-    background-color: rgb(241 241 244 / 79%);
-}
-
-.pause-message button {
-    cursor: pointer;
-
-    position: absolute;
-    top: 90%;
-    left: 90%;
-
-    display: inline-block;
-
-    border: none;
-
-    font-size: 1.5rem;
-
-    background: transparent;
-}
-
-.alert-message {
-    cursor: pointer;
-
-    position: absolute;
-    z-index: 10000;
-    top: 40%;
-    left: 30%;
-
-    width: 30%;
-    height: 15%;
-    padding: 2vh;
-    border: 1px solid white;
-    border-radius: 1px;
-
-    font-size: 1.5rem;
-
-    visibility: hidden;
-    background-color: rgb(241 241 244 / 80%);
-}
-
-.alert-message button {
-    cursor: pointer;
-
-    position: absolute;
-    top: 80%;
-    left: 80%;
-
-    display: inline-block;
-
-    border: none;
-
-    font-size: 1rem;
-
-    background: transparent;
-}
-
 /* Transcript Sidebar */
 .transcript-sidebar {
     overflow-y: auto;
@@ -828,9 +733,6 @@ button:hover {
 
 /* Navigation bar */
 .navbar {
-    position: relative;
-    z-index: 1;
-
     display: grid;
     grid-template-columns: auto 1fr auto;
     column-gap: 1rem;
@@ -840,8 +742,6 @@ button:hover {
     padding: 1rem 1.25rem 1rem 1rem;
 
     color: black;
-
-    box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
 .navbar a,
@@ -922,9 +822,13 @@ button:hover {
     color: var(--grey);
 }
 
-/* Prefixed with .navbar to beat `.navbar a` on specificity rather than source order. */
-.navbar .breadcrumb-item a {
+.breadcrumb-item a {
     color: var(--dark-grey);
+    text-decoration: none;
+}
+
+.breadcrumb-item a:hover {
+    text-decoration: underline;
 }
 
 /* The li is a flex container, so its text-overflow never reaches these children. */
@@ -947,8 +851,6 @@ button:hover {
 }
 
 .sidebar-toggle {
-    cursor: pointer;
-
     z-index: 1001;
     right: 0;
 
@@ -956,10 +858,14 @@ button:hover {
     flex-direction: column;
     flex-shrink: 0;
     justify-content: center;
+}
 
+/* Sharing one box keeps the sidebar's X exactly on the hamburger it replaces. */
+.sidebar-toggle,
+#sidebar-close {
+    cursor: pointer;
     padding: 0.5rem 0.15rem 0.5rem 0.65rem;
     border: none;
-
     background: none;
 }
 
@@ -1019,7 +925,10 @@ button:hover {
     left: calc(100% - var(--side-bar-width));
     transform: translateX(1000%);
 
+    overflow-y: auto;
+
     width: var(--side-bar-width);
+    max-height: 100dvh;
     padding: 1rem;
 
     background-color: white;
@@ -1046,10 +955,36 @@ button:hover {
     background: none;
 }
 
+/* The size of the hamburger's bars, so both icons fill the same box. */
 #sidebar-close {
     position: absolute;
-    top: 1rem;
-    right: 1rem;
+
+    display: grid;
+    place-items: center;
+
+    box-sizing: content-box;
+    width: 25px;
+    height: 17px;
+}
+
+#sidebar-close::before,
+#sidebar-close::after {
+    content: "";
+
+    grid-area: 1 / 1;
+
+    width: 25px;
+    height: 0;
+    border-top: 3px solid black;
+    border-radius: 2px;
+}
+
+#sidebar-close::before {
+    transform: rotate(45deg);
+}
+
+#sidebar-close::after {
+    transform: rotate(-45deg);
 }
 
 .main-content {
@@ -1115,9 +1050,9 @@ button:hover {
     gap: 30px;
 }
 
-.landing-page-playlist-list, .playlist-video-page {
+.landing-page-playlist-list, .standard-page-layout {
     max-width: 1200px;
-    margin: 40px auto 0;
+    margin: 0 auto;
     padding: 0 clamp(16px, 5vw, 80px);
 }
 
@@ -1150,34 +1085,60 @@ button:hover {
 .search-wrapper {
     display: flex;
     flex-direction: row;
+    column-gap: 1rem;
     align-items: center;
-    justify-content: space-between;
 
     width: 300px;
     max-width: 300px;
-    padding: 0.3rem 0.75rem;
+    padding: 0.5rem 1rem;
     border-radius: 30px;
 
     background-color: #e0e0e0;
 }
 
-.search-icon {
+.search-wrapper input {
+    flex: 1;
+
+    padding: 10px 5px;
+    border: none;
+    border-bottom: 1px solid var(--box-shadow-color);
+
+    font-size: 0.9rem;
+    font-weight: bold;
+
+    background-color: transparent;
+}
+
+.search-wrapper label,
+.search-clear-button {
     cursor: pointer;
 
-    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 
+    padding: 0.2rem;
+    border: 2px solid transparent;
+    border-radius: 8px;
+}
+
+.search-clear-button {
+    display: none;
+    background-color: transparent;
+}
+
+.search-wrapper input:not(:placeholder-shown) ~ label {
+    display: none;
+}
+
+.search-wrapper input:not(:placeholder-shown) ~ .search-clear-button {
+    display: flex;
+}
+
+.search-icon {
     width: 1.25rem;
     height: 1.25rem;
-
     opacity: 0.6;
-}
-
-.course-header {
-    padding: 0 0.5rem;
-}
-
-.course-playlists-list {
-    border-left: 1px solid lightgrey;
 }
 
 /* Left side (sidebar) */
@@ -1266,29 +1227,11 @@ button:hover {
     transform: rotate(180deg);
 }
 
-#content-settings {
-    display: flex;
-    flex-direction: column;
-
-    padding: 1rem;
-    border: 1px solid #00000025;
-    border-radius: 1rem;
-}
-
-#playlist-name-wrapper {
+#playlist-name-wrapper, #content-name-wrapper {
     display: flex;
     flex-direction: row;
     column-gap: 1rem;
     align-items: center;
-}
-
-#content-settings form {
-    align-items: flex-start;
-}
-
-/* playlist course assignment and collaborator panels */
-.playlist-editing-modal {
-    max-width: 40rem;
 }
 
 .playlist-field-wrapper ul {
@@ -1297,22 +1240,171 @@ button:hover {
 
 #assign-courses-fields-list,
 #edit-courses-fields-list {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.75rem 0.5rem;
+    align-items: center;
+
     margin-bottom: 1rem;
 }
 
-#assigned-courses {
+/* Flatten each field's wrapper so every label and input share one grid. */
+:is(#assign-courses-fields-list, #edit-courses-fields-list) > .playlist-field-wrapper {
+    display: contents;
+}
+
+:is(#assign-courses-fields-list, #edit-courses-fields-list) :is(.errorlist, .playlist-field-helptext) {
+    grid-column: 2;
+    margin: 0;
+}
+
+#publishing-details {
+    display: flex;
+    column-gap: 0.5rem;
+    align-items: flex-start;
     margin-top: 1rem;
 }
 
-#assigned-courses, #assigned-courses-list, #assigned-individuals, #assigned-individuals-list, #assigned-collaborators, #assigned-collaborators-list {
+#publishing-details > .column-flex {
+    flex: 1;
+    min-width: 0;
+}
+
+.empty-assignment-message {
+    color: var(--dark-grey);
+}
+
+#playlist-semester-picker {
+    position: relative;
+
+    display: flex;
+    column-gap: 0.4rem;
+    align-items: center;
+
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--grey);
+    border-radius: 8px;
+
+    background-color: white;
+}
+
+#playlist-semester-picker span {
+    white-space: nowrap;
+}
+
+#playlist-semester-picker img {
+    width: 0.75rem;
+}
+
+#playlist-semester-picker:hover {
+    background-color: #d9d9d9;
+}
+
+#playlist-semester-picker:has(select:focus-visible) {
+    outline: 2px solid black;
+}
+
+#playlist-semester-selector {
+    cursor: pointer;
+
+    position: absolute;
+    inset: 0;
+
+    width: 100%;
+    height: 100%;
+
+    opacity: 0;
+}
+
+/* Shared by the course rows and their column headings so the columns line up. */
+.publishing-course-columns {
+    display: grid;
+    grid-template-columns: 6rem 1fr 1.8rem;
+    column-gap: 0.5rem;
+    align-items: center;
+}
+
+.publishing-course-columns p {
+    margin: 0;
+}
+
+#publishing-details .publishing-course-columns, #publishing-details .assigned-member {
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+}
+
+#publishing-details .semester-course, #publishing-details .assigned-member {
+    background-color: #d9d9d9;
+}
+
+#publishing-details .assigned-member .playlist-assignment-item-lead-p,
+#publishing-details .assigned-member .assigned-course-buttons {
+    margin: 0;
+}
+
+/* Clicking anywhere on a course row opens its edit dialog. */
+.semester-course {
+    position: relative;
+}
+
+.edit-course-button {
+    cursor: pointer;
+
+    justify-self: start;
+
+    padding: 0;
+    border: none;
+
+    font-size: 1rem;
+
+    background: none;
+}
+
+.edit-course-button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+}
+
+.edit-course-button:hover::after, .edit-course-button:focus-visible::after {
+    outline: 2px solid black;
+}
+
+.edit-course-button:focus-visible {
+    outline: none;
+}
+
+.semester-course .assigned-course-delete {
+    position: relative;
+}
+
+#assigned-students {
+    margin-top: 1rem;
+}
+
+#assigned-students p {
+    margin: 0;
+}
+
+.assignment-search-input {
+    width: 100%;
+    padding: 0.4rem;
+    border: 1px solid var(--grey);
+    border-radius: 4px;
+
+    font-size: 1rem;
+}
+
+.assignment-search-results:empty {
+    border: none;
+}
+
+#assigned-courses, #assigned-courses-list, #assigned-students, #assigned-students-list, #assigned-collaborators, #assigned-collaborators-list {
     display: flex;
     flex-direction: column;
     row-gap: 0.75rem;
 }
 
-#assigned-collaborators {
-    margin-bottom: 1rem;
-}
 
 .playlist-assignment-category-header, .playlist-assignment-item-lead-p {
     margin-left: 10px;
@@ -1323,40 +1415,16 @@ button:hover {
     margin-bottom: 0;
 }
 
-.semester-course, .assigned-individual, .assigned-collaborator {
+.semester-course, .assigned-member, .assigned-collaborator {
     padding-top: 5px;
     padding-bottom: 5px;
     border-radius: 8px;
     background-color: var(--selectable-grey);
 }
 
-.assigned-individual p, .assigned-collaborator p {
+.assigned-member p, .assigned-collaborator p {
     margin-top: 0;
     margin-bottom: 0;
-}
-
-.pnc-section-header {
-    margin-top: 0;
-    margin-bottom: 0;
-    font-weight: bold;
-}
-
-#pnc-courses-header, .semester-course {
-    display: flex;
-    flex-direction: row;
-}
-
-.course-title, .course-sections {
-    margin-top: auto;
-    margin-bottom: auto;
-}
-
-.course-title {
-    width: 7rem;
-}
-
-.course-sections {
-    flex: 1;
 }
 
 .assigned-course-buttons {
@@ -1388,7 +1456,10 @@ button:hover {
     background-color: inherit;
 }
 
-.assigned-playlist-button:hover {
+.assigned-playlist-button:hover,
+.search-wrapper label:hover,
+.search-clear-button:hover,
+.search-clear-button:focus-visible {
     border: 2px solid black;
 }
 
@@ -1402,18 +1473,7 @@ button:hover {
 }
 
 .playlist-assignment-button {
-    align-self: center;
-}
-
-dialog .assignment-search-input:focus {
-    outline: none;
-}
-
-dialog .assignment-search-input {
-    width: 100%;
-    border: none;
-    border-bottom: 2px solid var(--medium-blue);
-    border-radius: 0;
+    align-self: flex-start;
 }
 
 .assignment-search-results {
@@ -1487,20 +1547,24 @@ dialog .assignment-search-input {
 }
 
 #playlist-content {
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    row-gap: 2rem;
-
+    row-gap: 0.75rem;
     padding: 0 2rem;
+}
+
+#playlist-content > header :is(h2, h3), #playlist-videos-header h2 {
+    margin: 0;
+}
+
+#playlist-videos-header {
+    column-gap: 1.5rem;
+    align-items: center;
 }
 
 #playlist-lower-content {
     column-gap: 2rem;
-}
-
-#playlist-lower-content h2 {
-    margin: 0;
+    padding-bottom: 1rem;
 }
 
 #playlist-videos-content {
@@ -1539,10 +1603,15 @@ dialog .assignment-search-input {
     display: flex;
     flex-direction: row;
     column-gap: 1rem;
+    align-items: center;
 }
 
-.playlist-settings-card-header h3, .playlist-settings-card-header p {
+.playlist-settings-card-header h3, .playlist-settings-card-header p:not(.info-popover p) {
     margin: 0;
+}
+
+.playlist-settings-card-header .label-with-info {
+    font-weight: normal;
 }
 
 .playlist-settings-card-header h3 {
@@ -1608,7 +1677,16 @@ dialog .assignment-search-input {
 
 /* Header */
 .site-header {
+    position: sticky;
+    z-index: 100;
+    top: 0;
+
+    flex-shrink: 0;
+
     min-height: var(--header-height);
+
+    background-color: white;
+    box-shadow: 0 4px 6px -4px var(--box-shadow-color);
 }
 
 .navbar-start {
@@ -1621,14 +1699,39 @@ dialog .assignment-search-input {
     min-width: 0;
 }
 
-.navbar-center {
+.navbar-links {
     display: flex;
     grid-column: 2;
     grid-row: 1;
-    justify-content: center;
-    justify-self: center;
+    column-gap: 2rem;
 
-    min-width: 0;
+    margin: 0 0 0 1rem;
+    padding: 0;
+
+    font-size: 1.1rem;
+    list-style: none;
+}
+
+.navbar-links [aria-current="page"] {
+    color: var(--dark-primary-blue);
+    text-decoration: underline;
+}
+
+.subnav {
+    display: flex;
+    column-gap: 1rem;
+    align-items: center;
+    padding: 0 1.25rem 0.75rem 1rem;
+}
+
+.subnav:not(:has(*)) {
+    display: none;
+}
+
+/* Pushes the spoof controls to the right whether or not there are breadcrumbs. */
+.subnav #spoof-warning,
+.subnav .spoof-form {
+    margin-left: auto;
 }
 
 .navbar-brand {
@@ -1657,16 +1760,37 @@ dialog .assignment-search-input {
 
 /* resource content intake styles */
 
+.request-table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.5rem 0 1.5rem;
+}
+
+.request-table th,
+.request-table td {
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.request-table th {
+    border-bottom: 2px solid var(--dark-grey);
+}
+
+.request-table tbody tr {
+    background-color: white;
+}
+
+.request-table tbody tr:nth-child(even) {
+    background-color: var(--selectable-grey);
+}
+
 #resource-intake-details > summary {
     cursor: pointer;
 }
 
 #resource-intake-details > summary > h3 {
     display: inline;
-}
-
-#resource-access-form:has(.resource-intake-choice-set input:not(:checked)) #resource-search-results {
-    opacity: 0.6;
 }
 
 #resource-intake-form-wrapper {
@@ -1707,25 +1831,50 @@ dialog .assignment-search-input {
     flex-direction: column;
 }
 
+.resource-intake-form-group[hidden] {
+    display: none;
+}
+
 .resource-intake-form-group input,
+.resource-intake-form-group select,
 #resource-search-input {
-    width: 100%;
     max-width: 320px;
     height: 36px;
     padding: 0 10px;
+}
+
+.resource-intake-form-group input,
+.resource-intake-form-group select,
+.resource-intake-form-group textarea,
+#resource-search-input {
+    width: 100%;
     border: 1px solid #00000075;
     border-radius: 4px;
-
     font-size: 1rem;
+}
+
+.resource-intake-form-group textarea {
+    max-width: 660px;
+    padding: 8px 10px;
 }
 
 .resource-intake-form-group input[type="date"]::-webkit-calendar-picker-indicator {
     cursor: pointer;
 }
 
+/* Filling column by column keeps tab order down the left column first,
+   while shared rows keep the two columns' fields lined up. */
 .resource-intake-group-set {
-    flex-wrap: wrap;
-    gap: 1.5rem 60px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(4, auto);
+    gap: 1rem 60px;
+}
+
+/* Matches the info button's height so every label in the grid is the same
+   height and the inputs line up across columns. */
+.resource-intake-group-set .resource-intake-form-group > label {
+    line-height: 24px;
 }
 
 .resource-intake-choice-set {
@@ -1871,9 +2020,15 @@ dialog .assignment-search-input {
 
 /* Video Page */
 #modal-resource-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 320px));
-    gap: 30px;
+    column-width: 280px;
+    column-gap: 30px;
+    padding: 0.5rem 0;
+}
+
+#modal-resource-list .resource-details {
+    break-inside: avoid;
+    max-width: 320px;
+    margin-bottom: 30px;
 }
 
 .video-item-title {
@@ -1905,7 +2060,7 @@ dialog .assignment-search-input {
 }
 
 #playlist-video-list .copy-video-link-button,
-#playlist-video-list .setting-toggle {
+.setting-toggle {
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -1932,7 +2087,7 @@ dialog .assignment-search-input {
     border-color: black;
 }
 
-#playlist-video-list .setting-toggle {
+.setting-toggle {
     gap: 1rem;
     border-radius: 4px;
     white-space: nowrap;
@@ -1942,7 +2097,7 @@ dialog .assignment-search-input {
     width: 6rem;
 }
 
-#playlist-video-list .setting-toggle-track {
+.setting-toggle-track {
     position: relative;
 
     display: block;
@@ -1956,15 +2111,15 @@ dialog .assignment-search-input {
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%);
 }
 
-#playlist-video-list .setting-toggle:hover .setting-toggle-track {
+.setting-toggle:hover .setting-toggle-track {
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%), 0 3px 5px 0 #00000050;
 }
 
-#playlist-video-list .setting-toggle:focus-visible .setting-toggle-track {
+.setting-toggle:focus-visible .setting-toggle-track {
     box-shadow: none;
 }
 
-#playlist-video-list .setting-toggle-peg {
+.setting-toggle-peg {
     position: absolute;
     top: 0.125rem;
     left: 0.125rem;
@@ -1980,25 +2135,25 @@ dialog .assignment-search-input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #playlist-video-list .setting-toggle-peg {
+    .setting-toggle-peg {
         transition: none;
     }
 }
 
-#playlist-video-list .setting-toggle[aria-checked="true"] .setting-toggle-track {
+.setting-toggle[aria-checked="true"] .setting-toggle-track {
     background-color: var(--primary-blue);
 }
 
-#playlist-video-list .setting-toggle[aria-checked="true"] .setting-toggle-peg {
+.setting-toggle[aria-checked="true"] .setting-toggle-peg {
     transform: translateX(2rem);
 }
 
-#playlist-video-list .setting-toggle[aria-busy="true"] {
+.setting-toggle[aria-busy="true"] {
     cursor: progress;
 }
 
 #playlist-video-list .copy-video-link-button:focus-visible,
-#playlist-video-list .setting-toggle:focus-visible {
+.setting-toggle:focus-visible {
     outline: 2px solid var(--medium-blue);
     outline-offset: 3px;
 }
@@ -2045,23 +2200,15 @@ dialog .assignment-search-input {
     margin-top: 0;
 }
 
-.list-search-input {
-    flex: 1;
-
-    width: 100%;
-    padding: 10px;
-    border: none;
-
-    font-size: 0.9rem;
-
-    background-color: transparent;
-}
-
 .user-view-modal {
     padding: 0;
     border: 2px solid var(--primary-blue);
     background: white;
     box-shadow: 3px 6px 10px #00000050;
+}
+
+.narrow-modal {
+    max-width: min(40rem, 90vw);
 }
 
 .user-view-modal::backdrop {
@@ -2100,22 +2247,55 @@ dialog .assignment-search-input {
     margin: 0;
 }
 
-.subtitles-overlay.empty h3 {
-    background-color: transparent;
-}
-
-#content-details-header h3,
-#content-settings h3 {
-    margin: 0;
+.user-view-modal-title {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    justify-content: center;
 }
 
 .user-view-modal-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
     padding: 2rem;
 }
 
 #select-resource-dialog .user-view-modal-body {
     overflow-y: auto;
     max-height: 70vh;
+    padding-top: 0;
+}
+
+.user-view-modal.dark-mode .user-view-modal-header {
+    background-color: var(--deep-blue);
+}
+
+.user-view-modal.dark-mode .user-view-modal-header-end img {
+    filter: invert(1);
+}
+
+.user-view-modal.dark-mode input, .user-view-modal.dark-mode select, .user-view-modal.dark-mode textarea {
+    color: var(--dark-mode-text-color);
+    background-color: var(--dark-mode-background-light);
+}
+
+#select-resource-dialog .resource-search-bar {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+
+    margin: 0 -2rem;
+    padding: 2rem 2rem 1.5rem;
+
+    background: white;
+}
+
+#select-resource-dialog .list-search-input {
+    border: none;
+    border-bottom: 1px solid var(--box-shadow-color);
+    border-radius: 0;
+    background-color: transparent;
 }
 
 .content-form-group {
@@ -2124,15 +2304,8 @@ dialog .assignment-search-input {
     row-gap: 0.35rem;
 }
 
-.content-settings-form-group {
-    display: flex;
-    gap: 0.35rem 0.5rem;
-}
-
-.content-form-group label,
-.content-settings-form-group label {
-    display: block;
-    font-weight: 500;
+.content-settings-form-group p {
+    margin: 0;
 }
 
 .label-with-info {
@@ -2191,8 +2364,233 @@ dialog .assignment-search-input {
     box-shadow: 3px 6px 10px #00000050;
 }
 
-.content-form-group.clips-only-invalid label,
-.content-settings-form-group.clips-only-invalid label {
+/* Several rows share one popover, so it anchors to whichever button opened it,
+   and these buttons leave the shared anchor name to the page's other info button. */
+.pending-info-button {
+    anchor-name: none;  /* eslint-disable-line css/use-baseline */
+}
+
+.pending-info-popover {
+    position-anchor: auto;  /* eslint-disable-line css/use-baseline */
+}
+
+/* new resource request approval */
+.intake-approval-page {
+    max-width: 48rem;
+}
+
+#intake-approval-form h3 {
+    margin: 0 0 0.5rem;
+}
+
+.intake-approval-summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0;
+}
+
+.intake-approval-summary dt {
+    font-weight: 600;
+}
+
+.intake-approval-summary dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.intake-approval-step {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+
+    margin: 0;
+    padding: 0.75rem 1rem 1rem;
+    border: 1px solid var(--light-grey);
+    border-radius: var(--basic-border-radius);
+}
+
+.intake-approval-step > legend {
+    padding: 0 0.25rem;
+    font-weight: 600;
+}
+
+.intake-approval-step p {
+    margin: 0;
+}
+
+.intake-approval-details {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+
+    margin: 0 0 0 1.75rem;
+    padding: 0;
+    border: none;
+}
+
+.intake-approval-nested {
+    margin-left: 0;
+}
+
+.intake-approval-group {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.intake-approval-group > legend {
+    margin-bottom: 0.25rem;
+    padding: 0;
+    font-weight: 600;
+}
+
+.intake-approval-details[hidden],
+.intake-approval-choice[hidden] {
+    display: none;
+}
+
+.intake-approval-field {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.25rem;
+}
+
+.intake-approval-step input:not([type="checkbox"], [type="radio"]),
+.intake-approval-step select {
+    max-width: 320px;
+}
+
+.intake-approval-choice {
+    display: flex;
+    column-gap: 0.5rem;
+    align-items: flex-start;
+}
+
+.intake-approval-choice input {
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+}
+
+.intake-approval-choice > span {
+    display: flex;
+    flex-direction: column;
+}
+
+.intake-approval-meta {
+    font-size: 0.9rem;
+    color: var(--darker-grey);
+}
+
+.intake-approval-alert {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--red);
+    border-radius: 6px;
+
+    color: var(--dark-red);
+
+    background-color: var(--pale-red);
+}
+
+.intake-approval-notice {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--primary-blue);
+    border-radius: 6px;
+}
+
+#intake-approval-form .errorlist {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: var(--red);
+}
+
+/* content styles */
+#content-details-video-player, .player-page {
+    width: min(100%, max(48vw, 40rem));
+    margin: 0 auto;
+}
+
+.player-page {
+    --player-page-top: clamp(1rem, 5vw, 5rem);
+
+    /* Keeps the picture and its controls in the window, with room for a one-line title below. */
+    --player-max-height: calc(100dvh - var(--site-header-height, var(--header-height)) - var(--player-page-top) - 3.25rem);
+
+    margin-top: var(--player-page-top);
+}
+
+.player-page > .annotation-player-container:not(:fullscreen, .viewport-fullscreen) > .video-wrapper {  /* eslint-disable-line css/use-baseline */
+    max-height: var(--player-max-height);
+}
+
+@media (width <= 820px), (height <= 500px), (pointer: coarse) {
+    .player-page {
+        --player-max-height: none;
+
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+
+        /* Let the page scroll instead of collapsing the player in very short viewports. */
+        grid-template-rows: auto 1fr;
+
+        width: 100%;
+        height: calc(100dvh - var(--site-header-height, var(--header-height)));
+        margin: 0;
+        padding-top: 1rem;
+    }
+
+    .player-page > .annotation-player-container {
+        min-height: 0;
+        background-color: black;
+    }
+
+    .player-page .video-wrapper {
+        /* Stretch around the subtitle sidebar's margin instead of overflowing the player.
+        width:auto is explicitly needed here because mobile_styles.css sets .video-wrapper's width: 100%
+        and that doesn't work well for non mobile views */
+        width: auto;
+    }
+
+    .player-page > .video-title {
+        /* Keep this in the title row even when fullscreen takes the player out of flow. */
+        grid-row: 2;
+        padding-inline: 1rem;
+        overflow-wrap: anywhere;
+    }
+
+    .player-page .video-title h2 {
+        margin-block: 0.5rem;
+    }
+}
+
+.content-setting-toggles {
+    display: grid;
+    grid-template-columns: max-content max-content 1fr;
+    column-gap: 1rem;
+}
+
+.content-setting-group {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    place-items: center start;
+}
+
+.content-setting-group label {
+    font-weight: normal;
+}
+
+#content-actions, #content-actions > .row-flex {
+    flex-wrap: wrap;
+    row-gap: 1rem;
+}
+
+.content-setting-group.clips-only-invalid label {
     color: var(--red);
 }
 
@@ -2203,22 +2601,14 @@ dialog .assignment-search-input {
     font-size: 1rem;
 }
 
-.content-settings-options {
-    display: flex;
-    flex-direction: column;
-    row-gap: 0.35rem;
+#content-description {
+    min-width: min(25rem, 100%);
+    max-width: min(25rem, 100%);
+    min-height: 5rem;
+    max-height: 10rem;
 }
 
-#content-title {
-    /* field-sizing is a new baseline css rule that is supported by all browsers. eslint doesn't know that yet */
-
-    /* eslint-disable-next-line */
-    field-sizing: content;
-    min-width: 10rem;
-    max-width: 30rem;
-}
-
-.add-youtube-video-error {
+.add-youtube-video-error, .content-title-error:not(:empty) {
     margin-top: 0.25rem;
     font-size: 0.85rem;
     color: #e74c3c;
@@ -2254,6 +2644,11 @@ dialog .assignment-search-input {
 }
 
 @media (width <= 640px) {
+    .resource-intake-group-set {
+        grid-auto-flow: row;
+        grid-template-rows: none;
+    }
+
     .add-video-modal-columns {
         flex-direction: column;
         row-gap: 1.5rem;
@@ -2281,6 +2676,7 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     border-radius: 8px;
 
+    font-size: 0.5rem;
     text-decoration: none;
 
     box-shadow: 0 3px 6px rgb(0 0 0 / 16%), 0 3px 6px rgb(0 0 0 / 23%);
@@ -2506,6 +2902,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
     align-items: center;
 }
 
+.thumbnail-text-group {
+    padding: 0.75rem;
+    border: 1px solid var(--light-grey);
+    border-radius: 8px;
+    background-color: #f4f5f5;
+}
+
 #thumbnail-text {
     flex: 1;
 
@@ -2517,6 +2920,13 @@ button.disabled:hover, .playlist-setting-checkbox-button:has(input:disabled):hov
 
     /* Two lines of text plus the padding and border every dialog input gets. */
     min-height: calc(2lh + 20px);
+}
+
+#thumbnail-text:disabled {
+    cursor: not-allowed;
+    border-color: var(--light-grey);
+    color: var(--dark-grey);
+    background-color: transparent;
 }
 
 #thumbnail-video {

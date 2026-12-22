@@ -87,12 +87,12 @@ def _repaints(page):
     return page.evaluate("() => window.__repaints")
 
 
-def _overlay_percentages(page):
+def _blur_mask_percentages(page):
     return page.evaluate(
         """() => {
-            const overlay = document.querySelector('#blur-overlay-1');
-            if (!overlay) return null;
-            const style = overlay.style;
+            const mask = document.querySelector('#blur-mask-1');
+            if (!mask) return null;
+            const style = mask.style;
             return {
                 x: parseFloat(style.left),
                 y: parseFloat(style.top),
@@ -171,7 +171,7 @@ def test_a_blur_still_covers_its_subject_at_its_own_end_time(page, open_player):
         ],
     )
 
-    assert _overlay_percentages(page) == {
+    assert _blur_mask_percentages(page) == {
         "x": 50.0,
         "y": 40.0,
         "width": 30.0,
@@ -206,4 +206,4 @@ def test_a_blur_stops_covering_after_its_end_time(page, open_player):
         ],
     )
 
-    assert _overlay_percentages(page) is None, "the blur outlived its own time range"
+    assert _blur_mask_percentages(page) is None, "the blur outlived its own time range"

@@ -190,6 +190,20 @@ class AgentRunTests(ICTempDirsMixin, TestCase):
         # Verified files are trusted, not fetched again.
         self.assertEqual(len(self.parent.downloads), 2)
 
+    def test_a_file_production_renamed_is_renamed_not_downloaded_again(self):
+        """A film first uploaded as a trailer comes back under a film's name."""
+        self.run_sync()
+        entry = self.parent.manifest_data["files"][0]
+        old_path = agent._storage_path(entry["name"])
+        entry["name"] = "ic_projection/renamed.mp4"
+        self.parent.digest = "renamed"
+        self.assertEqual(self.run_sync().status, ICSyncRun.Status.SUCCEEDED)
+        self.assertEqual(len(self.parent.downloads), 2)
+        self.assertFalse(old_path.exists())
+        self.assertTrue(agent._storage_path(entry["name"]).exists())
+        local = ICLocalFile.objects.get(xxh64=entry["xxh64"])
+        self.assertEqual(local.name, entry["name"])
+
     def test_full_rehash_detects_and_repairs_a_damaged_file(self):
         self.run_sync()
         entry = self.parent.manifest_data["files"][0]

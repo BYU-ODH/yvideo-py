@@ -7,7 +7,7 @@ YouTubeVideoElement's translation of the API into HTMLVideoElement semantics, an
 AnnotationPlayer derives from the element - so the API can be faked without weakening them.
 
 What a fake cannot cover is the boundary itself: that the real API injects an iframe which honours
-`width: 100%`, and that the player draws the picture where contentRect() expects. That is why
+`width: 100%`, and that the player draws the picture where the annotation box expects. That is why
 tests/e2e/test_youtube_video_controls.py still runs against the live API, and why manual item 7 in
 MANUAL_TESTING.md exists.
 
@@ -35,7 +35,7 @@ FAKE_IFRAME_API_JS = """
   // land, and ~270ms before playback actually starts, because the player buffers first.
   //
   // This is not incidental fidelity. A synchronous fake makes every read-back-immediately bug in
-  // our own code unreproducible: the stale-overlay bug YouTubeVideoElement._beginSeek exists to
+  // our own code unreproducible: the stale-blur bug YouTubeVideoElement._beginSeek exists to
   // fix, and AnnotationPlayer's `toggleMute(); ...this.videoElem.muted` pair, are both invisible
   // against a player that answers instantly. Tests written against one would pass either way.
   const COMMAND_LATENCY_MS = 10;
@@ -184,6 +184,7 @@ FAKE_IFRAME_API_JS = """
     getVolume() { return this._volume; }
     setPlaybackRate(rate) { this._later(() => { this._rate = rate; }); }
     getPlaybackRate() { return this._rate; }
+    unloadModule(_name) {}
     destroy() {
       this._stopTicker();
       this._cancelTransition();

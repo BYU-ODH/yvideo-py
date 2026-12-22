@@ -78,11 +78,15 @@ class SaveStatus {
       if (textElement.textContent !== text) textElement.textContent = text;
       element.classList.toggle("save-status-failed", text === FAILED_TEXT);
 
+      if (justSaved || text !== SAVED_TEXT) {
+        textElement.classList.remove("save-status-text-blinking");
+      }
       if (justSaved) {
         const check = element.querySelector(".save-status-check");
         check.classList.remove("save-status-check-animating");
-        // Forces a reflow so back-to-back saves restart the animation instead of continuing it.
-        void check.getBoundingClientRect();
+        // Forces a reflow so back-to-back saves restart the animations instead of continuing them.
+        void element.getBoundingClientRect();
+        textElement.classList.add("save-status-text-blinking");
         check.classList.add("save-status-check-animating");
       }
     }

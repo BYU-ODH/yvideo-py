@@ -54,7 +54,7 @@ one point) and **Bird Flight Path** (moving, three points).
 ## 1. Inline playback and blur compositing on iOS
 
 Without `playsinline`, iOS hands playback to the OS fullscreen player, where our
-`#annotation-box` overlay is not composited — **blur annotations silently do not apply.** No
+`#annotation-box` is not composited — **blur annotations silently do not apply.** No
 error, no layout glitch, just no blur. This is the highest-severity untested item in the
 project.
 
@@ -83,19 +83,18 @@ proves nothing about iOS.
 - [ ] Scrub the timeline. The blur keeps up while scrubbing, including while paused.
 - [ ] Tap the fullscreen button. iPhone Safari has no element Fullscreen API, so the player
       instead **fills the browser viewport** (Safari's address bar may stay visible). The
-      blur is **still composited and still aligned** with the video. If the overlay is ever
+      blur is **still composited and still aligned** with the video. If the annotation box is ever
       offset, this transition is where it will show. (iPad uses the real Fullscreen API.)
 - [ ] Leave fullscreen. Still aligned.
 - [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen on its own.
-      Turn it upright: it leaves. The blur stays aligned throughout and tracks the
-      letterbox/pillarbox padding rather than the element box.
+      Turn it upright: it leaves. The blur stays aligned with the picture throughout.
 
 ---
 
 ## 2. Remote playback is refused (AirPlay / Cast)
 
 `disableRemotePlayback` exists for the same reason as `playsinline`: a video routed to an Apple
-TV or Chromecast is composited by the receiving device, which has never seen our overlay, so
+TV or Chromecast is composited by the receiving device, which has never seen our annotation box, so
 blurs would not apply there either.
 
 **Why it cannot be automated:** it needs a real receiver on the network. Headless browsers
@@ -247,7 +246,7 @@ hand rather than trusting the arithmetic tests alone.
 ## 7. What YouTube itself draws over an embed
 
 A YouTube-backed video is an `<iframe>` this app does not control the inside of. The annotation
-overlay sits *above* that iframe, so blurs still cover the area they are aimed at — but the
+box sits *above* that iframe, so blurs still cover the area they are aimed at — but the
 player paints its own UI **inside** the frame, and everything about it belongs to YouTube:
 
 - a title bar with the video title and a link to the channel, shown while paused
@@ -276,7 +275,7 @@ nothing to do with this code.
 - [ ] Let a video play to the end. The end screen is suggested content chosen by YouTube, not by
       the instructor.
 - [ ] Check whether a blur placed over the top or bottom strip still conceals during playback,
-      when YouTube's chrome is hidden — the overlay is above the iframe, so it should.
+      when YouTube's chrome is hidden — the annotation box is above the iframe, so it should.
 
 **What is guarded automatically:** nothing about the chrome itself.
 [tests/e2e/test_youtube_video_controls.py](tests/e2e/test_youtube_video_controls.py) asserts only
@@ -287,53 +286,46 @@ not a guarantee about what it renders.
 
 ## 8. Adding a person who has never signed in
 
-Manage People accepts a NetID or 9-digit BYU ID that matches nobody in our database and
-provisions that person from BYU's directory before granting the role. This is the case the
-feature exists for — an instructor sets up a TA in August, and the TA has never opened
-Y-Video.
+Admins can create an account for someone who has never opened Y-Video, from their NetID or
+9-digit BYU ID, using BYU's directory. This is the case the feature exists for: an
+instructor sets up a TA in August, and the TA has never signed in. Manage People only lists
+existing accounts, so the TA has to be added here first.
 
-**What to verify**, as an instructor on a playlist you own, in Settings → Manage People:
+**What to verify**, as an admin, in Django admin → Users → **Add user**:
 
-- [ ] Type the NetID of someone with no Y-Video account. Nothing matches in the results
-      list — that is expected; the results list only ever shows existing accounts.
-- [ ] Choose **Collaborator** and press **+ Add**. They appear in the list with their real name, not
-      their NetID, which is how you know the directory answered rather than a row being
-      invented.
-- [ ] Repeat with that person's 9-digit BYU ID on another playlist. Same result.
-- [ ] Type a NetID for someone with no BYU student record. The status line explains that
-      they may need to sign in themselves or be added by BYU ID, rather than failing
-      silently.
-- [ ] Type a malformed identifier (`zzz!!`). The status line asks for a BYU ID or NetID and
-      the field is outlined in red.
-- [ ] Have that person sign in. They land on the playlist with the access you granted — the
-      account you provisioned is the one SSO resolves them to, not a duplicate.
-- [ ] Add someone whose enrollment can't be synced. The status line says they were added
-      *and* that some courses may be missing, rather than reporting a clean success — their
-      course-based access will be wrong until the sync catches up, and you are the only
-      person who knows to follow up.
+- [ ] Enter the BYU ID of a faculty member or student with no Y-Video account. You land on
+      their user page with their real name filled in, which is how you know the directory
+      answered rather than a row being invented.
+- [ ] Repeat with a student's NetID. Same result.
+- [ ] Enter the NetID of someone with no BYU student record. The error explains that they
+      need to be added by BYU ID or sign in themselves.
+- [ ] Enter the BYU ID of a BYU employee who isn't faculty (and isn't on the admin
+      whitelist). The error says BYU has no record that qualifies them for an account.
+- [ ] Enter a malformed identifier (`zzz!!`). The form asks for a BYU ID or NetID.
+- [ ] Add someone whose enrollment can't be synced. The user is created *and* a warning
+      says some courses may be missing, rather than reporting a clean success.
+- [ ] On a playlist you own, open Settings → Manage People. The new person now appears in
+      the search results and can be added.
+- [ ] Have that person sign in. They land on the playlist with the access you granted: the
+      account you created is the one SSO resolves them to, not a duplicate.
 
 **Why it cannot be automated.** The lookup calls BYU's directory and student-summary APIs
-through `AddUserLookupForm` (`core/forms.py`), which reaches `OIDCUserAuth().create_user`.
-A test can only stub those, and a stub proves that our code calls a function we wrote — not
-that the real directory returns what we expect for a real person, that a NetID resolves to
-the same account SSO will later hand us, or that eligibility rules (faculty, ODH staff,
-active student) behave as documented. Those are the parts that break, and they break in
-BYU's systems rather than ours.
+through `AddUserLookupForm` (`core/forms.py`), which reaches `apply_byu_records`
+(`core/model_utils.py`). A test can only stub those, and a stub proves that our code calls
+a function we wrote, not that the real directory returns what we expect for a real person,
+that a NetID resolves to the same account SSO will later hand us, or that eligibility rules
+(faculty, active student, whitelisted admin) behave as documented. Those are the parts
+that break, and they break in BYU's systems rather than ours.
 
-**What is guarded automatically.** `AddingByIdentifierTests` in
-`core/tests/test_playlist_members.py` covers everything either side of the lookup, with
-`Api` and `create_user` stubbed: a malformed identifier refused before any API call, a
-missing pick asking for one, an already-known NetID skipping the directory entirely, an
-empty directory answer explained rather than raising, an unreachable directory reported as
-worth retrying, a *missing API setting* reported as not worth retrying, a deleted account
-refused, a TA's disallowed grant rejected before the lookup runs, and the enrollment
-warning reaching the client. The rest of the file covers which roles each actor may grant
-plus duplicate and owner rejection. `tests/e2e/test_playlist_members.py` drives the panel
-in a browser, including a failed lookup surfacing its reason.
-
-None of it touches the network — deliberately, and the e2e tests use an identifier too long
-to pass `NETID_PATTERN` so that staying off the network does not depend on remembering to.
-So none of it proves a real person can be added, which is what the checklist above is for.
+**What is guarded automatically.** `AddUserAdminViewTests` in
+`core/tests/test_admin_add_user.py` covers everything either side of the lookup, with BYU's
+APIs stubbed: a malformed identifier refused, an existing BYU ID or NetID found without
+calling the directory, a new person created from the directory, someone who doesn't
+qualify explained rather than created, an unreachable directory reported as worth retrying,
+and the enrollment warning reaching the admin, including when the sync fails outright.
+`AddingSelectedPersonTests` in `core/tests/test_playlist_members.py` covers adding an
+existing account in Manage People. None of it touches the network, so none of it proves a
+real person can be added, which is what the checklist above is for.
 
 ## 9. International Cinema: a showing in the real booth
 
@@ -346,10 +338,12 @@ after any Chrome or graphics-driver update.
 skips, mutes, blanks, blurs and VTT subtitles:
 
 - [ ] The controller is readable in the dark and doesn't light up the room.
-- [ ] *Open output* puts the output on the projector screen; it fills the screen (after one
+- [ ] *Open projection window* puts the output on the projector screen; it fills the screen (after one
       click on it, at most), with no cursor, controls or browser UI visible to the audience.
 - [ ] Between items the projector shows black, then the IC logo and *INTERNATIONAL CINEMA*.
 - [ ] The announcement loops until **N**; the feature then starts.
+- [ ] A DVD/Blu-ray item leaves the IC logo in the projection window until **N**; the
+      projector switches to the disc player and back.
 - [ ] Every skip, mute, blank and blur fires on the projector at the right moment, and blurs
       cover their subjects (see also item 5).
 - [ ] VTT subtitles are legible from the back row; the *Subtitle size* slider changes them.
@@ -358,7 +352,7 @@ skips, mutes, blanks, blurs and VTT subtitles:
 - [ ] `chrome://media-internals` shows a hardware decoder and almost no dropped frames for
       the whole feature; there is no visible stutter, including while a sync downloads.
 - [ ] Sound comes out of the booth's speakers, at the right level, in sync with the picture.
-- [ ] Close the output window mid-film: the controller says *Output lost* within two
+- [ ] Close the output window mid-film: the controller says *Projection window lost* within two
       seconds; *Reopen and resume* continues from about the same moment.
 - [ ] Unplug the network, reboot the booth, and run the whole program: it plays normally,
       and the badge says the last sync failed but playback is from the local copy.
@@ -370,7 +364,7 @@ speakers, so a test there would pass whether or not any of this works.
 
 **What is guarded automatically.** `tests/e2e/test_ic_player.py` drives the controller and a
 real output window in Chromium: looping, advancing, a skip firing, VTT tracks, emergency
-blank, recovery from a closed output, and *Open output* or a controller reload leaving a
+blank, recovery from a closed output, and *Open projection window* or a controller reload leaving a
 playing film alone. None of it proves the picture on the projector is right.
 
 ## 10. International Cinema: sync and its indicators against real machines
@@ -396,6 +390,9 @@ playing film alone. None of it proves the picture on the projector is right.
 - [ ] Upload a ~10 GB master over the campus network; close the tab partway and reopen the
       page: choosing the same file continues where it stopped. After the booth verifies it,
       *Films and masters* shows it as released and its bytes are gone from production.
+
+- [ ] Upload a slideshow on a program's page: within about a minute of it joining the
+      program, the booth has it and plays it.
 
 **Why it cannot be automated.** These depend on two real machines, a real network that can
 be cut, systemd services, and multi-gigabyte files moving between them.
@@ -445,8 +442,9 @@ nothing about whether Chrome honours the lock or whether the upright angles feel
 - [ ] With a **vertical** video (taller than wide), hold the phone sideways and tap
       fullscreen. The screen turns upright and stays in fullscreen.
 - [ ] Still with the vertical video, tap the button to leave while holding the phone sideways:
-      fullscreen does not come straight back. Enter again, turn the phone upright to watch, leave,
-      then turn the phone sideways: it enters fullscreen.
+      fullscreen does not come straight back. The video and title are visible in the page.
+      Enter again, turn the phone upright to watch, leave, then turn the phone sideways: it
+      enters fullscreen.
 - [ ] In the video editor, turning the phone sideways does **not** enter fullscreen.
 - [ ] In split-screen, resizing the browser's half does **not** enter fullscreen.
 

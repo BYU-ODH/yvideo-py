@@ -9,7 +9,6 @@ from django.db import transaction
 from .demo_films import DEMO_FILMS
 from .dev_features import DEMO_ADMIN_PASSWORD
 from .dev_features import DEMO_ADMIN_USERNAME
-from .factories import AnnotationSetFactory
 from .factories import BlankAnnotationFactory
 from .factories import BlurAnchorPointFactory
 from .factories import BlurAnnotationFactory
@@ -19,6 +18,7 @@ from .factories import ContentFactory
 from .factories import CourseFactory
 from .factories import LanguageFactory
 from .factories import MuteAnnotationFactory
+from .factories import OverlayFactory
 from .factories import PlaylistFactory
 from .factories import PlaylistUserAccessFactory
 from .factories import ResourceAccessFactory
@@ -50,9 +50,9 @@ DEMO_ADMIN_USERNAMES = {
     "111228888",
     "111229999",
 }
-DEMO_RESOURCE_NAMES = {"Birds", "Grid", "Grid Overlay"}
-# Keeps seeded films from clashing with real resources of the same title.
-DEMO_FILM_DISAMBIGUATOR = "public-domain demo"
+DEMO_RESOURCE_NAMES = {"Birds", "Grid", "Grid Border"}
+# Keeps seeded films and poems from clashing with real resources of the same title.
+DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR = "public-domain demo"
 DEMO_COURSES = [
     ("BIO", "205", "001"),
     ("FILM", "330", "001"),
@@ -93,22 +93,50 @@ Un patrón de cuadrícula de color llena la pantalla.
 Cada celda cambia de tono durante la demostración.
 """
 
-DEMO_SUBTITLE_VTT_OVERLAY_EN = """WEBVTT
+DEMO_SUBTITLE_VTT_BORDER_EN = """WEBVTT
 
 00:00:00.000 --> 00:00:02.500
-A transparent-border overlay is layered on top of the grid.
+A transparent border is layered on top of the grid.
 
 00:00:02.500 --> 00:00:05.000
-The overlay demonstrates compositing two assets together.
+The border demonstrates compositing two assets together.
 """
 
-DEMO_SUBTITLE_VTT_OVERLAY_ES = """WEBVTT
+# Line times found with ffmpeg's silencedetect on demo_media/audio/the_eagle.mp3.
+DEMO_SUBTITLE_VTT_EAGLE_EN = """WEBVTT
+
+00:00:00.600 --> 00:00:06.100
+[LibriVox introduction]
+
+00:00:08.100 --> 00:00:10.000
+He clasps the crag with crooked hands;
+
+00:00:10.400 --> 00:00:12.200
+Close to the sun in lonely lands,
+
+00:00:12.600 --> 00:00:15.000
+Ring'd with the azure world, he stands.
+
+00:00:15.300 --> 00:00:17.000
+The wrinkled sea beneath him crawls;
+
+00:00:17.400 --> 00:00:19.000
+He watches from his mountain walls,
+
+00:00:19.400 --> 00:00:21.300
+And like a thunderbolt he falls.
+
+00:00:22.900 --> 00:00:25.100
+[LibriVox closing]
+"""
+
+DEMO_SUBTITLE_VTT_BORDER_ES = """WEBVTT
 
 00:00:00.000 --> 00:00:02.500
-Una superposición de borde transparente se coloca sobre la cuadrícula.
+Un borde transparente se coloca sobre la cuadrícula.
 
 00:00:02.500 --> 00:00:05.000
-La superposición demuestra cómo combinar dos recursos.
+El borde demuestra cómo combinar dos recursos.
 """
 
 
@@ -121,7 +149,9 @@ def seed_demo_data():
 def purge_demo_data():
     User.objects.filter(username__in=DEMO_ADMIN_USERNAMES).delete()
     Resource.objects.filter(name__in=DEMO_RESOURCE_NAMES).delete()
-    Resource.objects.filter(name_disambiguator=DEMO_FILM_DISAMBIGUATOR).delete()
+    Resource.objects.filter(
+        name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR
+    ).delete()
 
     for dept, catalog_number, section_number in DEMO_COURSES:
         Course.objects.filter(
@@ -241,8 +271,8 @@ def create_demo_data():
     grid_resource = ResourceFactory(
         name="Grid", requester_username=professor_ben.username
     )
-    overlay_resource = ResourceFactory(
-        name="Grid Overlay",
+    border_resource = ResourceFactory(
+        name="Grid Border",
         requester_username=professor_ben.username,
         copyrighted=True,
     )
@@ -253,7 +283,7 @@ def create_demo_data():
         (lab_assistant, birds_resource),
         (professor_ben, grid_resource),
         (teaching_assistant, grid_resource),
-        (professor_ben, overlay_resource),
+        (professor_ben, border_resource),
     ]:
         ResourceAccessFactory(user=user, resource=resource)
 
@@ -269,8 +299,8 @@ def create_demo_data():
         fixture_filename="color_grid.mp4",
         audio_language=english,
     )
-    overlay_file = create_media_resource_file(
-        resource=overlay_resource,
+    border_file = create_media_resource_file(
+        resource=border_resource,
         version="transparent_border",
         fixture_filename="color_grid_trans_border.mp4",
         audio_language=english,
@@ -324,23 +354,23 @@ def create_demo_data():
             playlist_role=role,
         )
 
-    birds_annotation_set = AnnotationSetFactory(
-        name="Professor Ada Birds Annotations",
+    birds_overlay = OverlayFactory(
+        name="Professor Ada Birds Overlay",
         resource=birds_resource,
         owner=professor_ada,
     )
     birds_track = TrackFactory(
-        annotation_set=birds_annotation_set,
+        overlay=birds_overlay,
         name="Track 1",
         stack_position=0,
     )
-    grid_annotation_set = AnnotationSetFactory(
-        name="Professor Ben Grid Annotations",
+    grid_overlay = OverlayFactory(
+        name="Professor Ben Grid Overlay",
         resource=grid_resource,
         owner=professor_ben,
     )
     grid_track = TrackFactory(
-        annotation_set=grid_annotation_set,
+        overlay=grid_overlay,
         name="Track 1",
         stack_position=0,
     )
@@ -392,7 +422,7 @@ def create_demo_data():
         height=12.0,
     )
     # Overlaps the watermark from 3.0-5.0 on purpose: two blurs on screen at once is what
-    # catches a renderer that keys its overlay divs by array index instead of annotation id.
+    # catches a renderer that keys its blur divs by array index instead of annotation id.
     birds_flight_blur = BlurAnnotationFactory(
         track=birds_track,
         name="Bird Flight Path",
@@ -483,7 +513,7 @@ def create_demo_data():
     birds_content = ContentFactory(
         playlist=ada_playlist,
         resource_file=birds_file,
-        annotation_set=birds_annotation_set,
+        overlay=birds_overlay,
         title="Birds Overview",
         description="Published lesson content for Professor Ada's students.",
         published=True,
@@ -498,30 +528,30 @@ def create_demo_data():
     ContentFactory(
         playlist=admin_playlist,
         resource_file=grid_file,
-        annotation_set=grid_annotation_set,
+        overlay=grid_overlay,
         title="Admin Review Warmup",
         description="Published demo content for local admin review.",
         published=True,
     )
     ContentFactory(
         playlist=admin_drafts,
-        resource_file=overlay_file,
-        title="Admin Draft Overlay Notes",
+        resource_file=border_file,
+        title="Admin Draft Border Notes",
         description="Unpublished demo content for local admin testing.",
         published=False,
     )
     ContentFactory(
         playlist=ben_playlist,
         resource_file=grid_file,
-        annotation_set=grid_annotation_set,
+        overlay=grid_overlay,
         title="Pattern Analysis Warmup",
         description="Published grid-based lesson content for Professor Ben.",
         published=True,
     )
     ContentFactory(
         playlist=ben_playlist,
-        resource_file=overlay_file,
-        title="Overlay Composition Exercise",
+        resource_file=border_file,
+        title="Border Composition Exercise",
         description="Published content demonstrating the transparent-border asset.",
         published=True,
     )
@@ -563,28 +593,94 @@ def create_demo_data():
         ),
     )
     SubtitleFactory(
-        resource=overlay_resource,
+        resource=border_resource,
         owner=professor_ben,
         language=english,
         name="English Captions",
         subtitles_file=ContentFile(
-            DEMO_SUBTITLE_VTT_OVERLAY_EN.encode("utf-8"), name="overlay-en.vtt"
+            DEMO_SUBTITLE_VTT_BORDER_EN.encode("utf-8"), name="border-en.vtt"
         ),
     )
     SubtitleFactory(
-        resource=overlay_resource,
+        resource=border_resource,
         owner=professor_ben,
         language=spanish,
         name="Spanish Captions",
         subtitles_file=ContentFile(
-            DEMO_SUBTITLE_VTT_OVERLAY_ES.encode("utf-8"), name="overlay-es.vtt"
+            DEMO_SUBTITLE_VTT_BORDER_ES.encode("utf-8"), name="border-es.vtt"
         ),
     )
 
+    for content in Content.objects.filter(
+        resource__in=[birds_resource, grid_resource, border_resource]
+    ):
+        content.subtitle_tracks.set(content.resource.subtitles.all())
     birds_content.default_subtitle_track = birds_en_subtitle
     birds_content.save()
 
     ResourceFileKeyFactory(user=admin, resource_file=birds_file)
+
+    eagle_content = create_demo_poem(
+        title="The Eagle",
+        poet="Alfred, Lord Tennyson",
+        filename="the_eagle.mp3",
+        playlist=ada_playlist,
+        language=english,
+    )
+    eagle_overlay = OverlayFactory(
+        name="Professor Ada Eagle Overlay",
+        resource=eagle_content.resource,
+        owner=professor_ada,
+    )
+    eagle_track = TrackFactory(overlay=eagle_overlay, name="Track 1", stack_position=0)
+    ClipFactory(
+        track=eagle_track,
+        name="Second Stanza",
+        start_time=15.0,
+        end_time=21.5,
+        description="The eagle's dive.",
+    )
+    MuteAnnotationFactory(
+        track=eagle_track,
+        name="Mute LibriVox Closing",
+        start_time=22.5,
+        end_time=25.5,
+        description="Silence the closing credits.",
+    )
+    eagle_subtitle = SubtitleFactory(
+        resource=eagle_content.resource,
+        owner=professor_ada,
+        language=english,
+        name="English Captions",
+        subtitles_file=ContentFile(
+            DEMO_SUBTITLE_VTT_EAGLE_EN.encode("utf-8"), name="eagle-en.vtt"
+        ),
+    )
+    eagle_content.overlay = eagle_overlay
+    eagle_content.default_subtitle_track = eagle_subtitle
+    eagle_content.save()
+    eagle_content.subtitle_tracks.add(eagle_subtitle)
+
+    for title, poet, filename, playlist, published in [
+        ("Ozymandias", "Percy Bysshe Shelley", "ozymandias.mp3", ada_drafts, False),
+        ("Invictus", "William Ernest Henley", "invictus.mp3", admin_playlist, True),
+        (
+            "Because I Could Not Stop for Death",
+            "Emily Dickinson",
+            "because_i_could_not_stop_for_death.mp3",
+            admin_drafts,
+            False,
+        ),
+        ("Jabberwocky", "Lewis Carroll", "jabberwocky.mp3", ben_playlist, True),
+    ]:
+        create_demo_poem(
+            title=title,
+            poet=poet,
+            filename=filename,
+            playlist=playlist,
+            language=english,
+            published=published,
+        )
 
     demo_film_count = create_demo_films(
         owner=professor_ben,
@@ -652,10 +748,18 @@ def create_demo_films(*, owner, collaborators, students, course, language):
             playlist=playlist, user=student, playlist_role=PlaylistRole.STUDENT
         )
 
+    create_demo_poem(
+        title="Stopping by Woods on a Snowy Evening",
+        poet="Robert Frost",
+        filename="stopping_by_woods.mp3",
+        playlist=playlist,
+        language=language,
+    )
+
     for film in films:
         resource = ResourceFactory(
             name=film.title,
-            name_disambiguator=DEMO_FILM_DISAMBIGUATOR,
+            name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR,
             requester_username=owner.username,
         )
         ResourceAccessFactory(user=owner, resource=resource)
@@ -678,7 +782,7 @@ def create_demo_films(*, owner, collaborators, students, course, language):
                 name=film.subtitle_name,
                 subtitles_file=subtitles_file,
             )
-        ContentFactory(
+        content = ContentFactory(
             playlist=playlist,
             resource_file=resource_file,
             title=film.title,
@@ -686,7 +790,31 @@ def create_demo_films(*, owner, collaborators, students, course, language):
             published=True,
             default_subtitle_track=subtitle,
         )
+        if subtitle:
+            content.subtitle_tracks.add(subtitle)
     return len(films)
+
+
+def create_demo_poem(*, title, poet, filename, playlist, language, published=True):
+    resource = ResourceFactory(
+        name=title,
+        name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR,
+        media_type=Resource.MediaType.AUDIO,
+        requester_username=playlist.owner.username,
+    )
+    resource_file = create_media_resource_file(
+        resource=resource,
+        version="librivox",
+        fixture_filename=f"audio/{filename}",
+        audio_language=language,
+    )
+    return ContentFactory(
+        playlist=playlist,
+        resource_file=resource_file,
+        title=f"{title} ({poet})",
+        description="Public-domain poetry reading from LibriVox.",
+        published=published,
+    )
 
 
 def link_media_resource_file(*, resource, version, source_path, audio_language=None):

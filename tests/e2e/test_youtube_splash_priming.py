@@ -1,7 +1,7 @@
 """A YouTube embed is nudged past its own splash screen, without the app noticing.
 
 Until an embed has played, the iframe shows YouTube's poster frame and big play button. That sits
-inside the iframe - on top of the picture, under the annotation overlay pinned to it - so the editor
+inside the iframe - on top of the picture, under the annotation box pinned to it - so the editor
 opens on YouTube's chrome rather than on the frame being annotated. A <video> with no `poster`
 attribute shows its first frame instead, which is the behaviour the rest of the app is written
 against.

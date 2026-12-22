@@ -11,12 +11,17 @@
     <link rel="stylesheet" href="{% static 'ic/css/manage.css' %}">
 {% endblock %}
 {% block content %}
-    <div class="main-content ic-manage">
+    <div class="standard-page-layout ic-manage">
         <nav class="ic-manage-nav" aria-label="International Cinema">
-            <a href="{% url 'ic_manage_dashboard' %}">Dashboard</a>
-            <a href="{% url 'ic_manage_resources' %}">Films and masters</a>
-            <a href="{% url 'ic_program_new' %}">New program</a>
-            <a href="{% url 'ic_control_index' %}">Preview player</a>
+            {% with url_name=request.resolver_match.url_name %}
+                <a href="{% url 'ic_manage_dashboard' %}"
+                   {% if url_name == "ic_manage_dashboard" %}aria-current="page"{% endif %}>Dashboard</a>
+                <a href="{% url 'ic_manage_resources' %}"
+                   {% if url_name == "ic_manage_resources" %}aria-current="page"{% endif %}>Films and masters</a>
+                <a href="{% url 'ic_program_new' %}"
+                   {% if url_name == "ic_program_new" %}aria-current="page"{% endif %}>New program</a>
+                <a href="{% url 'ic_control_index' %}">Preview player</a>
+            {% endwith %}
         </nav>
         {% block ic_content %}{% endblock %}
     </div>

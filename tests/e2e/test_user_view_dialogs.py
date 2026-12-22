@@ -6,6 +6,7 @@ import pytest
 
 from core.models import Content
 from core.models import Playlist
+from core.models import Resource
 
 pytestmark = [
     pytest.mark.e2e,
@@ -142,10 +143,26 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
 
     resource_button.click()
     expect(resource_form_modal).to_be_visible()
-    resource_form_modal.locator("#content-title-input").fill("Added in modal chain")
-    resource_form_modal.locator("#resource-file-input").select_option(index=1)
+    title = resource_form_modal.get_by_role("textbox", name="Title")
+    title_error = resource_form_modal.locator("#content-title-error")
+    resource_file = resource_form_modal.get_by_label("Resource File")
+    (selected_file,) = resource_file.select_option(index=1)
+    create_button = resource_form_modal.get_by_role("button", name="Create")
 
-    resource_form_modal.get_by_role("button", name="Create").click()
+    title.fill("Admin Review Warmup")
+    create_button.click()
+    expect(title_error).to_have_text(
+        "This playlist already has a content with that title."
+    )
+    expect(title).to_have_attribute("aria-invalid", "true")
+    expect(resource_form_modal).to_be_visible()
+    expect(title).to_have_value("Admin Review Warmup")
+    expect(resource_file).to_have_value(selected_file)
+
+    title.fill("Added in modal chain")
+    expect(title_error).to_be_empty()
+    expect(title).not_to_have_attribute("aria-invalid", "true")
+    create_button.click()
     thumbnail_editor = logged_in_page.locator("#thumbnail-editor-dialog")
     expect(thumbnail_editor).to_be_visible()
     thumbnail_editor.get_by_role("tab", name="Video frame").click()
@@ -153,10 +170,22 @@ def test_existing_resource_modal_chain_stays_on_the_playlist_page(
     start = float(scrubber.input_value())
     thumbnail_editor.get_by_role("button", name="Forward 0.1 second").click()
     assert float(scrubber.input_value()) == pytest.approx(start + 0.1)
+    text = thumbnail_editor.get_by_role("textbox", name="Text")
+    use_title = thumbnail_editor.get_by_role("switch", name="Use content title")
+    expect(text).to_have_value("Added in modal chain")
+    expect(text).to_be_disabled()
+    use_title.click()
+    text.fill("Custom")
+    use_title.click()
+    expect(text).to_have_value("Added in modal chain")
+    expect(text).to_be_disabled()
     with logged_in_page.expect_navigation():
         thumbnail_editor.get_by_role("button", name="Save").click()
 
     expect(logged_in_page).to_have_url(playlist_url)
+    assert Content.objects.filter(
+        playlist=playlist, title="Added in modal chain"
+    ).exists(), "The new video was never saved, so the page could not show it."
     expect(
         logged_in_page.locator(".playlist-item-tile .video-item-title").filter(
             has_text="Added in modal chain"
@@ -241,3 +270,62 @@ def test_canceling_pending_resource_requests_does_not_advance_the_modal_chain(
     expect(resource_form_modal).to_be_hidden()
     expect(add_video_modal).to_be_visible()
     expect(logged_in_page.locator("#stale-resource-form-response")).to_have_count(0)
+
+
+def test_resource_picker_sorts_alphabetically_and_filters_by_search(
+    logged_in_page: Page, live_server
+):
+    Resource.objects.create(name="zebra Stripes", requester_username="tester")
+    Resource.objects.create(name="The Aardvark", requester_username="tester")
+    Resource.objects.create(
+        name="mango Grove", name_disambiguator="1999", requester_username="tester"
+    )
+    playlist = Playlist.objects.get(name="Demo Review Shelf")
+    logged_in_page.goto(f"{live_server.url}/playlists/{playlist.pk}/")
+
+    logged_in_page.locator(
+        "[commandfor='add-video-dialog'][command='show-modal']"
+    ).click()
+    logged_in_page.locator("#add-from-resource-button").click()
+    picker = logged_in_page.locator("#select-resource-dialog")
+    expect(picker).to_be_visible()
+
+    titles = picker.locator(".resource-detail-title").all_inner_texts()
+    ours = [
+        t
+        for t in titles
+        if t in {"zebra Stripes", "The Aardvark", "mango Grove (1999)"}
+    ]
+    assert ours == ["The Aardvark", "mango Grove (1999)", "zebra Stripes"]
+
+    cards = picker.locator(".resource-details")
+    first, second = cards.nth(0).bounding_box(), cards.nth(1).bounding_box()
+    assert first and second
+    assert second["x"] == first["x"]
+    assert second["y"] > first["y"]
+
+    search = picker.get_by_role("textbox", name="Search resources")
+    expect(search).to_be_focused()
+    logged_in_page.keyboard.type("1999")
+    expect(picker.locator(".resource-details:visible")).to_have_count(1)
+    expect(
+        picker.get_by_role("button", name=re.compile(r"^mango Grove \(1999\)"))
+    ).to_be_visible()
+
+    search.fill("no such resource")
+    expect(picker.locator(".resource-details:visible")).to_have_count(0)
+    expect(picker.get_by_role("status")).to_have_text("No matching resources.")
+
+    picker.get_by_role("button", name="Clear search").click()
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    expect(picker.get_by_role("status")).to_have_text("")
+    expect(picker.locator(".resource-details:visible")).to_have_count(len(titles))
+
+    search.fill("no such resource")
+    picker.get_by_role("button", name="Back").click()
+    logged_in_page.locator("#add-from-resource-button").click()
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    expect(picker.get_by_role("status")).to_have_text("")
+    expect(picker.locator(".resource-details:visible")).to_have_count(len(titles))

@@ -37,7 +37,7 @@ const ALL_CONTROLS = [
 const container = document.getElementById("annotation-player-container");
 const video = document.getElementById("video-player");
 const idle = document.getElementById("ic-idle");
-const blankOverlay = document.getElementById("ic-blank");
+const blankScreen = document.getElementById("ic-blank");
 const hint = document.getElementById("ic-fullscreen-hint");
 
 const channel = new BroadcastChannel(CHANNEL_NAME);
@@ -89,6 +89,11 @@ async function load({ item, autoplay = false, startAt = 0 }) {
   state.item = item;
   showIdle(true);
   video.pause();
+  if (item.disc) {
+    // The lockup stays up while the booth's disc player has the projector.
+    state.annotations = [];
+    return;
+  }
   try {
     const response = await fetch(item.player_data_url, { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`player data: HTTP ${response.status}`);
@@ -127,13 +132,17 @@ function play() {
 
 function setBlank(on) {
   state.blanked = Boolean(on);
-  blankOverlay.hidden = !state.blanked;
+  blankScreen.hidden = !state.blanked;
 }
 
 function setMute(on) {
   state.muted = Boolean(on);
   if (state.muted) player.mute(false);
-  else if (!player.isMuteAnnotationActive) player.unmute(false);
+  else {
+    player.unmute(false);
+    // A mute annotation covering this moment takes the mute over, and releases it when it ends.
+    player.applyAnnotations();
+  }
 }
 
 // The operator's mute must hold even when a mute annotation ends and the player unmutes.

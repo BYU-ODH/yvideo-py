@@ -2,14 +2,17 @@ import json
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
 from django.test import modify_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from core.factories import ContentFactory
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import UserFactory
+from core.models import Playlist
 from core.models import Thumbnail
 from core.youtube_utils import get_or_create_youtube_resource
 
@@ -42,14 +45,15 @@ class ThumbnailTests(TestCase):
             thumbnail_form(**overrides),
         )
 
-    def test_creating_a_playlist_points_to_its_thumbnail_editor(self):
-        response = self.client.post(
+    def test_new_playlist_thumbnail_editor_prefills_its_name(self):
+        self.client.post(
             reverse("create_playlist"),
             json.dumps({"name": "New playlist"}),
             content_type="application/json",
         )
 
-        editor_url = response.json()["thumbnail_editor_url"]
+        playlist = Playlist.objects.get(name="New playlist", owner=self.owner)
+        editor_url = reverse("playlist_thumbnail_editor", args=[playlist.pk])
         editor = self.client.get(editor_url)
         self.assertContains(editor, ">New playlist</textarea>")
 
@@ -58,7 +62,61 @@ class ThumbnailTests(TestCase):
 
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
 
-        self.assertContains(response, f"{content.resource.name}</span>")
+        self.assertContains(response, f"{content.title}</span>")
+        self.assertNotContains(response, f"{content.resource.name}</span>")
+
+    def test_playlist_page_queries_do_not_grow_with_its_contents(self):
+        ContentFactory(playlist=self.playlist)
+        url = reverse("playlist_info", args=[self.playlist.pk])
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as queries:
+                self.client.get(url)
+            return len(queries)
+
+        baseline = count_queries()
+        self.save_content_thumbnail(ContentFactory(playlist=self.playlist))
+        ContentFactory(playlist=self.playlist)
+
+        self.assertEqual(count_queries(), baseline)
+
+    def save_content_thumbnail(self, content, **overrides):
+        return self.client.post(
+            reverse("save_content_thumbnail", args=[content.pk]),
+            thumbnail_form(**overrides),
+        )
+
+    def test_default_content_text_follows_later_title_changes(self):
+        content = ContentFactory(playlist=self.playlist)
+        saved = self.save_content_thumbnail(content, use_default_text="true", text="")
+        content.title = "Retitled"
+        content.save()
+
+        response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
+
+        self.assertEqual(saved.status_code, 204)
+        self.assertContains(response, "Retitled</span>")
+
+    def test_custom_text_matching_the_title_stays_after_title_changes(self):
+        content = ContentFactory(playlist=self.playlist, title="Intro")
+        self.save_content_thumbnail(content, use_default_text="false", text="Intro")
+        content.title = "Retitled"
+        content.save()
+
+        response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
+
+        self.assertContains(response, "Intro</span>")
+        self.assertNotContains(response, "Retitled</span>")
+
+    def test_editor_reopens_with_saved_custom_text_editable(self):
+        content = ContentFactory(playlist=self.playlist)
+        self.save_content_thumbnail(content, use_default_text="false", text="Mine")
+
+        editor = self.client.get(reverse("content_thumbnail_editor", args=[content.pk]))
+
+        self.assertContains(editor, 'aria-checked="false"')
+        self.assertContains(editor, ">Mine</textarea>")
+        self.assertNotContains(editor, "disabled")
 
     def test_uploaded_image_is_shown_to_viewers(self):
         self.save_playlist_thumbnail(
@@ -90,7 +148,7 @@ class ThumbnailTests(TestCase):
         self.assertFalse(Thumbnail.objects.exists())
 
     def test_unchanged_default_text_follows_later_renames(self):
-        self.save_playlist_thumbnail(text=self.playlist.name)
+        self.save_playlist_thumbnail(use_default_text="true", text="")
         self.playlist.name = "Renamed"
         self.playlist.save()
 

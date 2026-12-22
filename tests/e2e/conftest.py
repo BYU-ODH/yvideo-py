@@ -27,9 +27,9 @@ DRAIN_TIMEOUT_MS = 5_000
 DRAIN_POLL_MS = 50
 # The quiet stretch must outlast the longest client-side debounce, or a save the page
 # schedules just before teardown starts after the drain and collides with the DB flush
-# ("database table is locked"). The editor debounces item-form saves by 250 ms
-# (editor.js, `update`), so 8 x 50 ms leaves margin.
-DRAIN_QUIET_CHECKS = 8
+# ("database table is locked"). Video descriptions debounce saves by 500 ms
+# (updateContentSettings.js), so 12 x 50 ms leaves margin.
+DRAIN_QUIET_CHECKS = 12
 # Also busy while the editor's save status shows an edit held back to save later, which
 # covers a debounce of any length. Must match WAITING_TEXT in core/static/js/save-status.js.
 _SAVE_PENDING = """() => Array.from(document.querySelectorAll('.save-status-text'))
@@ -53,6 +53,32 @@ _EDITOR_READY = """(video) => {
     return Boolean(window.videoPlayer && element && !isNaN(element.duration)
         && element.duration > 0 && ticks && ticks.children.length > 0);
 }"""
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--shard",
+        metavar="K/N",
+        help="run only the Kth of N interleaved slices of the collected tests",
+    )
+
+
+# Last, so a shard is cut from what is left after -k/-m deselection and the slices stay even.
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(config, items):
+    shard = config.getoption("shard")
+    if not shard:
+        return
+    try:
+        k, n = (int(part) for part in shard.split("/"))
+    except ValueError:
+        k = n = 0
+    if not 1 <= k <= n:
+        raise pytest.UsageError(f"--shard must be K/N with 1 <= K <= N, got {shard}")
+    # Interleaved, so the tests of one slow file are spread across every shard.
+    deselected = [item for i, item in enumerate(items) if i % n != k - 1]
+    items[:] = items[k - 1 :: n]
+    config.hook.pytest_deselected(items=deselected)
 
 
 @pytest.fixture
@@ -177,28 +203,28 @@ def demo_content(seeded_demo_data):
 
 
 @pytest.fixture
-def read_only_annotation_set_content(seeded_demo_data):
-    """A content whose owner may edit the video but not the annotation set it points at.
+def read_only_overlay_content(seeded_demo_data):
+    """A content whose owner may edit the video but not the overlay it points at.
 
-    Sharing a set rather than copying it is the point of the annotation-set model, so
-    "someone else owns these annotations" is a first-class state of the editor: the set
+    Sharing an overlay rather than copying it is the point of the overlay model, so
+    "someone else owns this overlay" is a first-class state of the editor: the overlay
     picker renders disabled, annotations open read-only, and edit controls are
     intercepted by an offer to copy.
     """
     from core.factories import ContentFactory
-    from core.models import AnnotationSet
     from core.models import Content
+    from core.models import Overlay
     from core.models import Playlist
 
     ada_playlist = Playlist.objects.get(name="Birds of a Feather")
-    bens_set = AnnotationSet.objects.get(name="Professor Ben Grid Annotations")
+    bens_overlay = Overlay.objects.get(name="Professor Ben Grid Overlay")
     grid_content = Content.objects.get(title="Pattern Analysis Warmup")
 
     return ContentFactory(
         playlist=ada_playlist,
         resource_file=grid_content.resource_file,
-        annotation_set=bens_set,
-        title="A11y Borrowed Annotations",
+        overlay=bens_overlay,
+        title="A11y Borrowed Overlay",
         published=True,
     )
 

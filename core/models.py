@@ -22,11 +22,15 @@ from django.utils.functional import cached_property
 from django.utils.functional import classproperty
 import xxhash
 
+from ic.media import MediaError
+from ic.media import audio_peaks
+
 from .subtitle_uploads import cleanup_subtitle_files
 from .subtitle_uploads import subtitle_file_references
 from .subtitle_uploads import validate_subtitle_file
 from .utils import display_yearterm
 from .utils import estimate_current_yearterm
+from .utils import normalize_whitespace
 from .utils import seconds2hms
 
 YEARTERM_VALIDATOR = RegexValidator(
@@ -60,6 +64,8 @@ IC_EDITOR_GROUP_NAME = "IC Editors"
 
 
 YOUTUBE_VIDEO_ID_PATTERN = r"[A-Za-z0-9_-]{11}"
+# A YouTube-backed Resource's imdb_id is this prefix followed by the video id.
+YOUTUBE_RESOURCE_ID_PREFIX = "YT"
 
 
 def validate_imdb_id(value):
@@ -72,7 +78,8 @@ def validate_imdb_id(value):
     YouTube video ID.
     """
     if re.fullmatch(
-        rf"(?:tt\d{{7,}}|BYU\d{{10}}|YT{YOUTUBE_VIDEO_ID_PATTERN})", value or ""
+        rf"(?:tt\d{{7,}}|BYU\d{{10}}|{YOUTUBE_RESOURCE_ID_PREFIX}{YOUTUBE_VIDEO_ID_PATTERN})",
+        value or "",
     ):
         return
     raise ValidationError(
@@ -92,6 +99,56 @@ def acknowledgements_constraint(model_name):
     )
 
 
+BYU_LIBRARY_LABEL = "A BYU library (has a call number)"
+BYU_COLLECTION_LABEL = (
+    "Another BYU collection (owned by a department, college, center, or other BYU "
+    "unit, not by an individual)"
+)
+BYU_CALL_NUMBER_LABEL = "Call number or collection name"
+ONE_BYU_OWNER_MESSAGE = "Choose either a BYU library or another BYU collection."
+
+
+def one_byu_owner_constraint(model_name):
+    return models.CheckConstraint(
+        condition=models.Q(owned_by_byu_library=False)
+        | models.Q(owned_by_byu_collection=False),
+        name=f"{model_name}_one_byu_owner",
+        violation_error_message=ONE_BYU_OWNER_MESSAGE,
+    )
+
+
+class ReviewedRequest(models.Model):
+    """A request that HLC staff approve or deny.
+
+    Decided requests are kept so the instructor can see the outcome.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        DENIED = "denied", "Denied"
+
+    status = models.CharField(
+        max_length=10, choices=Status.choices, default=Status.PENDING
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    denial_reason = models.TextField(
+        blank=True, default="", help_text="Shown to the instructor."
+    )
+
+    class Meta:
+        abstract = True
+
+    def record_review(self, status, denial_reason=""):
+        self.status = status
+        self.denial_reason = denial_reason
+        self.reviewed_at = timezone.now()
+        self.save(update_fields=["status", "denial_reason", "reviewed_at"])
+
+    def deny(self, reason=""):
+        self.record_review(self.Status.DENIED, reason)
+
+
 class Resource(models.Model):
     class MediaType(models.TextChoices):
         TEXT = ("txt", "Text")
@@ -107,16 +164,17 @@ class Resource(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(
-                    checked_out_from_hbll=False,
-                    checked_out_from_other_byu_library=False,
+                    owned_by_byu_library=False,
+                    owned_by_byu_collection=False,
                 )
                 | ~models.Q(byu_call_number=""),
                 name="resource_call_number_required",
                 violation_error_message=(
-                    "A BYU call number is required when checked out from HBLL or "
-                    "another BYU library."
+                    "A call number or collection name is required when BYU owns "
+                    "the copy."
                 ),
             ),
+            one_byu_owner_constraint("resource"),
         ]
 
     name = models.CharField(max_length=255)
@@ -140,20 +198,21 @@ class Resource(models.Model):
     self_harm_or_suicide = models.BooleanField(default=False)
     drug_use = models.BooleanField(default=False)
 
-    # Library ownership
-    checked_out_from_hbll = models.BooleanField(
-        default=False, verbose_name="Checked out from HBLL"
+    # BYU ownership
+    owned_by_byu_library = models.BooleanField(
+        default=False, verbose_name=BYU_LIBRARY_LABEL
     )
-    checked_out_from_other_byu_library = models.BooleanField(
-        default=False, verbose_name="Checked out from other BYU Library"
+    owned_by_byu_collection = models.BooleanField(
+        default=False, verbose_name=BYU_COLLECTION_LABEL
     )
     byu_call_number = models.CharField(
         max_length=255,
         blank=True,
-        verbose_name="BYU call number",
+        verbose_name=BYU_CALL_NUMBER_LABEL,
         help_text=(
-            "BYU library call number. Required when checked out from HBLL or "
-            "another BYU library."
+            "The call number of a BYU library copy, or the name of another BYU "
+            'collection, e.g. "Russian Dept collection". Required when BYU owns '
+            "the copy."
         ),
     )
 
@@ -170,12 +229,30 @@ class Resource(models.Model):
         return None
 
     @property
-    def belongs_to_byu_library(self):
+    def is_owned_by_byu(self):
         """Every instructor may reach a resource BYU itself holds a copy of."""
-        return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
+        return self.owned_by_byu_library or self.owned_by_byu_collection
+
+    @property
+    def is_open_to_instructors(self):
+        """Library copies, and YouTube videos so instructors can share overlays on them."""
+        return self.is_owned_by_byu or bool(youtube_video_id_for_resource(self))
+
+    def normalize_text_fields(self):
+        for field in self._meta.fields:
+            value = getattr(self, field.attname)
+            if isinstance(field, models.CharField) and isinstance(value, str):
+                setattr(self, field.attname, normalize_whitespace(value))
+
+    def clean(self):
+        # Runs before constraint validation, so a name that differs from an
+        # existing one only by spacing is reported as a duplicate.
+        super().clean()
+        self.normalize_text_fields()
 
     @transaction.atomic
     def save(self, *args, **kwargs):
+        self.normalize_text_fields()
         if not self.imdb_id:
             # Normalize to NULL (rather than saving "" verbatim) so that two
             # Resources created concurrently without an explicit imdb_id don't
@@ -203,11 +280,14 @@ class CustomUserManager(BaseUserManager):
         return user
 
     def create_superuser(self, username, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
 
         return self.create_user(username=username, password=password, **extra_fields)
+
+
+def default_override_expiry():
+    return timezone.now() + timedelta(days=122)
 
 
 class User(AbstractUser):
@@ -220,6 +300,11 @@ class User(AbstractUser):
     privilege_level_override = models.IntegerField(
         choices=PrivilegeLevel.choices, blank=True, null=True
     )
+    privilege_level_override_expires_at = models.DateTimeField(
+        blank=True,
+        null=True,
+        help_text="If an override is set and this is left blank, it expires 4 months from now.",
+    )
     resources = models.ManyToManyField(
         Resource, through="ResourceAccess", related_name="users"
     )
@@ -229,6 +314,11 @@ class User(AbstractUser):
     courses = models.ManyToManyField("Course", through="UserCourses", blank=True)
 
     objects = CustomUserManager()
+
+    # Django's admin login reads is_staff; admin access is for superusers.
+    @property
+    def is_staff(self):
+        return self.is_superuser
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} | {self.netid} {self.username}"
@@ -264,9 +354,33 @@ class User(AbstractUser):
         """
         return (
             self.privilege_level == PrivilegeLevel.INSTRUCTOR
-            or self.privilege_level_override == PrivilegeLevel.INSTRUCTOR
+            or self.has_instructor_override
             or self.is_superuser
         )
+
+    @property
+    def has_instructor_override(self):
+        return (
+            self.privilege_level_override == PrivilegeLevel.INSTRUCTOR
+            and self.privilege_level_override_expires_at is not None
+            and self.privilege_level_override_expires_at > timezone.now()
+        )
+
+    @property
+    def has_hand_granted_access(self):
+        """Admin rights, an override or a group, which BYU's records can't show."""
+        return (
+            self.is_superuser
+            or self.has_instructor_override
+            or (self.pk is not None and self.groups.exists())
+        )
+
+    def clean(self):
+        super().clean()
+        if self.privilege_level_override is None:
+            self.privilege_level_override_expires_at = None
+        elif self.privilege_level_override_expires_at is None:
+            self.privilege_level_override_expires_at = default_override_expiry()
 
     @property
     def can_spoof(self):
@@ -295,7 +409,7 @@ class User(AbstractUser):
         """Whether this user may reach a Resource on an authoring path.
 
         Governs browsing the library, attaching files to content, and reading or
-        writing annotation sets and subtitles. Playback is not gated on this --
+        writing overlays and subtitles. Playback is not gated on this --
         that is Content.can_be_viewed_by -- so a student watching content in a
         playlist they can see needs no resource grant.
         """
@@ -303,7 +417,7 @@ class User(AbstractUser):
             return True
         if ResourceAccess.objects.filter(user=self, resource=resource).exists():
             return True
-        if self.is_instructor and resource.belongs_to_byu_library:
+        if self.is_instructor and resource.is_open_to_instructors:
             return True
         # Write access on a playlist inherits that playlist owner's resource access,
         # scoped to the owner rather than the playlist, so a collaborator can reach
@@ -327,8 +441,10 @@ class User(AbstractUser):
         )
         visible = granted | inherited
         if self.is_instructor:
-            visible |= models.Q(checked_out_from_hbll=True) | models.Q(
-                checked_out_from_other_byu_library=True
+            visible |= (
+                models.Q(owned_by_byu_library=True)
+                | models.Q(owned_by_byu_collection=True)
+                | models.Q(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
             )
         return Resource.objects.filter(visible).distinct()
 
@@ -382,12 +498,13 @@ class ResourceAccess(models.Model):  # "through" model
         )
 
 
-class ResourceAccessRequest(models.Model):
-    """A pending request for access to a Resource already in the library.
+class ResourceAccessRequest(ReviewedRequest):
+    """A request for access to a Resource already in the library.
 
-    Staff grant it once the instructor has shown proof of owning a physical copy,
-    which creates a ResourceAccess and deletes this request.
+    Staff approve it once the instructor has shown proof of owning a physical copy.
     """
+
+    kind = "Access"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE)
@@ -405,6 +522,14 @@ class ResourceAccessRequest(models.Model):
 
     def __str__(self):
         return f"{self.user.netid} {self.user.username} | {self.resource}"
+
+    def approve(self):
+        ResourceAccess.objects.update_or_create(
+            user_id=self.user_id,
+            resource_id=self.resource_id,
+            defaults={"last_verified": timezone.now()},
+        )
+        self.record_review(self.Status.APPROVED)
 
 
 class Playlist(models.Model):
@@ -451,16 +576,18 @@ class Playlist(models.Model):
         )
 
     def can_be_viewed_by(self, user):
-        return self.can_be_edited_by(user) or (
-            self.published
-            and not self.archived
-            and (
-                PlaylistUserAccess.objects.filter(user=user, playlist=self).exists()
-                or self.courses.filter(
-                    usercourses__user=user,
-                    yearterm__in=active_yearterms(),
-                ).exists()
-            )
+        if self.can_be_edited_by(user):
+            return True
+        if not self.published or self.archived:
+            return False
+        yearterms = active_yearterms()
+        return (
+            PlaylistUserAccess.objects.filter(
+                user=user, playlist=self, yearterm__in=yearterms
+            ).exists()
+            or self.courses.filter(
+                usercourses__user=user, yearterm__in=yearterms
+            ).exists()
         )
 
     def can_grant_role(self, user, role):
@@ -475,18 +602,52 @@ class PlaylistUserAccess(models.Model):  # "through" model
     playlist_role = models.IntegerField(
         choices=PlaylistRole.choices, default=PlaylistRole.STUDENT
     )
+    # Students are assigned for a single term, like a course; collaborators are not.
+    yearterm = models.CharField(
+        max_length=5, blank=True, null=True, validators=[YEARTERM_VALIDATOR]
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["user", "playlist"], name="unique_playlist_user_access"
-            )
+                fields=["user", "playlist", "yearterm"],
+                name="unique_playlist_user_access_per_yearterm",
+            ),
+            # The constraint above treats NULL terms as distinct.
+            models.UniqueConstraint(
+                fields=["user", "playlist"],
+                condition=models.Q(yearterm__isnull=True),
+                name="unique_playlist_user_access_without_yearterm",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(playlist_role=PlaylistRole.STUDENT, yearterm__isnull=False)
+                    | (
+                        ~models.Q(playlist_role=PlaylistRole.STUDENT)
+                        & models.Q(yearterm__isnull=True)
+                    )
+                ),
+                name="playlist_user_access_only_students_have_yearterm",
+                violation_error_message=(
+                    "Students need a semester; collaborators must not have one."
+                ),
+            ),
         ]
 
     def __str__(self):
-        return f"{self.user.netid} {self.user.username} | {self.playlist.name}"
+        term = f" ({display_yearterm(self.yearterm)})" if self.yearterm else ""
+        return f"{self.user.netid} {self.user.username} | {self.playlist.name}{term}"
+
+
+AUDIO_EXTENSIONS = {".mp3", ".wav", ".flac", ".aac", ".ogg", ".wma", ".m4a"}
+
+
+def media_type_for_file(name):
+    if os.path.splitext(name)[1].lower() in AUDIO_EXTENSIONS:
+        return Resource.MediaType.AUDIO
+    return Resource.MediaType.VIDEO
 
 
 def validate_media_file(file):
@@ -501,14 +662,6 @@ def validate_media_file(file):
         ".webm",
         ".mkv",
         ".m4v",
-        # Audio
-        ".mp3",
-        ".wav",
-        ".flac",
-        ".aac",
-        ".ogg",
-        ".wma",
-        ".m4a",
         # Image
         ".jpg",
         ".jpeg",
@@ -521,7 +674,7 @@ def validate_media_file(file):
     }
 
     ext = os.path.splitext(file.name)[1].lower()
-    if ext not in valid_extensions:
+    if ext not in valid_extensions | AUDIO_EXTENSIONS:
         raise ValidationError(
             f"File type not supported. Must be video, audio, or image file. Got: {ext}"
         )
@@ -564,8 +717,7 @@ def file_upload_path(instance, filename):
     return f"{instance.resource_id}/{filename}"
 
 
-# Names under this prefix are projection masters. They are stored in IC_PROJECTION_ROOT,
-# never under MEDIA_ROOT, because the web server publishes MEDIA_ROOT (#531).
+# Names under this prefix are projection masters, stored in IC_PROJECTION_ROOT.
 PROJECTION_FILE_PREFIX = "ic_projection/"
 
 
@@ -643,6 +795,9 @@ class ResourceFile(models.Model):
     # set for files from the IC media pipeline: projection masters and their SD files.
     probe = models.JSONField(default=dict, blank=True, editable=False)
     size_bytes = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
+    # Audio only: ic.media.audio_peaks() output, drawn as the waveform. None when
+    # ffmpeg could not decode the file.
+    waveform_peaks = models.BinaryField(null=True, blank=True, editable=False)
     derived_from = models.ForeignKey(
         "self",
         null=True,
@@ -672,6 +827,18 @@ class ResourceFile(models.Model):
         """Whether the file's bytes exist here (masters may have been released)."""
         return bool(self.file) and self.file.storage.exists(self.file.name)
 
+    def update_waveform_peaks(self):
+        """Compute and save the waveform. Returns False if ffmpeg could not read the file."""
+        try:
+            self.waveform_peaks = audio_peaks(self.file.path)
+        except MediaError as exc:
+            logger.warning("No waveform for ResourceFile %s: %s", self.pk, exc)
+            self.waveform_peaks = None
+        ResourceFile.objects.filter(pk=self.pk).update(
+            waveform_peaks=self.waveform_peaks
+        )
+        return self.waveform_peaks is not None
+
     def generate_barcode(self):
         """
         If we need to generate a barcode, that means the media doesn't have
@@ -696,10 +863,16 @@ class ResourceFile(models.Model):
                 .values_list("file", flat=True)
                 .first()
             )
-        if self.file and (new_upload or not self.checksum):
+        new_file = bool(self.file) and (new_upload or not self.checksum)
+        if new_file:
             self.checksum = _calculate_checksum_for_file(self.file)
             self.checksum_at = timezone.now()
         super().save(*args, **kwargs)
+        if new_file and self.resource.media_type == Resource.MediaType.AUDIO:
+            # ffmpeg can be slow, so it waits until the database lock is released.
+            transaction.on_commit(
+                self.update_waveform_peaks, using=kwargs.get("using"), robust=True
+            )
         if replaced_name and replaced_name != self.file.name:
             storage = self.file.storage
             transaction.on_commit(
@@ -726,50 +899,31 @@ class ResourceFile(models.Model):
         ]
 
 
-class AnnotationSet(models.Model):
-    """
-    A set of annotations for a Resource.
-    Multiple contents can use the same AnnotationSet.
+class SharedOwnedObject(models.Model):
+    """Ownership rules shared by Overlay and Subtitle.
+
+    One instructor owns each, but any content on the same resource may use it.
+    Subclasses need `owner`, `resource`, a `contents` relation, and
+    remove_from_videos_of().
     """
 
     name = models.CharField(max_length=255)
-    resource = models.ForeignKey(
-        "Resource", on_delete=models.CASCADE, related_name="annotation_sets"
-    )
-    owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        related_name="owned_annotation_sets",
-        null=True,
-        blank=True,
-    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["name", "resource", "owner"],
-                name="unique_annotation_set_name_per_resource_owner",
-            )
-        ]
-        ordering = ["name"]
-
-    def __str__(self):
-        return f"{self.name} ({self.owner_label()}) | {self.resource.name}"
 
     def owner_label(self):
         """Chooser and admin label for the owner, which may be NULL."""
         if self.owner_id:
-            return self.owner.get_full_name()
+            return self.owner.get_full_name() or self.owner.username
         return "no owner"
+
+    owner_label.short_description = "owner"
 
     def can_be_edited_by(self, user):
         if user.is_superuser:
             return True
-        # An orphaned (unowned) set is readable and copyable by anyone with resource
-        # access, but is only editable by superusers. This is so the set wont change
-        # for anyone that is borrowing it.
+        # An unowned object is readable and copyable by anyone with resource access,
+        # but only superusers may edit it, so it won't change for anyone borrowing it.
         if self.owner_id is None:
             return False
         return (
@@ -785,33 +939,27 @@ class AnnotationSet(models.Model):
         return self.can_be_edited_by(user) or user.can_access_resource(self.resource)
 
     def can_be_administered_by(self, user):
-        """Admin and owner are the only users that have full control over an annotation set"""
+        """Admin and owner are the only users that have full control."""
         return user.is_superuser or self.owner_id == user.pk
 
     def ownership_candidates(self, exclude_user=None):
-        """Returns all users using this annotation set. Populate exclude_user to
-        remove the current annotation set owner (or some other user) from the list
-        of results."""
+        """Users whose videos use this, non-admins first. Pass exclude_user to leave
+        out the current owner (or someone else)."""
         users = (
-            User.objects.filter(
-                playlists_owned__contents__annotation_set=self,
-            )
+            User.objects.filter(playlists_owned__contents__in=self.contents.all())
             .order_by("is_superuser", "pk")
             .distinct()
         )
-
         if exclude_user is not None:
-            users = users.exclude(pk=exclude_user.id)
-
+            users = users.exclude(pk=exclude_user.pk)
         return users
 
     def delete_or_reassign_ownership(self, user, new_owner=None):
-        """If the set has no other users, delete it immediately. If there is a named new_owner,
-        transfer ownership to that user. Otherwise, choose the first user that is also using
-        this set sorted by whether they are an admin (non-admins appear sooner) and then by
-        primary key. Returns a result dictionary with keys "deleted" and "reassigned", each pointing
-        to boolean values that describe the outcome. Errors including unauthorized request are
-        handled by exceptions (PermissionDenied, and the generic Exception)
+        """If nobody else uses this, delete it. Otherwise transfer ownership to
+        new_owner if they are a candidate, or else to the first candidate, and stop
+        using it in the previous owner's videos. Returns a dict with boolean
+        "deleted" and "reassigned" keys. Raises PermissionDenied if `user` may not
+        administer it.
         """
         result = {"deleted": False, "reassigned": False}
         if not self.can_be_administered_by(user):
@@ -820,14 +968,12 @@ class AnnotationSet(models.Model):
         current_owner = self.owner
 
         with transaction.atomic():
-            # allows for admin user to become the owner, but only if there is not a non-admin user.
             candidates = list(self.ownership_candidates(current_owner))
             if new_owner in candidates:
                 new_owner_candidate = new_owner
             else:
                 new_owner_candidate = candidates[0] if candidates else None
 
-            # handle deletion/reassignment
             if new_owner_candidate is None:
                 self.delete()
                 result["deleted"] = True
@@ -837,9 +983,7 @@ class AnnotationSet(models.Model):
                     with transaction.atomic():
                         self.save(update_fields=["owner", "updated_at"])
                 except IntegrityError:
-                    # if there is somehow another integrity error at this point, we will let
-                    # the outer try except block raise the exception higher.
-                    # the transferred by user.username remains "user" instead of "current_owner" so if an admin transfers the set, the admin's name appears here
+                    # The new owner already has one by this name.
                     name_label = "no previous owner"
                     if current_owner is not None:
                         name_label = (
@@ -848,52 +992,77 @@ class AnnotationSet(models.Model):
                     self.name = f"{self.name} (transferred by {name_label} on {timezone.localdate():%Y-%m-%d})"
                     self.save(update_fields=["name", "owner", "updated_at"])
                 if current_owner is not None:
-                    self.contents.filter(playlist__owner_id=current_owner.id).update(
-                        annotation_set=None
-                    )
+                    self.remove_from_videos_of(current_owner)
                 result["reassigned"] = True
 
         return result
+
+    class Meta:
+        abstract = True
+
+
+class Overlay(SharedOwnedObject):
+    """
+    A set of annotations for a Resource.
+    Multiple contents can use the same Overlay.
+    """
+
+    resource = models.ForeignKey(
+        "Resource", on_delete=models.CASCADE, related_name="overlays"
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="owned_overlays",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "resource", "owner"],
+                name="unique_overlay_name_per_resource_owner",
+            )
+        ]
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.owner_label()}) | {self.resource.name}"
+
+    def remove_from_videos_of(self, owner):
+        self.contents.filter(playlist__owner=owner).update(overlay=None)
 
     @classmethod
     def create_for_content(
         cls,
         content,
         user,
-        set_name=None,
-        annotation_set_json=None,
-        annotation_set_id_to_copy=None,
+        overlay_name=None,
+        overlay_json=None,
+        overlay_id_to_copy=None,
     ):
-        """Create a new AnnotationSet for a content's resource, owned by `user`."""
+        """Create a new Overlay for a content's resource, owned by `user`."""
 
         try:
             with transaction.atomic():
                 resource = content.resource
 
-                if not resource:
-                    raise ValueError(
-                        "Content must be associated with a resource to create an AnnotationSet"
-                    )
+                overlay_to_copy = None
+                if overlay_json is None and overlay_id_to_copy:
+                    overlay_to_copy = cls.objects.get(pk=overlay_id_to_copy)
 
-                annotation_set_to_copy = None
-                if annotation_set_json is None and annotation_set_id_to_copy:
-                    annotation_set_to_copy = cls.objects.get(
-                        pk=annotation_set_id_to_copy
-                    )
-
-                set_name = (set_name or "").strip()
+                overlay_name = (overlay_name or "").strip()
                 user_label = user.get_full_name() or user.username
-                if set_name:
-                    base_name = set_name
-                elif annotation_set_to_copy is not None:
-                    base_name = (
-                        f"{annotation_set_to_copy.name} (copied by {user_label})"
-                    )
+                if overlay_name:
+                    base_name = overlay_name
+                elif overlay_to_copy is not None:
+                    base_name = f"{overlay_to_copy.name} (copied by {user_label})"
                 else:
-                    base_name = f"{user_label}'s Annotations"
+                    base_name = f"{user_label}'s Overlay"
 
                 # names only have to be unique per (name, resource, owner), so
-                # another instructor's identically named set is not a conflict
+                # another instructor's identically named overlay is not a conflict
                 taken_names = set(
                     cls.objects.filter(resource=resource, owner=user).values_list(
                         "name", flat=True
@@ -905,22 +1074,20 @@ class AnnotationSet(models.Model):
                     name = f"{base_name} ({suffix})"
                     suffix += 1
 
-                annotation_set = cls.objects.create(
-                    name=name, resource=resource, owner=user
-                )
+                overlay = cls.objects.create(name=name, resource=resource, owner=user)
 
                 # create new annotations if provided (if importing from json, for example)
-                if isinstance(annotation_set_json, str):
-                    annotation_set_data = json.loads(annotation_set_json)
+                if isinstance(overlay_json, str):
+                    overlay_data = json.loads(overlay_json)
                     # imported tracks may be renamed (blank or repeated names get a
                     # default), so annotations find their track by its exported name
                     tracks_by_name = {}
-                    for track_data in annotation_set_data.get("tracks", []):
-                        track = Track.from_import(track_data, annotation_set)
+                    for track_data in overlay_data.get("tracks", []):
+                        track = Track.from_import(track_data, overlay)
                         tracks_by_name.setdefault(track_data.get("name"), track)
 
                     # one malformed annotation should not sink the whole import
-                    for annotation in annotation_set_data.get("annotations", []):
+                    for annotation in overlay_data.get("annotations", []):
                         class_type = annotation.get("class_type")
                         try:
                             with transaction.atomic():
@@ -936,34 +1103,32 @@ class AnnotationSet(models.Model):
                             logger.error(
                                 f"Failed to import annotation. Annotation type: {class_type}. Exception: {e!r}"
                             )
-                elif annotation_set_to_copy is not None:
+                elif overlay_to_copy is not None:
                     # copy every track up front so tracks without annotations survive
-                    for track in annotation_set_to_copy.tracks.all():
-                        track.copy_to_new_annotation_set(annotation_set)
-                    annotations = (
-                        annotation_set_to_copy.get_active_annotations_from_tracks()
-                    )
+                    for track in overlay_to_copy.tracks.all():
+                        track.copy_to_new_overlay(overlay)
+                    annotations = overlay_to_copy.get_active_annotations_from_tracks()
                     for annotation in annotations:
-                        annotation.copy_to_new_annotation_set(annotation_set)
-                # a new set with no annotations. Any new empty set setup should happen here
+                        annotation.copy_to_new_overlay(overlay)
+                # a new overlay with no annotations. Any new empty overlay setup should happen here
 
-                # users can't add annotations without a track, so make sure a track exists on the set
-                if not annotation_set.tracks.exists():
+                # users can't add annotations without a track, so make sure a track exists on the overlay
+                if not overlay.tracks.exists():
                     Track.objects.create(
-                        annotation_set=annotation_set,
-                        name=annotation_set.next_default_track_name(),
+                        overlay=overlay,
+                        name=overlay.next_default_track_name(),
                     )
 
-            return annotation_set
+            return overlay
         except Exception as e:
-            logger.error(f"Failed to create annotation set. Exception: {e}")
+            logger.error(f"Failed to create overlay. Exception: {e}")
             return None
 
     def get_tracks(self):
         return list(self.tracks.order_by("stack_position", "pk"))
 
     def next_default_track_name(self):
-        """Return "Track <n>", numbered one past the highest "Track <n>" in this set."""
+        """Return "Track <n>", numbered one past the highest "Track <n>" in this overlay."""
         numbers = [
             int(match[1])
             for name in self.tracks.values_list("name", flat=True)
@@ -972,16 +1137,16 @@ class AnnotationSet(models.Model):
         return f"Track {max(numbers, default=0) + 1}"
 
     def get_highest_stack_position(self):
-        """Return the top track's stack position, or -1 if the set has no tracks."""
+        """Return the top track's stack position, or -1 if the overlay has no tracks."""
         highest = self.tracks.aggregate(highest=models.Max("stack_position"))["highest"]
         return -1 if highest is None else highest
 
     def get_active_annotations_from_tracks(self):
-        """Every active annotation in the set (the current version of each), by start time."""
+        """Every active annotation in the overlay (the current version of each), by start time."""
         annotations = []
         for model_class in ANNOTATION_CLASSES.values():
             queryset = model_class.objects.filter(
-                track__annotation_set=self, active=True
+                track__overlay=self, active=True
             ).select_related("track")
             if model_class is BlurAnnotation:
                 queryset = queryset.prefetch_related("blur_anchor_points")
@@ -989,7 +1154,7 @@ class AnnotationSet(models.Model):
         return sorted(annotations, key=lambda a: (a.start_time, a.track_id))
 
     def to_player_json(self):
-        """Export all active annotations in this set for the AnnotationPlayer."""
+        """Export all active annotations in this overlay for the AnnotationPlayer."""
         return {
             "tracks": [track.to_player_json() for track in self.get_tracks()],
             "annotations": [
@@ -1000,8 +1165,8 @@ class AnnotationSet(models.Model):
 
 
 class Track(models.Model):
-    annotation_set = models.ForeignKey(
-        AnnotationSet, on_delete=models.CASCADE, related_name="tracks"
+    overlay = models.ForeignKey(
+        Overlay, on_delete=models.CASCADE, related_name="tracks"
     )
     name = models.CharField(max_length=50)
     stack_position = models.IntegerField(default=0)
@@ -1010,8 +1175,8 @@ class Track(models.Model):
         # exports and copies identify an annotation's track by name
         constraints = [
             models.UniqueConstraint(
-                fields=["annotation_set", "name"],
-                name="unique_track_name_per_annotation_set",
+                fields=["overlay", "name"],
+                name="unique_track_name_per_overlay",
             )
         ]
 
@@ -1026,33 +1191,33 @@ class Track(models.Model):
         return sorted(annotations, key=lambda a: a.start_time)
 
     def __str__(self):
-        return f"{self.name} | {self.annotation_set.name}"
+        return f"{self.name} | {self.overlay.name}"
 
     def is_final_stack_position(self):
-        return self.annotation_set.get_highest_stack_position() == self.stack_position
+        return self.overlay.get_highest_stack_position() == self.stack_position
 
     def is_only_track(self):
-        return not self.annotation_set.tracks.exclude(pk=self.pk).exists()
+        return not self.overlay.tracks.exclude(pk=self.pk).exists()
 
     def to_player_json(self):
         return {"id": self.pk, "name": self.name, "stack_position": self.stack_position}
 
-    def copy_to_new_annotation_set(self, annotation_set):
+    def copy_to_new_overlay(self, overlay):
         track, _ = Track.objects.get_or_create(
-            annotation_set=annotation_set,
+            overlay=overlay,
             name=self.name,
             defaults={"stack_position": self.stack_position},
         )
         return track
 
     @classmethod
-    def from_import(cls, imported_data, annotation_set):
+    def from_import(cls, imported_data, overlay):
         name = (imported_data.get("name") or "").strip()
         # imported files may repeat a name
-        if not name or annotation_set.tracks.filter(name=name).exists():
-            name = annotation_set.next_default_track_name()
+        if not name or overlay.tracks.filter(name=name).exists():
+            name = overlay.next_default_track_name()
         return cls.objects.create(
-            annotation_set=annotation_set,
+            overlay=overlay,
             name=name,
             stack_position=imported_data.get("stack_position", 0),
         )
@@ -1072,19 +1237,22 @@ class Content(models.Model):
         null=True,
         blank=True,
     )
+    # Blank in forms because save() fills it in from the file or YouTube URL.
     resource = models.ForeignKey(
         Resource,
         on_delete=models.CASCADE,
         related_name="contents",
-        null=True,
         blank=True,
     )
-    annotation_set = models.ForeignKey(
-        AnnotationSet,
+    overlay = models.ForeignKey(
+        Overlay,
         on_delete=models.SET_NULL,
         related_name="contents",
         null=True,
         blank=True,
+    )
+    subtitle_tracks = models.ManyToManyField(
+        "Subtitle", related_name="contents", blank=True
     )
     default_subtitle_track = models.ForeignKey(
         "Subtitle",
@@ -1120,12 +1288,8 @@ class Content(models.Model):
         return f"{self.title} | {self.playlist.name} | {self.id}"
 
     @property
-    def display_name(self):
-        return f"{self.title}: {self.resource or 'unknown resource'}"
-
-    @property
     def extended_display_name(self):
-        return f"{self.display_name} | {self.resource.imdb_id if self.resource else 'unknown imdb_id'}"
+        return f"{self.title}: {self.resource} | {self.resource.imdb_id}"
 
     def clean(self):
         super().clean()
@@ -1143,16 +1307,29 @@ class Content(models.Model):
             errors["resource_file"] = (
                 "The playlist owner doesn't have access to this file's resource."
             )
+        elif not self.resource_file_id:
+            video_id = parse_youtube_video_id(self.url)
+            if video_id is None:
+                errors["url"] = (
+                    "Content without a resource file needs a YouTube video URL."
+                )
+            elif (
+                self.resource_id
+                and youtube_video_id_for_resource(self.resource) != video_id
+            ):
+                # The same video shares one resource, so its overlays are shared too.
+                errors["resource"] = (
+                    "YouTube content must use its video's resource. "
+                    "Leave this blank to fill it in automatically."
+                )
         # save() takes the resource from the file, so check against that.
         resource_id = (
             self.resource_file.resource_id
             if self.resource_file_id
             else self.resource_id
         )
-        if self.annotation_set_id and self.annotation_set.resource_id != resource_id:
-            errors["annotation_set"] = (
-                "The annotation set must belong to this content's resource."
-            )
+        if self.overlay_id and self.overlay.resource_id != resource_id:
+            errors["overlay"] = "The overlay must belong to this content's resource."
         if (
             self.default_subtitle_track_id
             and self.default_subtitle_track.resource_id != resource_id
@@ -1166,6 +1343,12 @@ class Content(models.Model):
     def save(self, *args, **kwargs):
         if self.resource_file:
             self.resource = self.resource_file.resource
+        elif video_id := parse_youtube_video_id(self.url):
+            self.url = youtube_watch_url(video_id)
+            if self.resource_id is None:
+                self.resource = get_or_create_youtube_resource(
+                    video_id, self.playlist.owner.username
+                )
         super().save(*args, **kwargs)
 
     def can_be_edited_by(self, user):
@@ -1184,37 +1367,40 @@ class Content(models.Model):
     def is_url_only(self):
         return self.resource_file_id is None and bool(self.url)
 
-    def get_available_annotation_sets(self, user=None):
-        """AnnotationSets on this content's resource that `user` may read.
+    def get_available_overlays(self, user=None):
+        """Overlays on this content's resource that `user` may read.
 
-        Includes sets the user cannot edit -- sharing is the point -- so callers
+        Includes overlays the user cannot edit -- sharing is the point -- so callers
         rendering a chooser must mark those rather than assume they are editable.
         """
-        resource = self.resource
-        if not resource:
-            return AnnotationSet.objects.none()
-        sets = AnnotationSet.objects.filter(resource=resource)
+        overlays = Overlay.objects.filter(resource=self.resource)
         if user is None:
-            return sets
-        return [
-            annotation_set
-            for annotation_set in sets
-            if annotation_set.can_be_read_by(user)
-        ]
+            return overlays
+        return [overlay for overlay in overlays if overlay.can_be_read_by(user)]
+
+    def remove_subtitle_track(self, subtitle, replacement=None):
+        """Stop using `subtitle`, and use `replacement` (if any) in its place, as default too."""
+        self.subtitle_tracks.remove(subtitle)
+        if replacement is not None:
+            self.subtitle_tracks.add(replacement)
+        if self.default_subtitle_track_id == subtitle.pk:
+            self.default_subtitle_track = replacement
+            self.save(update_fields=["default_subtitle_track", "updated_at"])
 
     def get_subtitles(self):
         """
-        Get all subtitles as list of dicts for the AnnotationPlayer.
+        Get this content's subtitle tracks as list of dicts for the AnnotationPlayer.
         Each dict has the following keys:
             - 'srclang'
             - 'vtt' or 'url'
             - 'name'
             - 'default' (True only for the instructor-chosen default track)
         """
-        resource = self.resource
-        if not resource:
-            return []
-        sub_objs = Subtitle.objects.filter(resource=resource).order_by("pk")
+        sub_objs = (
+            self.subtitle_tracks.filter(resource=self.resource)
+            .select_related("language")
+            .order_by("pk")
+        )
         default_id = self.default_subtitle_track_id
         subtitles = []
         for sub in sub_objs:
@@ -1242,16 +1428,16 @@ class Content(models.Model):
 
     def has_clips(self):
         """
-        Whether this content's annotation set has any active Clip annotations.
+        Whether this content's overlay has any active Clip annotations.
         Cheap existence check for template rendering; contrast with
         get_player_json()['clips'], which returns the clips themselves for playback.
         Keep the "active" condition here in sync with Track.get_active_annotations()
-        and AnnotationSet.get_active_annotations_from_tracks().
+        and Overlay.get_active_annotations_from_tracks().
         """
-        if not self.annotation_set_id:
+        if not self.overlay_id:
             return False
         return Clip.objects.filter(
-            track__annotation_set_id=self.annotation_set_id, active=True
+            track__overlay_id=self.overlay_id, active=True
         ).exists()
 
     def get_player_json(self, include_subtitles=True):
@@ -1263,18 +1449,18 @@ class Content(models.Model):
         include_subtitles=False returns no subtitle tracks and skips reading the
         subtitle files from storage.
         """
-        annotation_set_json = (
-            self.annotation_set.to_player_json()
-            if self.annotation_set
+        overlay_json = (
+            self.overlay.to_player_json()
+            if self.overlay
             else {"annotations": [], "tracks": []}
         )
-        annotations = annotation_set_json["annotations"]
+        annotations = overlay_json["annotations"]
         clips = [a for a in annotations if a.get("class_type") == "Clip"]
         other_annotations = [a for a in annotations if a.get("class_type") != "Clip"]
         return {
             "annotations": other_annotations,
             "clips": clips,
-            "tracks": annotation_set_json["tracks"],
+            "tracks": overlay_json["tracks"],
             "subtitleTracks": self.get_subtitles() if include_subtitles else [],
         }
 
@@ -1333,24 +1519,37 @@ class Thumbnail(models.Model):
 
     @classmethod
     def for_item(cls, item):
-        """The saved thumbnail for a Playlist or Content, or an unsaved default.
+        return cls.for_items([item])[0]
 
-        The image bytes are left out because tiles fetch them separately.
+    @classmethod
+    def for_items(cls, items):
+        """The saved thumbnail for each Playlist or Content, or an unsaved default.
+
+        All items must be the same kind. The image bytes are left out because tiles
+        fetch them separately.
         """
-        field = cls.field_for(item)
-        thumbnail = (
-            cls.objects.defer("image")
+        if not items:
+            return []
+        field = cls.field_for(items[0])
+        saved = {
+            getattr(thumbnail, f"{field}_id"): thumbnail
+            for thumbnail in cls.objects.defer("image")
             .annotate(has_image=models.Q(image__isnull=False))
-            .filter(**{field: item})
-            .first()
-        )
-        if thumbnail is None:
-            thumbnail = cls(
-                background_color=THUMBNAIL_COLORS[item.pk % len(THUMBNAIL_COLORS)][1]
-            )
-            thumbnail.has_image = False
-        setattr(thumbnail, field, item)
-        return thumbnail
+            .filter(**{f"{field}__in": items})
+        }
+        thumbnails = []
+        for item in items:
+            thumbnail = saved.get(item.pk)
+            if thumbnail is None:
+                thumbnail = cls(
+                    background_color=THUMBNAIL_COLORS[item.pk % len(THUMBNAIL_COLORS)][
+                        1
+                    ]
+                )
+                thumbnail.has_image = False
+            setattr(thumbnail, field, item)
+            thumbnails.append(thumbnail)
+        return thumbnails
 
     @property
     def image_url(self):
@@ -1364,16 +1563,16 @@ class Thumbnail(models.Model):
     def default_text(self):
         if self.playlist_id:
             return self.playlist.name
-        # YouTube resources have generated names, so the content's title reads better.
-        resource = self.content.resource
-        if resource is None or self.content.is_url_only():
-            return self.content.title
-        return resource.name
+        return self.content.title
+
+    @property
+    def uses_default_text(self):
+        return "text" not in self.text
 
     @property
     def text_settings(self):
         text_settings = {**THUMBNAIL_TEXT_DEFAULTS, **self.text}
-        if "text" not in text_settings:
+        if self.uses_default_text:
             text_settings["text"] = self.default_text()
         return text_settings
 
@@ -1413,7 +1612,7 @@ class BaseAnnotation(models.Model):
     )
     description = models.TextField(
         blank=True,
-        help_text="Short description of what content this annotation covers.",
+        help_text="Short description of what content this item covers.",
     )
 
     # Only active annotations are visible/used
@@ -1466,9 +1665,9 @@ class BaseAnnotation(models.Model):
             not in ["id", "created_at", "updated_at", "prev", "next", "active"]
         }
 
-    def copy_to_new_annotation_set(self, annotation_set):
+    def copy_to_new_overlay(self, overlay):
         fields = self._content_fields()
-        fields["track"] = self.track.copy_to_new_annotation_set(annotation_set)
+        fields["track"] = self.track.copy_to_new_overlay(overlay)
         return self.__class__.objects.create(**fields, active=self.active)
 
     @classmethod
@@ -1581,34 +1780,33 @@ class BaseAnnotation(models.Model):
 class SkipAnnotation(BaseAnnotation):
     """Skip annotation - standard time range."""
 
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "skip item"
+
 
 class MuteAnnotation(BaseAnnotation):
     """Mute annotation - standard time range."""
+
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "mute item"
 
 
 class BlankAnnotation(BaseAnnotation):
     """Blank annotation - standard time range."""
 
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "blank item"
+
 
 class PauseAnnotation(BaseAnnotation):
     """Pause annotation - point in time, not a range."""
 
-    message = models.CharField(max_length=255, blank=True, default="")
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "pause item"
 
     def save(self, *args, **kwargs):
         self.end_time = self.start_time
         super().save(*args, **kwargs)
-
-    def to_player_json(self):
-        data = super().to_player_json()
-        data["message"] = self.message
-        return data
-
-    @classmethod
-    def from_import(cls, imported_data, track):
-        return super().from_import(
-            imported_data, track, message=imported_data.get("message", "")
-        )
 
 
 FONT_COLOR_PRESETS = [
@@ -1659,11 +1857,14 @@ class CommentAnnotation(BaseAnnotation):
     frame, as for BlurAnchorPoint. There is no height: the box is as tall as its wrapped text.
     """
 
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "comment item"
+
     text = models.TextField(default="This is where your comment will show")
     x = models.FloatField(default=0.0)
-    y = models.FloatField(default=0.0)
+    y = models.FloatField(default=50.0)
     width = models.FloatField(default=100.0)
-    font_size_in_rem = models.FloatField(default=1)
+    font_size_in_rem = models.FloatField(default=1.5)
     font_color = models.CharField(
         max_length=6, default="ffffff", validators=[validate_font_color]
     )
@@ -1745,6 +1946,9 @@ BLUR_DEFAULT_GEOMETRY = {"x": 40.0, "y": 42.5, "width": 20.0, "height": 15.0}
 
 
 class BlurAnnotation(BaseAnnotation):
+    class Meta(BaseAnnotation.Meta):
+        verbose_name = "blur item"
+
     def _copy_related_data_to_version(self, new_annotation):
         # The new version takes over the existing rows and this one keeps the copies, so the ids the
         # editor has on screen stay valid across every point write.
@@ -1752,8 +1956,8 @@ class BlurAnnotation(BaseAnnotation):
         self.blur_anchor_points.update(blur_annotation=new_annotation)
         _copy_blur_anchor_points(blur_anchor_points, self)
 
-    def copy_to_new_annotation_set(self, annotation_set):
-        new_annotation = super().copy_to_new_annotation_set(annotation_set)
+    def copy_to_new_overlay(self, overlay):
+        new_annotation = super().copy_to_new_overlay(overlay)
         _copy_blur_anchor_points(self.blur_anchor_points.all(), new_annotation)
         return new_annotation
 
@@ -1936,7 +2140,10 @@ class BlurAnchorPoint(models.Model):
     """
 
     blur_annotation = models.ForeignKey(
-        BlurAnnotation, on_delete=models.CASCADE, related_name="blur_anchor_points"
+        BlurAnnotation,
+        on_delete=models.CASCADE,
+        related_name="blur_anchor_points",
+        verbose_name="blur item",
     )
     time = models.FloatField()
     x = models.FloatField()
@@ -2077,8 +2284,23 @@ class YearTerm(models.Model):
         )
 
 
+def active_yearterm_objects(now=None, *, lookahead=timedelta(0)):
+    """Return cached terms active at `now`, plus terms starting within `lookahead`.
+
+    The lookahead can extend the start-date cutoff beyond the usual grace period.
+    """
+    if now is None:
+        now = timezone.now()
+    return list(
+        YearTerm.objects.filter(
+            start_date_time__lte=now + max(TERM_GRACE_PERIOD, lookahead),
+            end_date_time__gte=now - TERM_GRACE_PERIOD,
+        )
+    )
+
+
 def active_yearterms(now=None):
-    """Yearterms whose [start - grace, end + grace] window contains `now`.
+    """Return yearterm strings whose grace windows contain `now`.
 
     Returns a list because the grace periods of two consecutive terms overlap.
     Falls back to the date-based estimate when the cache has nothing to say, since
@@ -2086,13 +2308,7 @@ def active_yearterms(now=None):
     """
     if now is None:
         now = timezone.now()
-    active = [
-        year_term.yearterm
-        for year_term in YearTerm.objects.filter(
-            start_date_time__lte=now + TERM_GRACE_PERIOD,
-            end_date_time__gte=now - TERM_GRACE_PERIOD,
-        )
-    ]
+    active = [year_term.yearterm for year_term in active_yearterm_objects(now)]
     if not active:
         estimated = estimate_current_yearterm(timezone.localtime(now).date())
         logger.error(
@@ -2204,26 +2420,31 @@ def subtitle_file_upload_path(instance, filename):
     return f"{instance.resource_id}/subtitles/{filename}"
 
 
-class Subtitle(models.Model):
+class Subtitle(SharedOwnedObject):
     resource = models.ForeignKey(
         Resource, on_delete=models.CASCADE, related_name="subtitles"
     )
     owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="subtitles"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="owned_subtitles",
+        null=True,
+        blank=True,
     )
     language = models.ForeignKey(
         Language, on_delete=models.CASCADE, related_name="subtitles"
     )
-    name = models.CharField(max_length=255)
     subtitles_file = models.FileField(
         upload_to=subtitle_file_upload_path,
         validators=[validate_subtitle_file],
     )
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"{self.name} | {self.language.language} | {self.resource.name} | {self.owner.first_name} {self.owner.last_name} | {self.id}"
+        return f"{self.name} | {self.language.language} | {self.resource.name} | {self.owner_label()} | {self.id}"
+
+    def remove_from_videos_of(self, owner):
+        for content in self.contents.filter(playlist__owner=owner):
+            content.remove_subtitle_track(self)
 
     class Meta:
         constraints = [
@@ -2232,20 +2453,6 @@ class Subtitle(models.Model):
                 name="unique_subtitle_name_per_resource_owner_language",
             )
         ]
-
-    def can_be_edited_by(self, user):
-        return (
-            user.is_superuser
-            or self.owner_id == user.pk
-            or PlaylistUserAccess.objects.filter(
-                user=user,
-                playlist__owner_id=self.owner_id,
-                playlist_role=PlaylistRole.COLLABORATOR,
-            ).exists()
-        )
-
-    def can_be_read_by(self, user):
-        return self.can_be_edited_by(user) or user.can_access_resource(self.resource)
 
 
 @receiver(post_delete, sender=ResourceFile)
@@ -2312,14 +2519,23 @@ def get_date_5_days_from_now():
     return timezone.localdate() + timedelta(days=5)
 
 
-class ResourceIntakeRequest(models.Model):
+class ResourceIntakeRequest(ReviewedRequest):
+    kind = "New resource"
+
     class Meta:
         constraints = [
+            # A denied request does not stop anyone from requesting the title again.
             models.UniqueConstraint(
                 fields=["resource_title", "resource_name_disambiguator"],
+                condition=~models.Q(status=ReviewedRequest.Status.DENIED),
                 name="unique_resource_title_and_disambiguator",
+                violation_error_code="unique_together",
+                violation_error_message=(
+                    "A request for this title and disambiguator already exists."
+                ),
             ),
             acknowledgements_constraint("resource_intake_request"),
+            one_byu_owner_constraint("resource_intake_request"),
         ]
 
     owner = models.ForeignKey(
@@ -2351,6 +2567,12 @@ class ResourceIntakeRequest(models.Model):
         blank=True,
         related_name="+",
     )
+    audio_language_other = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Audio language that isn't in the list.",
+    )
     subtitle_language = models.ForeignKey(
         Language,
         on_delete=models.SET_NULL,
@@ -2358,25 +2580,29 @@ class ResourceIntakeRequest(models.Model):
         blank=True,
         related_name="+",
     )
-
-    language_notes = models.CharField(
+    subtitle_language_other = models.CharField(
         max_length=255,
         blank=True,
         default="",
-        help_text="Languages that aren't in the lists above.",
+        help_text="Subtitle language that isn't in the list.",
     )
 
-    # Checkout information
-    checked_out_from_hbll = models.BooleanField(default=False)
-    checked_out_from_other_byu_library = models.BooleanField(default=False)
+    # BYU ownership
+    owned_by_byu_library = models.BooleanField(
+        default=False, verbose_name=BYU_LIBRARY_LABEL
+    )
+    owned_by_byu_collection = models.BooleanField(
+        default=False, verbose_name=BYU_COLLECTION_LABEL
+    )
     byu_call_number = models.CharField(
         max_length=255,
         blank=True,
         default="",
-        verbose_name="BYU call number",
+        verbose_name=BYU_CALL_NUMBER_LABEL,
         help_text=(
-            "BYU library call number. Required when checked out from HBLL or "
-            "another BYU library."
+            "The call number of a BYU library copy, or the name of another BYU "
+            'collection, e.g. "Russian Dept collection". Required when BYU owns '
+            "the copy."
         ),
     )
 
@@ -2387,6 +2613,10 @@ class ResourceIntakeRequest(models.Model):
     self_harm_or_suicide = models.BooleanField(default=False)
     drug_use = models.BooleanField(default=False)
 
+    special_requests = models.TextField(max_length=255, blank=True, default="")
+    # A lab assistant's unfinished answers in the approval form.
+    approval_draft = models.JSONField(default=dict, blank=True)
+
     # Legal compliance
     acknowledged_compliance = models.BooleanField(default=False)
     acknowledged_fair_use_limitation = models.BooleanField(default=False)
@@ -2394,6 +2624,31 @@ class ResourceIntakeRequest(models.Model):
     def __str__(self):
         return f"Content request for {self.resource_title} by {self.owner} due by {self.date_needed}"
 
+    def _normalize_title(self):
+        # Approval copies these into a Resource name, which is normalized too.
+        self.resource_title = normalize_whitespace(self.resource_title)
+        self.resource_name_disambiguator = normalize_whitespace(
+            self.resource_name_disambiguator
+        )
+
+    def clean(self):
+        super().clean()
+        self._normalize_title()
+
+    def save(self, *args, **kwargs):
+        self._normalize_title()
+        super().save(*args, **kwargs)
+
+    def validate_constraints(self, exclude=None):
+        # Forms leave status out, but title uniqueness depends on it.
+        super().validate_constraints(exclude=set(exclude or ()) - {"status"})
+
 
 # Django only discovers models that core.models imports.
 from .legacy_migration.models import LegacySourceMap  # noqa: E402, F401
+
+# youtube_utils imports from this module, so it has to come after Resource.
+from .youtube_utils import get_or_create_youtube_resource  # noqa: E402
+from .youtube_utils import parse_youtube_video_id  # noqa: E402
+from .youtube_utils import youtube_video_id_for_resource  # noqa: E402
+from .youtube_utils import youtube_watch_url  # noqa: E402

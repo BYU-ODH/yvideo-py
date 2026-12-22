@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 import os
 from pathlib import Path
+import sys
 
 try:
     from . import secret_settings
@@ -26,6 +27,10 @@ except ImportError:
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Tests must not depend on YouTube being reachable. They run under both
+# `manage.py test` (CI) and pytest (local runs and e2e).
+YOUTUBE_TITLE_LOOKUP = not (sys.argv[1:2] == ["test"] or "pytest" in sys.modules)
+
 
 def _resolve_repo_path(raw_value):
     if raw_value in (None, ""):
@@ -34,6 +39,21 @@ def _resolve_repo_path(raw_value):
     if path_value.is_absolute():
         return path_value
     return BASE_DIR / path_value
+
+
+# International Cinema (#246). Production runs with IS_IC_INSTANCE False and serves IC
+# editors, the sync API and the preview player. The booth runs the same code with
+# IS_IC_INSTANCE True, as a read-only, userless mirror: the projectionist's kiosk pages,
+# bound to localhost. The booth only ever calls production; nothing connects to the booth.
+IS_IC_INSTANCE = getattr(secret_settings, "IS_IC_INSTANCE", False)
+
+
+def _login_secret(name, booth_default=""):
+    """Login settings are required on the site, but the booth has no login, so its
+    secret_settings.py may leave them out."""
+    if IS_IC_INSTANCE:
+        return getattr(secret_settings, name, booth_default)
+    return getattr(secret_settings, name)
 
 
 # Quick-start development settings - unsuitable for production
@@ -159,27 +179,32 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 
-TIME_ZONE = secret_settings.TIME_ZONE
+TIME_ZONE = getattr(secret_settings, "TIME_ZONE", "America/Denver")
 
 USE_I18N = True
 
 USE_TZ = True
 
 # OIDC Settings
-OIDC_RP_CLIENT_ID = secret_settings.OIDC_RP_CLIENT_ID
-OIDC_RP_CLIENT_SECRET = secret_settings.OIDC_RP_CLIENT_SECRET
-OIDC_RP_SIGN_ALGO = secret_settings.OIDC_RP_SIGN_ALGO
-OIDC_OP_AUTHORIZATION_ENDPOINT = secret_settings.OIDC_OP_AUTHORIZATION_ENDPOINT
-OIDC_OP_TOKEN_ENDPOINT = secret_settings.OIDC_OP_TOKEN_ENDPOINT
-OIDC_OP_USER_ENDPOINT = secret_settings.OIDC_OP_USER_ENDPOINT
-OIDC_OP_JWKS_ENDPOINT = secret_settings.OIDC_OP_JWKS_ENDPOINT
-LOGIN_REDIRECT_URL = secret_settings.LOGIN_REDIRECT_URL
-LOGOUT_REDIRECT_URL = secret_settings.LOGOUT_REDIRECT_URL
-OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = (
-    secret_settings.OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS
+OIDC_RP_CLIENT_ID = _login_secret("OIDC_RP_CLIENT_ID")
+OIDC_RP_CLIENT_SECRET = _login_secret("OIDC_RP_CLIENT_SECRET")
+OIDC_RP_SIGN_ALGO = _login_secret("OIDC_RP_SIGN_ALGO")
+OIDC_OP_AUTHORIZATION_ENDPOINT = _login_secret("OIDC_OP_AUTHORIZATION_ENDPOINT")
+OIDC_OP_TOKEN_ENDPOINT = _login_secret("OIDC_OP_TOKEN_ENDPOINT")
+OIDC_OP_USER_ENDPOINT = _login_secret("OIDC_OP_USER_ENDPOINT")
+OIDC_OP_JWKS_ENDPOINT = _login_secret("OIDC_OP_JWKS_ENDPOINT")
+LOGIN_REDIRECT_URL = _login_secret("LOGIN_REDIRECT_URL")
+# The default failure page requires login, which would send a refused person
+# straight back through BYU sign-in.
+LOGIN_REDIRECT_URL_FAILURE = "/invalid-login"
+# BYU's end-session endpoint. Older secret_settings.py files lack it; logout then
+# fails with a message instead of crashing.
+OIDC_OP_LOGOUT_ENDPOINT = getattr(secret_settings, "OIDC_OP_LOGOUT_ENDPOINT", "")
+OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = _login_secret(
+    "OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS", 43200
 )  # 12 hours in seconds
-OIDC_USE_PKCE = secret_settings.OIDC_USE_PKCE
-OIDC_PKCE_CODE_CHALLENGE_METHOD = secret_settings.OIDC_PKCE_CODE_CHALLENGE_METHOD
+OIDC_USE_PKCE = _login_secret("OIDC_USE_PKCE", False)
+OIDC_PKCE_CODE_CHALLENGE_METHOD = _login_secret("OIDC_PKCE_CODE_CHALLENGE_METHOD")
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
@@ -213,17 +238,28 @@ MEDIA_URL = "/media/"
 # outside MEDIA_ROOT so resetting media/ never forces a re-download.
 DEMO_FILMS_DIR = BASE_DIR / "demo_media" / "films"
 
-# International Cinema (#246).
+# International Cinema (#246). IS_IC_INSTANCE is set near the top of this file.
 #
-# Production runs with IS_IC_INSTANCE False and serves IC editors, the sync API and the
-# preview player. The booth runs the same code with IS_IC_INSTANCE True, as a read-only,
-# userless mirror: the projectionist's kiosk pages, bound to localhost. The booth only
-# ever calls production; nothing connects to the booth.
-IS_IC_INSTANCE = getattr(secret_settings, "IS_IC_INSTANCE", False)
-# Projection masters. Never under MEDIA_ROOT: the web server publishes MEDIA_ROOT (#531).
+# Projection masters.
 IC_PROJECTION_ROOT = _resolve_repo_path(
     os.environ.get("IC_PROJECTION_ROOT")
     or getattr(secret_settings, "IC_PROJECTION_ROOT", "ic_projection")
+)
+
+# How long production keeps a slideshow's or trailer's file after its last program ends.
+IC_VIDEO_RETENTION_DAYS = getattr(secret_settings, "IC_VIDEO_RETENTION_DAYS", 30)
+
+# With XSENDFILE=1, views authorize a media request and Apache's mod_xsendfile sends the
+# file. Apache sees these directories at different paths than the container does, so
+# each root maps to its host path. Empty means views stream the bytes themselves. The
+# booth has no Apache, so it ignores XSENDFILE rather than play blank films.
+XSENDFILE_ROOTS = (
+    {
+        MEDIA_ROOT: Path(os.environ["XSENDFILE_MEDIA_ROOT"]),
+        IC_PROJECTION_ROOT: Path(os.environ["XSENDFILE_IC_PROJECTION_ROOT"]),
+    }
+    if os.environ.get("XSENDFILE") == "1" and not IS_IC_INSTANCE
+    else {}
 )
 # The booth's bearer token for the sync API, the same value on production and the booth.
 # Empty on production means no booth can sync.

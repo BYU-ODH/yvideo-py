@@ -2,7 +2,7 @@
 
 ## Renaming/titling a model instance
 Standard: In-line edit\
-Example: Renaming an annotation set\
+Example: Renaming an overlay\
 Simple display text changes should be handled in line with the display text presented on the left and
 an edit button shown on the right.
 

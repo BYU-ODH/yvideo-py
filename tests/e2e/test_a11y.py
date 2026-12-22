@@ -8,7 +8,7 @@ below exists rather than just a list of URLs:
   Hence the dialog, menu and panel tests: they open the thing first.
 * a template only renders the branches its context data reaches. The annotation form is
   seven different forms depending on the annotation type; the editor draws nothing at all
-  without an annotation set; the clips-only warning needs a content that has no clips. Hence
+  without an overlay; the clips-only warning needs a content that has no clips. Hence
   `content_with_every_annotation_type` and the deliberately awkward contents built alongside it.
 * a rule can only fail against the state that is on screen. Hover backgrounds, the spoofing
   banner and a form's error state are each a different set of colours and elements from the
@@ -26,8 +26,10 @@ import pytest
 
 from core.models import Content
 from core.models import Playlist
+from core.models import ResourceIntakeRequest
 from core.user_guide import PAGES as USER_GUIDE_PAGES
 from ic.testing import FFMPEG_AVAILABLE
+from ic.testing import make_video_item
 
 pytestmark = [
     pytest.mark.e2e,
@@ -110,7 +112,6 @@ def content_with_every_annotation_type(seeded_demo_data):
     templates, so each type needs an instance to be audited. Three tracks because a single
     track hides every "is this the first/last track" branch in the track menu.
     """
-    from core.factories import AnnotationSetFactory
     from core.factories import BlankAnnotationFactory
     from core.factories import BlurAnchorPointFactory
     from core.factories import BlurAnnotationFactory
@@ -118,6 +119,7 @@ def content_with_every_annotation_type(seeded_demo_data):
     from core.factories import CommentAnnotationFactory
     from core.factories import ContentFactory
     from core.factories import MuteAnnotationFactory
+    from core.factories import OverlayFactory
     from core.factories import TrackFactory
     from core.models import PauseAnnotation
     from core.models import SkipAnnotation
@@ -125,20 +127,14 @@ def content_with_every_annotation_type(seeded_demo_data):
     playlist = Playlist.objects.get(name="Demo Review Shelf")
     birds = Content.objects.get(title="Birds Overview")
 
-    annotation_set = AnnotationSetFactory(
+    overlay = OverlayFactory(
         name="A11y Every Annotation Type",
         resource=birds.resource_file.resource,
         owner=playlist.owner,
     )
-    first = TrackFactory(
-        annotation_set=annotation_set, name="Track 1", stack_position=0
-    )
-    second = TrackFactory(
-        annotation_set=annotation_set, name="Track 2", stack_position=1
-    )
-    third = TrackFactory(
-        annotation_set=annotation_set, name="Track 3", stack_position=2
-    )
+    first = TrackFactory(overlay=overlay, name="Track 1", stack_position=0)
+    second = TrackFactory(overlay=overlay, name="Track 2", stack_position=1)
+    third = TrackFactory(overlay=overlay, name="Track 3", stack_position=2)
 
     ClipFactory(track=first, name="A11y Clip", start_time=1.0, end_time=8.0)
     MuteAnnotationFactory(track=first, name="A11y Mute", start_time=2.0, end_time=4.0)
@@ -156,7 +152,6 @@ def content_with_every_annotation_type(seeded_demo_data):
         name="A11y Pause",
         start_time=6.5,
         end_time=6.5,
-        message="Pause and discuss.",
     )
     CommentAnnotationFactory(
         track=third,
@@ -176,14 +171,16 @@ def content_with_every_annotation_type(seeded_demo_data):
             blur_annotation=blur, time=time, x=x, y=y, width=width, height=height
         )
 
-    return ContentFactory(
+    content = ContentFactory(
         playlist=playlist,
         resource_file=birds.resource_file,
-        annotation_set=annotation_set,
+        overlay=overlay,
         title="A11y Everything",
         description="Carries one of every annotation type.",
         published=True,
     )
+    content.subtitle_tracks.set(birds.subtitle_tracks.all())
+    return content
 
 
 @pytest.fixture
@@ -191,7 +188,7 @@ def awkward_data(seeded_demo_data):
     """The states the demo seed has no reason to contain, keyed for the page sweep.
 
     Empty and missing things are their own templates - "no videos here", the editor's
-    no-annotation-set path, the clips-only warning that only paints when a content has no
+    no-overlay path, the clips-only warning that only paints when a content has no
     clips - and none of them render on the seeded happy path.
     """
     from types import SimpleNamespace
@@ -211,10 +208,10 @@ def awkward_data(seeded_demo_data):
         empty_playlist=PlaylistFactory(
             owner=playlist.owner, name="Empty Shelf", published=False
         ),
-        content_without_annotation_set=ContentFactory(
+        content_without_overlay=ContentFactory(
             playlist=playlist,
             resource_file=birds.resource_file,
-            title="A11y No Annotation Set",
+            title="A11y No Overlay",
             published=True,
         ),
         clips_only_content_without_clips=ContentFactory(
@@ -271,12 +268,16 @@ FULL_PAGE_VIEWS = {
         f"/player/{d.clips_only_content_without_clips.id}/"
     ),
     "video_editor": lambda d, everything: f"/video-editor/{everything.pk}/",
-    "video_editor_without_an_annotation_set": lambda d, everything: (
-        f"/video-editor/{d.content_without_annotation_set.pk}/"
+    "video_editor_without_an_overlay": lambda d, everything: (
+        f"/video-editor/{d.content_without_overlay.pk}/"
     ),
     "invalid_login": lambda d, everything: "/invalid-login",
+    "logged_out": lambda d, everything: "/logged-out/",
     "request_resource": lambda d, everything: "/resource-intake-request/?q=Grid",
     "resource_access_requests": lambda d, everything: "/resource-access-requests/",
+    "approve_resource_intake_request": lambda d, everything: (
+        f"/resource-intake-requests/{d.resource_intake_request.pk}/approve/"
+    ),
 }
 
 # Pages whose content is drawn by JS after load: auditing them any earlier audits an
@@ -397,6 +398,11 @@ def test_the_playlists_page_states_have_no_a11y_violations(
     page.wait_for_selector("#help-and-feedback-dialog", state="visible")
     assert_no_violations(page, "the help-and-feedback dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
+
+    page.locator(".sidebar [commandfor='log-out-dialog']").click()
+    page.wait_for_selector("#log-out-dialog", state="visible")
+    assert_no_violations(page, "the log-out dialog", include=["dialog[open]"])
+    page.keyboard.press("Escape")
     page.locator("#sidebar-close").click()
 
     page.locator("[commandfor='add-new-playlist-dialog'][command='show-modal']").click()
@@ -407,7 +413,7 @@ def test_the_playlists_page_states_have_no_a11y_violations(
 def test_the_playlist_page_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, awkward_data
 ):
-    """The delete confirmation and the separate student/collaborator assignments."""
+    """The delete confirmation and the student/collaborator assignment searches."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/{awkward_data.playlist.id}/")
 
@@ -416,25 +422,19 @@ def test_the_playlist_page_dialogs_have_no_a11y_violations(
     assert_no_violations(page, "the delete-playlist dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    for assignment_kind in ("individual", "collaborator"):
-        dialog_id = f"add-assigned-{assignment_kind}-modal"
-        page.locator(f"[commandfor='{dialog_id}'][command='show-modal']").click()
-        dialog = page.locator(f"#{dialog_id}")
-        expect(dialog).to_be_visible()
-        assert_no_violations(
-            page, f"the assign-{assignment_kind} dialog", include=["dialog[open]"]
-        )
+    students = page.locator("#assigned-students")
+    students.locator("input[name='search']").fill("prof")
+    expect(students.locator("[data-member-user-id]").first).to_be_visible()
+    assert_no_violations(
+        page, "the student search results", include=["#assigned-students"]
+    )
 
-        dialog.locator("input[name='search']").fill("prof")
-        expect(dialog.locator("[data-individual-user-id]").first).to_be_visible()
-        assert_no_violations(
-            page,
-            f"the assign-{assignment_kind} search results",
-            include=["dialog[open]"],
-        )
-        # A populated search input can consume Escape instead of closing the dialog.
-        dialog.get_by_role("button", name="Close", exact=True).click()
-        expect(dialog).to_be_hidden()
+    collaborators = page.locator("#assigned-collaborators")
+    collaborators.locator("input[name='search']").fill("prof")
+    expect(collaborators.locator("[data-member-user-id]").first).to_be_visible()
+    assert_no_violations(
+        page, "the collaborator search results", include=["#assigned-collaborators"]
+    )
 
 
 def test_the_playlist_course_dialogs_have_no_a11y_violations(
@@ -515,7 +515,7 @@ def test_the_thumbnail_editor_has_no_a11y_violations(
     page = logged_in_page
     page.goto(f"{live_server.url}/content/{awkward_data.birds.id}/display-settings/")
 
-    page.get_by_role("button", name="Edit thumbnail").click()
+    page.get_by_role("button", name="Change thumbnail").click()
     page.wait_for_selector("#thumbnail-editor-form", state="visible")
     assert_no_violations(page, "the thumbnail editor", include=["dialog[open]"])
 
@@ -549,6 +549,29 @@ def test_the_resource_request_form_has_no_a11y_violations_when_it_rejects_a_subm
     page.wait_for_selector("#resource-intake-form .resource-intake-field-error")
 
     assert_no_violations(page, "the rejected resource request form")
+
+
+def test_the_duplicate_title_message_has_no_a11y_violations(
+    logged_in_page: Page, live_server
+):
+    ResourceIntakeRequest.objects.create(
+        resource_title="A11y Duplicate",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=A11y Duplicate")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("Resource Title").fill("A11y Duplicate")
+    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
+    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
+        checkbox.check()
+    form.get_by_role("button", name="Submit").click()
+    page.wait_for_selector("#title-collision-error")
+
+    assert_no_violations(
+        page, "the duplicate title message", include=["#resource-intake-form"]
+    )
 
 
 def test_the_title_disambiguator_info_popover_has_no_a11y_violations(
@@ -598,26 +621,14 @@ def test_the_player_controls_and_menus_have_no_a11y_violations(
     assert_no_violations(page, "the subtitle sidebar")
 
 
-def test_the_player_message_overlays_have_no_a11y_violations(
-    logged_in_page: Page, live_server, awkward_data, content_with_every_annotation_type
+def test_the_clips_only_notice_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
 ):
-    """The text the player draws over the video when it stops for something.
+    """The notice drawn over the video when it is limited to clips but has none.
 
-    A pause annotation's message and the clips-only "nothing to show" notice are both
-    written into the annotation box over the picture, so they are text on top of a video
-    frame - the one place in this app where what is behind the text is not a colour we
-    chose. Neither exists until playback reaches the thing that raises it.
+    It does not exist until the viewer presses play, so no page-level sweep can reach it.
     """
     page = logged_in_page
-
-    page.goto(f"{live_server.url}/player/{content_with_every_annotation_type.pk}/")
-    page.wait_for_function(PLAYER_READY, timeout=READY_TIMEOUT_MS)
-    page.evaluate("() => { window.videoPlayer.videoElem.currentTime = 6.4; }")
-    page.evaluate("() => window.videoPlayer.videoElem.play()")
-    page.wait_for_function(
-        "() => window.videoPlayer.messageIsShowing", timeout=READY_TIMEOUT_MS
-    )
-    assert_no_violations(page, "the player showing a pause annotation's message")
 
     page.goto(
         f"{live_server.url}/player/{awkward_data.clips_only_content_without_clips.id}/"
@@ -664,37 +675,37 @@ def _spoof_as_ada(page):
     page.wait_for_selector("#spoof-warning")
 
 
-def test_a_read_only_annotation_set_has_no_a11y_violations(
-    logged_in_page: Page, live_server, read_only_annotation_set_content
+def test_a_read_only_overlay_has_no_a11y_violations(
+    logged_in_page: Page, live_server, read_only_overlay_content
 ):
     """The editor for someone who may edit the video but not the annotations on it.
 
-    The set picker renders `disabled` here, and every control in the editor is intercepted
+    The overlay picker renders `disabled` here, and every control in the editor is intercepted
     by the offer to make your own copy - a dialog built in JS that exists in no template and
     appears on no other page.
     """
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/")
 
-    # Spoofing is the only way to be a non-superuser here: an admin can edit any set, so
+    # Spoofing is the only way to be a non-superuser here: an admin can edit any overlay, so
     # the read-only branch never renders for the account the other tests use.
     _spoof_as_ada(page)
 
-    page.goto(f"{live_server.url}/video-editor/{read_only_annotation_set_content.pk}/")
+    page.goto(f"{live_server.url}/video-editor/{read_only_overlay_content.pk}/")
     page.wait_for_function(EDITOR_READY, timeout=READY_TIMEOUT_MS)
-    assert_no_violations(page, "the editor with a read-only annotation set")
+    assert_no_violations(page, "the editor with a read-only overlay")
 
     page.locator("#timeline-new-track-button").click()
-    page.wait_for_selector("#annotation-set-copy-prompt", state="visible")
+    page.wait_for_selector("#overlay-copy-prompt", state="visible")
     assert_no_violations(
-        page, "the offer to copy someone else's set", include=["dialog[open]"]
+        page, "the offer to copy someone else's overlay", include=["dialog[open]"]
     )
 
 
 def test_the_player_has_no_a11y_violations_while_annotations_are_on_screen(
     logged_in_page: Page, live_server, content_with_every_annotation_type
 ):
-    """A comment box and a blur overlay drawn over the video.
+    """A comment box and a blur drawn over the video.
 
     Both are appended to the annotation box while their annotation is active and removed
     when it is not, so they only exist at the right playhead position.
@@ -776,7 +787,7 @@ def test_the_blur_editing_ui_has_no_a11y_violations(page: Page, open_editor):
 
 
 def test_the_save_status_has_no_a11y_violations(page: Page, open_editor):
-    """The autosave line under the annotation set title, in each state, and its help dialog.
+    """The autosave line under the overlay title, in each state, and its help dialog.
 
     The line is empty until something is saved, and its failed state and help button only
     exist after a save is refused, so neither is reached by the panel audits above.
@@ -785,7 +796,7 @@ def test_the_save_status_has_no_a11y_violations(page: Page, open_editor):
 
     content = open_editor()
     mute = MuteAnnotation.objects.filter(
-        track__annotation_set=content.annotation_set, active=True
+        track__overlay=content.overlay, active=True
     ).first()
     page.locator(f"#mute-{mute.pk} .track-item-content").click()
     status = page.locator("#annotation-save-status")
@@ -808,13 +819,12 @@ def test_the_save_status_has_no_a11y_violations(page: Page, open_editor):
     )
 
 
-def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
+def test_the_editor_overlay_dialogs_have_no_a11y_violations(
     logged_in_page: Page, live_server, content_with_every_annotation_type
 ):
-    """The annotation-set menu and every dialog it opens, including all four option views.
+    """The overlay menu and every dialog it opens, including all four option views.
 
-    The options modal swaps one of four fragments into the same dialog, so each has to be
-    opened in turn; none of them are in the page as delivered.
+    The options modal shows one pane at a time, so each has to be opened in turn.
     """
     page = logged_in_page
     page.goto(
@@ -822,41 +832,40 @@ def test_the_editor_annotation_set_dialogs_have_no_a11y_violations(
     )
     page.wait_for_function(EDITOR_READY, timeout=READY_TIMEOUT_MS)
 
-    page.locator("#annotation-set-menu-button").click()
-    page.wait_for_selector("#annotation-set-settings-menu", state="visible")
-    assert_no_violations(
-        page, "the annotation set menu", include=["#annotation-panel-header"]
-    )
+    page.locator("#overlay-menu-button").click()
+    page.wait_for_selector("#overlay-settings-menu", state="visible")
+    assert_no_violations(page, "the overlay menu", include=["#annotation-panel-header"])
 
     # Clicked through JS rather than Playwright: the menu that holds these buttons overlaps
     # the button that opened it, so a real click lands on the wrong element.
-    page.evaluate(
-        "() => document.getElementById('annotation-set-export-open-button').click()"
-    )
+    page.evaluate("() => document.getElementById('overlay-export-open-button').click()")
     assert_no_violations(page, "the export dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
 
-    page.evaluate(
-        "() => document.getElementById('open-annotation-set-options-modal').click()"
-    )
-    page.wait_for_selector("#annotation-set-selection-options", state="visible")
-    assert_no_violations(
-        page, "the annotation set options dialog", include=["dialog[open]"]
-    )
+    page.evaluate("() => document.getElementById('open-overlay-options-modal').click()")
+    page.wait_for_selector("#overlay-options-modal .chooser-options", state="visible")
+    assert_no_violations(page, "the overlay options dialog", include=["dialog[open]"])
 
     for button_id, description in (
-        ("#annotation-set-view-existing", "use an existing set"),
-        ("#annotation-set-view-copy", "copy from a set"),
-        ("#annotation-set-view-import", "import from a file"),
-        ("#annotation-set-view-create", "create a new set"),
+        ("#overlay-view-existing", "use an existing overlay"),
+        ("#overlay-view-copy", "copy from an overlay"),
+        ("#overlay-view-import", "import from a file"),
+        ("#overlay-view-create", "create a new overlay"),
     ):
         page.locator(button_id).click()
         page.wait_for_selector(
-            "#annotation-set-modal-option-display .annotation-set-modal-option-content",
-            state="visible",
+            "#overlay-options-modal .chooser-pane:not(.hidden)", state="visible"
         )
         assert_no_violations(page, f"the {description} view", include=["dialog[open]"])
-        page.locator("#annotation-set-modal-back").click()
+        page.locator(
+            "#overlay-options-modal .chooser-pane:not(.hidden) .chooser-back"
+        ).click()
+
+    page.locator("#overlay-info-open-button").click()
+    page.wait_for_selector("#overlay-info-modal", state="visible")
+    assert_no_violations(
+        page, "the overlay info dialog", include=["#overlay-info-modal"]
+    )
 
 
 def test_the_editor_tools_info_dialog_has_no_a11y_violations(
@@ -971,6 +980,20 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
         include=["#subtitle-track-settings-menu"],
     )
 
+    page.locator("#open-subtitle-track-options-modal").click()
+    chooser = page.locator("#subtitle-track-options-modal")
+    expect(chooser.locator(".chooser-options")).to_be_visible()
+    assert_no_violations(page, "the subtitle options dialog", include=["dialog[open]"])
+    for button_id in chooser.locator("[data-chooser-pane]:enabled").evaluate_all(
+        "buttons => buttons.map(button => button.id)"
+    ):
+        chooser.locator(f"#{button_id}").click()
+        open_pane = chooser.locator(".chooser-pane:not(.hidden)")
+        expect(open_pane).to_be_visible()
+        assert_no_violations(page, f"the {button_id} pane", include=["dialog[open]"])
+        open_pane.locator(".chooser-back").click()
+    page.keyboard.press("Escape")
+
     track_value = page.locator(
         "#subtitles-track-selector option.subtitles-track-option"
     ).first.get_attribute("value")
@@ -978,6 +1001,13 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
     page.wait_for_selector(".editor-subtitle-cue")
     assert_no_violations(
         page, "the subtitle cue editor", include=["#subtitle-editor-panel"]
+    )
+
+    page.locator("#subtitle-track-menu-button").click()
+    page.locator("#open-remove-subtitle-track-modal").click()
+    page.wait_for_selector("#remove-subtitle-track", state="visible")
+    assert_no_violations(
+        page, "the remove subtitle track dialog", include=["#remove-subtitle-track"]
     )
 
 
@@ -991,6 +1021,7 @@ def test_find_replace_interface_has_no_a11y_violations(
         resource=demo_content.resource,
         owner=demo_content.playlist.owner,
     )
+    demo_content.subtitle_tracks.add(subtitle_track)
     open_editor()
     page.locator("#annotation-panel-switch").click()
     page.select_option("#subtitles-track-selector", str(subtitle_track.pk))
@@ -1013,33 +1044,51 @@ def test_find_replace_interface_has_no_a11y_violations(
     )
 
 
-def test_the_request_access_checkboxes_have_no_a11y_violations(
+def test_the_request_access_modal_has_no_a11y_violations(
     logged_in_page: Page, live_server
 ):
-    """Admins can already access every resource, so the "Request access" checkboxes only
-    show for an instructor without access - here, Ada searching for Ben's resource."""
+    """Admins can already access every resource, so "Request access" only shows for an
+    instructor without access - here, Ada searching for Ben's resource."""
     page = logged_in_page
     page.goto(f"{live_server.url}/playlists/")
     _spoof_as_ada(page)
 
     page.goto(f"{live_server.url}/resource-intake-request/?q=Grid")
-    request_button = page.get_by_role("button", name="Request access").first
+    page.get_by_role("button", name="Request access").first.click()
+    modal = page.locator("#request-access-modal")
+    confirm = modal.get_by_role("button", name="Request access")
 
-    expect(request_button).to_be_disabled()
+    expect(confirm).to_be_disabled()
     assert_no_violations(
-        page,
-        "search results greyed out until terms are agreed",
-        include=["#resource-access-form"],
+        page, "request access modal before agreeing", include=["#request-access-modal"]
     )
 
-    for checkbox in page.locator("#resource-access-form input[type=checkbox]").all():
+    for checkbox in modal.locator("input[type=checkbox]").all():
         checkbox.check()
-    expect(request_button).to_be_enabled()
+    expect(confirm).to_be_enabled()
     assert_no_violations(
-        page,
-        "search results after agreeing to terms",
-        include=["#resource-access-form"],
+        page, "request access modal after agreeing", include=["#request-access-modal"]
     )
+
+    confirm.click()
+    expect(page.get_by_text("Your request for access")).to_be_visible()
+
+
+def test_the_deny_request_modal_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("button", name="Deny", exact=False).first.click()
+    modal = page.locator("#deny-request-modal")
+
+    expect(modal.get_by_text("The instructor will see this reason.")).to_be_visible()
+    expect(modal.get_by_role("button", name="Deny")).to_be_enabled()
+    modal.get_by_label("Reason").fill("No proof of ownership")
+    assert_no_violations(page, "deny request modal", include=["#deny-request-modal"])
+
+    modal.get_by_role("button", name="Deny").click()
+    expect(page.get_by_text("Denied ")).to_be_visible()
 
 
 # -------------------------------------------------------------------------- spoofing
@@ -1068,10 +1117,6 @@ def test_the_spoofing_states_have_no_a11y_violations(
     page.wait_for_selector("#spoof-warning")
     assert_no_violations(page, "the playlists page while spoofing a student")
 
-    page.locator(".course-header").first.click()
-    page.wait_for_selector(".course-playlists-list:not(.accordian-folded)")
-    assert_no_violations(page, "the assigned-courses accordion, expanded")
-
     page.locator(".playlists-list-content a").first.click()
     page.wait_for_selector("#playlist-video-list")
     assert_no_violations(page, "a playlist as a student sees it")
@@ -1080,12 +1125,13 @@ def test_the_spoofing_states_have_no_a11y_violations(
 # ----------------------------------------------------------------------- django admin
 
 # Our own admin templates: the branding and spoof bar every admin page inherits from
-# base_site.html, the add-user form, and the two change forms we extend.
+# base_site.html, the add-user form, the change form we extend, and the file widget
+# that shows a stored file's name.
 ADMIN_PAGES = {
     "admin_index": lambda d: "/admin/",
     "admin_add_user": lambda d: "/admin/core/user/add/",
-    "admin_resource_intake_request": lambda d: (
-        f"/admin/core/resourceintakerequest/{d.resource_intake_request.pk}/change/"
+    "admin_resource_file": lambda d: (
+        f"/admin/core/resourcefile/{d.birds.resource_file.pk}/change/"
     ),
 }
 
@@ -1120,16 +1166,19 @@ def test_admin_page_has_no_a11y_violations(
 # list should be provided in the following format: "template path": "reason for exclusion"
 # e.g. "core/partials/unaudited.html": "Never seen in UI"
 UNAUDITED_TEMPLATES = {
-    "core/partials/modals/delete_assigned_individual.html": (
+    "core/partials/modals/delete_assigned_member.html": (
         "the audited Demo Review Shelf has no direct assignments to open this dialog"
     ),
-    "core/partials/add_playlist_modal.html": (
-        "unreferenced: playlists.html uses partials/modals/add_new_playlist.html instead"
-    ),
     "core/partials/action_link.html": "Used as a component of other templates: will be audited automatically as other pages are audited so there is no need to explicitly audit this one.",
+    "core/partials/setting_toggle.html": "Used as a component of other templates so it is already audited when used by them",
     "core/partials/no_playlists_text.html": "unreferenced by any view or template",
+    "core/partials/editable_thumbnail.html": "unreferenced by any view or template",
     "core/partials/vtt_cues.html": (
         "unreferenced: the subtitle editor renders partials/subtitle_cues.html"
+    ),
+    "core/partials/search_wrapper.html": "Used as a component, it is already tested",
+    "core/logout_failed.html": (
+        "only shown in reply to a logout POST; same layout as the audited logged_out.html"
     ),
 }
 
@@ -1177,11 +1226,13 @@ AUDITED_TEMPLATES = {
     "core/about.html",
     "core/content_info.html",
     "core/invalid_login.html",
+    "core/logged_out.html",
     "core/player.html",
     "core/playlist_info.html",
     "core/playlists.html",
     "core/video_editor.html",
     "core/whats_new.html",
+    "core/partials/content_settings_form.html",
     "core/user_guide/base.html",
     "core/user_guide/partials/add_tool_steps.html",
     "core/user_guide/partials/cards.html",
@@ -1189,17 +1240,20 @@ AUDITED_TEMPLATES = {
     "core/user_guide/partials/review_note.html",
     "core/user_guide/partials/screenshot.html",
     *(page.template for page in USER_GUIDE_PAGES),
-    "core/partials/content_settings_form.html",
     "core/partials/landing_page_playlist.html",
     "core/partials/player-wrapper.html",
-    "core/partials/editable_thumbnail.html",
     "core/partials/thumbnail.html",
     "core/partials/playlist_settings.html",
-    "core/partials/individual_assignment_list.html",
+    "core/partials/search_wrapper.html",
+    "core/partials/member_assignment_list.html",
     "core/partials/course_assignment_list.html",
     "core/partials/resource_intake_request.html",
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",
+    "core/partials/modals/deny_request.html",
+    "core/intake_approval.html",
+    "core/partials/intake_approval_form.html",
+    "core/partials/modals/request_access.html",
     "core/partials/whats_new_banner.html",
     # message-level color-contrast sweep
     "core/partials/user_message.html",
@@ -1215,15 +1269,21 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/content_delete.html",
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
+    "core/partials/modals/log_out.html",
     "core/partials/modals/playlist_delete.html",
-    "core/partials/modals/add_assigned_individuals.html",
-    "core/partials/modals/add_assigned_collaborators.html",
-    "core/partials/assign_individual_to_playlist_form.html",
+    "core/partials/assign_member_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",
-    "core/partials/modals/create_subtitle_track.html",
-    "core/partials/modals/delete_subtitle_track.html",
+    "core/partials/modals/chooser/base.html",
+    "core/partials/modals/chooser/option.html",
+    "core/partials/modals/chooser/pane.html",
+    "core/partials/modals/subtitle_track_options/base_modal.html",
+    "core/partials/modals/subtitle_track_options/copy_from_track.html",
+    "core/partials/modals/subtitle_track_options/create_new.html",
+    "core/partials/modals/subtitle_track_options/import_from_file.html",
+    "core/partials/modals/subtitle_track_options/use_existing_track.html",
     "core/partials/modals/edit_subtitle_track.html",
-    "core/partials/modals/select_subtitle_track.html",
+    "core/partials/modals/delete_or_transfer.html",
+    "core/partials/modals/remove_subtitle_track.html",
     "core/partials/modals/select_resource.html",
     "core/partials/modals/tools_info.html",
     "core/partials/modals/thumbnail_editor.html",
@@ -1235,14 +1295,14 @@ AUDITED_TEMPLATES = {
     "core/partials/annotation_form.html",
     "core/partials/annotation_list_item.html",
     "core/partials/annotation_panel.html",
-    "core/partials/annotation_set_export_modal.html",
-    "core/partials/modals/annotation_set_options/base_modal.html",
-    "core/partials/modals/annotation_set_options/copy_from_set.html",
-    "core/partials/modals/annotation_set_options/create_new.html",
-    "core/partials/modals/annotation_set_options/import_from_file.html",
-    "core/partials/modals/annotation_set_options/use_existing_set.html",
-    "core/partials/annotation_set_selector.html",
-    "core/partials/annotation_set_deletion_or_ownership_change_modal.html",
+    "core/partials/overlay_export_modal.html",
+    "core/partials/modals/overlay_options/base_modal.html",
+    "core/partials/modals/overlay_info.html",
+    "core/partials/modals/overlay_options/copy_from_overlay.html",
+    "core/partials/modals/overlay_options/create_new.html",
+    "core/partials/modals/overlay_options/import_from_file.html",
+    "core/partials/modals/overlay_options/use_existing_overlay.html",
+    "core/partials/overlay_selector.html",
     "core/partials/blur_anchor_points.html",
     "core/partials/modals/save_failed_help.html",
     "core/partials/save_status.html",
@@ -1252,12 +1312,13 @@ AUDITED_TEMPLATES = {
     "core/partials/subtitle_cues.html",
     "core/partials/subtitle_editor_panel.html",
     "core/partials/subtitle_panel_content.html",
+    "core/partials/subtitle_track_option_label.html",
     "core/partials/timeline-track-row.html",
     "core/partials/timeline_base.html",
     # django admin
     "admin/base_site.html",
-    "admin/core/resourceintakerequest/change_form.html",
     "admin/core/user/add_form.html",
+    "admin/widgets/file_name_input.html",
 }
 
 
@@ -1270,12 +1331,14 @@ AUDITED_TEMPLATES = {
         "/ic/manage/programs/new/",
         "/ic/manage/programs/{program}/",
         "/ic/manage/resources/",
+        "/ic/manage/resources/add/?q=birds",
         "/ic/manage/resources/{resource}/projection-upload/",
     ],
 )
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="needs ffmpeg to make playable videos")
 def test_ic_pages_are_accessible(logged_in_page, live_server, ic_program, path):
     """International Cinema's templates live in ic/templates, outside TEMPLATE_ROOTS."""
+    make_video_item(ic_program["program"], "Trailer")
     url = path.format(
         program=ic_program["program"].pk, resource=ic_program["feature"].resource_id
     )

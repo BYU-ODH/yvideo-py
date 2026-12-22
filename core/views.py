@@ -1,11 +1,15 @@
+from collections import defaultdict
+from datetime import timedelta
 from functools import wraps
 import json
 import logging
 import mimetypes
 import os
+from pathlib import Path
 import re
-from urllib.parse import urlencode
+from urllib.parse import quote
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import redirect_to_login
@@ -13,9 +17,11 @@ from django.contrib.messages.storage.base import Message
 from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import IntegrityError
 from django.db import transaction
+from django.db.models import Count
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
 from django.db.models import Q
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.http import HttpResponse
 from django.http import HttpResponseBadRequest
@@ -29,6 +35,7 @@ from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from django.views.decorators.http import require_GET
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
@@ -37,31 +44,34 @@ import reversion
 
 from . import user_guide as guide
 from .forms import AssignCoursesForm
-from .forms import AssignIndividualForm
+from .forms import AssignMemberForm
 from .forms import EditAssignedCoursesForm
 from .forms import LegalComplianceForm
 from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
+from .intake_approval import RequestAlreadyProcessed
+from .intake_approval import ResourceIntakeApprovalForm
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
+from .models import YOUTUBE_RESOURCE_ID_PREFIX
 from .models import Content
 from .models import Playlist
 from .models import PlaylistRole
 from .models import PlaylistUserAccess
 from .models import Resource
-from .models import ResourceAccess
 from .models import ResourceAccessRequest
 from .models import ResourceFile
 from .models import ResourceFileKey
 from .models import ResourceIntakeRequest
-from .models import Subtitle
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
-from .models import YearTerm
+from .models import active_yearterm_objects
 from .models import active_yearterms
+from .permissions import NO_ACCESS_PAGE_MESSAGE
 from .permissions import content_read_required
 from .permissions import content_write_required
+from .permissions import deny
 from .permissions import forbidden
 from .permissions import instructor_required
 from .permissions import lab_assistant_required
@@ -70,6 +80,8 @@ from .permissions import playlist_read_required
 from .permissions import playlist_write_required
 from .utils import display_yearterm
 from .utils import estimate_current_yearterm
+from .utils import normalize_whitespace
+from .utils import title_sort
 from .youtube_utils import get_or_create_youtube_resource
 from .youtube_utils import parse_youtube_video_id
 from .youtube_utils import youtube_video_id_for_content
@@ -102,21 +114,27 @@ def _spoof_actor(request):
     return getattr(request, "original_user", request.user)
 
 
-def prepare_playlist_for_display(playlist):
-    published_contents = Content.objects.filter(playlist=playlist).filter(
-        published=True
+def prepare_playlists_for_display(playlists):
+    """Tile data for each playlist, keyed by pk."""
+    playlists = list(playlists)
+    counts = dict(
+        Content.objects.filter(playlist__in=playlists, published=True)
+        .order_by()
+        .values_list("playlist")
+        .annotate(Count("pk"))
     )
-    contents_count = published_contents.count()
-    parsed_playlist = {
-        "pk": playlist.pk,
-        "name": playlist.name,
-        "items_display": f"{contents_count} published items"
-        if contents_count > 1 or contents_count == 0
-        else f"{contents_count} published item",
-        "published_contents": published_contents,
-        "thumbnail": Thumbnail.for_item(playlist),
-    }
-    return parsed_playlist
+    tiles = {}
+    for playlist, thumbnail in zip(
+        playlists, Thumbnail.for_items(playlists), strict=True
+    ):
+        count = counts.get(playlist.pk, 0)
+        tiles[playlist.pk] = {
+            "pk": playlist.pk,
+            "name": playlist.name,
+            "items_display": f"{count} published item{'' if count == 1 else 's'}",
+            "thumbnail": thumbnail,
+        }
+    return tiles
 
 
 def thumbnail_editor_response(url_name, item):
@@ -271,8 +289,10 @@ def player(request, content):
     resource_file_key = request.user.get_resource_filekey(content)
     content_source_url = request.user.get_content_source_url(content)
     if not resource_file_key and not content_source_url:
-        return HttpResponse(
-            "User does not have permission to view this content", status=403
+        return deny(
+            request,
+            "User does not have permission to view this content",
+            page_message=NO_ACCESS_PAGE_MESSAGE,
         )
 
     # Editors reach the player through Details' Preview link, so their visits are
@@ -297,6 +317,7 @@ def player(request, content):
         "resource_file_key_id": resource_file_key.id if resource_file_key else None,
         "content_source_url": content_source_url,
         "youtube_video_id": youtube_video_id_for_content(content, content_source_url),
+        **player_media_context(content, resource_file_key),
         "allow_events": True,
         "breadcrumbs": (
             content_details_trail(content, ("Preview", None))
@@ -334,6 +355,47 @@ def stream_file(request, resource_file_key_id):
             resource_file_key_id,
         )
         return HttpResponseServerError("Error streaming file.")
+
+
+@require_GET
+def stream_waveform(request, resource_file_key_id):
+    """The audio file's waveform as an SVG that stretches to fill whatever box shows it."""
+    resource_file_key_obj = get_object_or_404(ResourceFileKey, id=resource_file_key_id)
+    if not resource_file_key_obj.can_be_used_by(request.user):
+        return forbidden("This media key is not valid for you, or has expired.")
+    peaks = resource_file_key_obj.resource_file.waveform_peaks
+    if not peaks:
+        raise Http404("No waveform for this file.")
+    # One bar per peak, mirrored about the middle of a 256-high box. Silence still
+    # gets a thin line so the waveform reads as one continuous track.
+    bars = "".join(
+        f"M{x} {128 - half}v{2 * half}h1v-{2 * half}z"
+        for x, half in enumerate(peak // 2 + 1 for peak in bytes(peaks))
+    )
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        f'viewBox="0 0 {len(peaks)} 256" preserveAspectRatio="none">'
+        f'<path fill="#8fb3dc" d="{bars}"/></svg>'
+    )
+    response = HttpResponse(svg, content_type="image/svg+xml")
+    response["Cache-Control"] = MEDIA_CACHE_CONTROL
+    return response
+
+
+def player_media_context(content, resource_file_key):
+    """What partials/player-wrapper.html needs to show audio instead of video."""
+    is_audio = content.resource.media_type == Resource.MediaType.AUDIO
+    has_waveform = (
+        is_audio
+        and resource_file_key is not None
+        and resource_file_key.resource_file.waveform_peaks
+    )
+    return {
+        "is_audio": is_audio,
+        "waveform_url": reverse("stream_waveform", args=[resource_file_key.pk])
+        if has_waveform
+        else None,
+    }
 
 
 def _stream_content_type(file_obj, file_path):
@@ -380,10 +442,33 @@ def _iter_file(file_path, start=0, length=None, chunk_size=STREAM_CHUNK_BYTES):
             yield chunk
 
 
+# private: the media key is bound to one user (#320), so shared caches must not store
+# the bytes and serve them to anyone else.
+MEDIA_CACHE_CONTROL = "private, max-age=3600"
+
+
+def _xsendfile_path(file_path):
+    """Where Apache finds the file, or None when this server streams it itself."""
+    for root, apache_root in settings.XSENDFILE_ROOTS.items():
+        if Path(file_path).is_relative_to(root):
+            return apache_root / Path(file_path).relative_to(root)
+    return None
+
+
 def _file_response(request, file_obj):
     file_path = file_obj.file.path
-    file_size = os.path.getsize(file_path)
     content_type = _stream_content_type(file_obj, file_path)
+
+    if apache_path := _xsendfile_path(file_path):
+        # Apache answers Range requests and sets Content-Length and ETag itself.
+        response = HttpResponse(content_type=content_type)
+        # mod_xsendfile URL-decodes this header. Encoding it also lets file names with
+        # accents or other non-ASCII characters survive the trip through HTTP headers.
+        response["X-Sendfile"] = quote(str(apache_path))
+        response["Cache-Control"] = MEDIA_CACHE_CONTROL
+        return response
+
+    file_size = os.path.getsize(file_path)
 
     # Parse a Range header like "bytes=0-1023" or "bytes=1024-".
     range_match = re.match(r"bytes=(\d+)-(\d*)", request.META.get("HTTP_RANGE", ""))
@@ -415,81 +500,104 @@ def _file_response(request, file_obj):
         response["Content-Length"] = str(file_size)
 
     response["Accept-Ranges"] = "bytes"
-    # private: the media key is bound to one user (#320), so shared caches must
-    # not store the bytes and serve them to anyone else.
-    response["Cache-Control"] = "private, max-age=3600"
+    response["Cache-Control"] = MEDIA_CACHE_CONTROL
     response["ETag"] = f'"{file_size}-{os.path.getmtime(file_path)}"'
     return response
 
 
 @require_GET
 def playlists(request):
-    owned_playlists = []
-    if request.user.is_instructor:
-        owned_playlists = [
-            prepare_playlist_for_display(playlist)
-            for playlist in Playlist.objects.filter(owner=request.user)
-        ]
+    owned = list(Playlist.objects.filter(owner=request.user))
+    collaborating = request.user.get_collaborator_playlists()
 
-    collaborator_playlists = [
-        prepare_playlist_for_display(playlist)
-        for playlist in request.user.get_collaborator_playlists()
-    ]
-
-    # Course-derived access expires with the term, so only terms whose grace window
-    # is still open can contribute a playlist the user could actually open.
+    # Course and individual access expire with the term, so only terms whose grace
+    # window is still open can contribute a playlist the user could actually open.
     active = active_yearterms()
-
-    # organize assigned playlists by yearterm and then by course.
-    playlists_by_course_by_yearterm = []
-    for yearterm in sorted(
+    enrollments = (
         UserCourses.objects.filter(user=request.user, course__yearterm__in=active)
-        .values_list("course__yearterm", flat=True)
-        .distinct()
+        .select_related("course")
+        .order_by("course__yearterm", "course")
+    )
+    playlists_by_course = defaultdict(list)
+    for link in (
+        Playlist.courses.through.objects.filter(
+            course__usercourses__user=request.user,
+            course__yearterm__in=active,
+            playlist__published=True,
+            playlist__archived=False,
+        )
+        .select_related("playlist")
+        .order_by("playlist")
     ):
-        user_courses = UserCourses.objects.filter(
-            user=request.user, course__yearterm=yearterm
+        playlists_by_course[link.course_id].append(link.playlist)
+    direct_playlists_by_yearterm = defaultdict(list)
+    for access in (
+        PlaylistUserAccess.objects.filter(
+            user=request.user,
+            yearterm__in=active,
+            playlist_role=PlaylistRole.STUDENT,
+            playlist__published=True,
+            playlist__archived=False,
         )
-        playlists_by_course = []
-        for user_course in user_courses:
-            course_playlists = Playlist.objects.filter(
-                courses=user_course.course, published=True, archived=False
-            )
-            playlists_by_course.append(
-                {
-                    "course_name": user_course.course.__str__(),
-                    "playlists": [
-                        prepare_playlist_for_display(playlist)
-                        for playlist in course_playlists
-                    ],
-                }
-            )
-        playlists_by_course_by_yearterm.append(
-            {
-                "yearterm_display": display_yearterm(yearterm),
-                "playlists_by_course": playlists_by_course,
-            }
-        )
+        .select_related("playlist")
+        .order_by("yearterm", "playlist")
+    ):
+        direct_playlists_by_yearterm[access.yearterm].append(access.playlist)
 
-    # Collaborator grants are listed above regardless of state; read-only grants get
-    # the same published/archived filter, so a card is never shown that would 403.
-    read_only_grant_playlists = [
-        prepare_playlist_for_display(playlist)
-        for playlist in Playlist.objects.filter(
-            playlistuseraccess__user=request.user,
-            playlistuseraccess__playlist_role=PlaylistRole.STUDENT,
-            published=True,
-            archived=False,
-        ).exclude(owner=request.user)
+    # Each playlist is listed once: owned and collaborator playlists first, then
+    # course assignments, then direct assignments.
+    listed = {playlist.pk for playlist in owned + collaborating}
+
+    def not_yet_listed(playlists):
+        fresh = [playlist for playlist in playlists if playlist.pk not in listed]
+        listed.update(playlist.pk for playlist in fresh)
+        return fresh
+
+    groups_by_yearterm = defaultdict(list)
+    for enrollment in enrollments:
+        course = enrollment.course
+        course_playlists = playlists_by_course[course.pk]
+        fresh = not_yet_listed(course_playlists)
+        # Skip a course whose playlists are all shown elsewhere, but keep one that
+        # has none so students can see their course is set up without playlists.
+        if fresh or not course_playlists:
+            groups_by_yearterm[course.yearterm].append((str(course), fresh))
+    for yearterm, playlists in direct_playlists_by_yearterm.items():
+        if fresh := not_yet_listed(playlists):
+            groups_by_yearterm[yearterm].append(
+                ("Individually assigned playlists", fresh)
+            )
+
+    tiles = prepare_playlists_for_display(
+        owned
+        + collaborating
+        + [
+            playlist
+            for groups in groups_by_yearterm.values()
+            for _, playlists in groups
+            for playlist in playlists
+        ]
+    )
+    assigned_playlists_by_yearterm = [
+        {
+            "yearterm_display": display_yearterm(yearterm),
+            "assigned_playlists": [
+                {
+                    "heading": heading,
+                    "playlists": [tiles[playlist.pk] for playlist in playlists],
+                }
+                for heading, playlists in groups_by_yearterm[yearterm]
+            ],
+        }
+        for yearterm in sorted(groups_by_yearterm)
     ]
 
     context = {
         "user": request.user,
         "is_instructor": request.user.is_instructor,
-        "owned_playlists": owned_playlists,
-        "collaborator_playlists": collaborator_playlists,
-        "assigned_courses_by_yearterm": playlists_by_course_by_yearterm,
-        "read_only_grant_playlists": read_only_grant_playlists,
+        "owned_playlists": [tiles[playlist.pk] for playlist in owned],
+        "collaborator_playlists": [tiles[playlist.pk] for playlist in collaborating],
+        "assigned_courses_by_yearterm": assigned_playlists_by_yearterm,
         # Lab assistants act on an instructor's behalf, so the legacy differences are
         # theirs to know too.
         "show_whats_new": request.user.is_instructor or request.user.is_lab_assistant,
@@ -515,7 +623,8 @@ def create_playlist(request):
         try:
             playlist = Playlist.objects.create(name=data["name"], owner=request.user)
             messages.success(request, "Playlist created.")
-            return thumbnail_editor_response("playlist_thumbnail_editor", playlist)
+            playlist_url = reverse("playlist_info", args=[playlist.pk])
+            return JsonResponse({"url": f"{playlist_url}?new_playlist=true"})
         except Exception as e:
             logger.error(
                 f"An error occured when the user: {request.user} attempted to create a playlist. Exception: {e}"
@@ -569,7 +678,8 @@ def playlist_info(request, playlist):
         contents = Content.objects.filter(playlist=playlist).select_related("resource")
         if not can_edit:
             contents = contents.filter(published=True)
-        contents = [(content, Thumbnail.for_item(content)) for content in contents]
+        contents = list(contents)
+        contents = list(zip(contents, Thumbnail.for_items(contents), strict=True))
 
         context = {
             "playlist": playlist,
@@ -584,6 +694,10 @@ def playlist_info(request, playlist):
             if isinstance(context_or_error, HttpResponse):
                 return context_or_error
             context.update(context_or_error)
+            if request.user.is_instructor:
+                context["request_resource_url"] = reverse(
+                    "request_resource", query={"playlist_id": playlist.pk}
+                )
         return render(request, "core/playlist_info.html", context)
     except Exception as e:
         logger.error(f"Failed to retrieve playlist info. Exception: {e}")
@@ -597,33 +711,38 @@ def _playlist_editing_context(request, playlist):
     # If the user refreshes the page after selecting yearterm, we want to preserve that selection
     yearterm = request.GET.get("yearterm")
 
-    yearterms = list(YearTerm.objects.all())
+    yearterms = active_yearterm_objects(now, lookahead=timedelta(days=365))
     if yearterm is None:
-        for term in yearterms:
-            if term.start_date_time <= now < term.end_date_time:
-                yearterm = term.yearterm
-                break
-        if yearterm is None:
+        # Between semesters, instructors are preparing for the next one.
+        unfinished = [term for term in yearterms if now < term.end_date_time]
+        if unfinished:
+            yearterm = min(unfinished, key=lambda term: term.start_date_time).yearterm
+        else:
             yearterm = estimate_current_yearterm(timezone.localdate(now))
 
     if not re.fullmatch(r"[0-9]{4}[1345]", yearterm):
         return HttpResponseBadRequest("Select a valid semester.")
     available_yearterms = [
-        {"value": value, "label": display_yearterm(value)}
+        {
+            "value": value,
+            "label": display_yearterm(value),
+            "short_label": display_yearterm(value, short=True),
+        }
         for value in sorted({term.yearterm for term in yearterms} | {yearterm})
     ]
 
-    individual_accesses = []
+    student_accesses = []
     collaborator_accesses = []
     accesses = (
         PlaylistUserAccess.objects.filter(playlist=playlist)
+        .filter(Q(yearterm=yearterm) | Q(playlist_role=PlaylistRole.COLLABORATOR))
         .exclude(user_id=playlist.owner_id)
         .select_related("user")
         .order_by("user__last_name", "user__username")
     )
     for access in accesses:
         if access.playlist_role == PlaylistRole.STUDENT:
-            individual_accesses.append(access)
+            student_accesses.append(access)
         elif access.playlist_role == PlaylistRole.COLLABORATOR:
             collaborator_accesses.append(access)
 
@@ -631,12 +750,14 @@ def _playlist_editing_context(request, playlist):
     return {
         "can_administer": can_administer,
         "assigned_courses": get_assigned_courses(playlist, yearterm),
-        "individual_accesses": individual_accesses,
+        "student_accesses": student_accesses,
         "collaborator_accesses": collaborator_accesses,
-        "assign_individual_form": AssignIndividualForm(
-            playlist=playlist, auto_id="assign-individual-%s"
+        "assign_student_form": AssignMemberForm(
+            playlist=playlist,
+            initial={"yearterm": yearterm},
+            auto_id="assign-student-%s",
         ),
-        "assign_collaborator_form": AssignIndividualForm(
+        "assign_collaborator_form": AssignMemberForm(
             playlist=playlist,
             allow_reassignment=True,
             auto_id="assign-collaborator-%s",
@@ -798,6 +919,18 @@ def unassign_playlist_from_course(request, playlist):
     return HttpResponse(status=204)
 
 
+def _render_playlist_settings(request, playlist):
+    return render(
+        request,
+        "core/partials/playlist_settings.html",
+        {
+            "playlist": playlist,
+            "form": PlaylistSettingsForm(instance=playlist),
+            "can_edit": playlist.can_be_edited_by(request.user),
+        },
+    )
+
+
 @require_POST
 @playlist_write_required
 def update_playlist_settings(request, playlist):
@@ -813,15 +946,7 @@ def update_playlist_settings(request, playlist):
             if playlist.owner == request.user and request.user.is_ic_editor:
                 playlist.is_ic = form.cleaned_data["is_ic"]
             playlist.save()
-            return render(
-                request,
-                "core/partials/playlist_settings.html",
-                {
-                    "playlist": playlist,
-                    "form": PlaylistSettingsForm(instance=playlist),
-                    "can_edit": playlist.can_be_edited_by(request.user),
-                },
-            )
+            return _render_playlist_settings(request, playlist)
         except Exception:
             logger.exception("Failed to update settings for playlist %s", playlist.pk)
             return HttpResponseServerError()
@@ -829,9 +954,16 @@ def update_playlist_settings(request, playlist):
         return HttpResponseBadRequest()
 
 
-@require_POST
-@playlist_write_required
-def update_playlist_name(request, playlist):
+def _update_item_name(
+    request,
+    item,
+    field_name,
+    *,
+    item_label,
+    duplicate_message,
+    extra_update_fields=(),
+):
+    """Save an in-place name edit, returning an error response or None on success."""
     # see utils.js::setupInPlaceFieldEdit
     try:
         new_name = json.loads(request.body)["new_value"]
@@ -841,28 +973,40 @@ def update_playlist_name(request, playlist):
         return HttpResponseBadRequest()
     new_name = new_name.strip()
     # Messages go in the body because the page does not reload; utils.js shows text/plain bodies.
-    if new_name == "":
+    if not new_name:
         return HttpResponseBadRequest(
-            "A playlist name cannot be blank.", content_type="text/plain"
+            f"A {item_label} name cannot be blank.", content_type="text/plain"
         )
-    playlist.name = new_name[:255]
+    max_length = item._meta.get_field(field_name).max_length
+    setattr(item, field_name, new_name[:max_length])
 
     try:
-        # Its own savepoint, so a duplicate name doesn't break any enclosing transaction.
         with transaction.atomic():
-            playlist.save(update_fields=["name"])
-        return HttpResponse(status=200)
+            item.save(update_fields=[field_name, *extra_update_fields])
     except IntegrityError:
-        return HttpResponseBadRequest(
-            "The playlist owner already has a playlist with that name.",
-            content_type="text/plain",
-        )
+        return HttpResponseBadRequest(duplicate_message, content_type="text/plain")
     except Exception:
-        logger.exception("Failed to rename playlist %s", playlist.pk)
+        logger.exception("Failed to rename %s %s", item_label, item.pk)
         return HttpResponseServerError(
-            "The playlist could not be renamed. Please try again.",
+            f"The {item_label} could not be renamed. Please try again.",
             content_type="text/plain",
         )
+    return None
+
+
+@require_POST
+@playlist_write_required
+def update_playlist_name(request, playlist):
+    error = _update_item_name(
+        request,
+        playlist,
+        "name",
+        item_label="playlist",
+        duplicate_message="The playlist owner already has a playlist with that name.",
+    )
+    if error is not None:
+        return error
+    return JsonResponse({"name": playlist.name})
 
 
 def scheduled_in_ic_programs(subject):
@@ -883,6 +1027,11 @@ def _playlist_member_search(request, playlist, *, collaborators=False):
         assigned = PlaylistUserAccess.objects.filter(playlist=playlist)
         if collaborators:
             assigned = assigned.filter(playlist_role=PlaylistRole.COLLABORATOR)
+        else:
+            assigned = assigned.filter(
+                Q(playlist_role=PlaylistRole.COLLABORATOR)
+                | Q(yearterm=request.POST.get("yearterm"))
+            )
         users = (
             User.objects.filter(
                 Q(first_name__icontains=query)
@@ -906,7 +1055,7 @@ def _playlist_member_search(request, playlist, *, collaborators=False):
 
 @require_POST
 @playlist_write_required
-def playlist_member_search(request, playlist):
+def playlist_student_search(request, playlist):
     """Find people who do not already have a direct assignment."""
     return _playlist_member_search(request, playlist)
 
@@ -931,7 +1080,7 @@ def _member_forbidden(message):
     return forbidden(message, content_type=MEMBER_TEXT_CONTENT_TYPE)
 
 
-def _member_access_or_404(playlist, user_id):
+def _member_access_or_404(playlist, access_id):
     """The membership row these endpoints may act on.
 
     The owner is excluded rather than special-cased later: their authority comes from
@@ -941,13 +1090,13 @@ def _member_access_or_404(playlist, user_id):
     return get_object_or_404(
         PlaylistUserAccess.objects.exclude(user_id=playlist.owner_id),
         playlist=playlist,
-        user_id=user_id,
+        pk=access_id,
     )
 
 
 def _assign_playlist_member(request, playlist, *, collaborator=False):
-    assignment_kind = "collaborator" if collaborator else "individual"
-    form = AssignIndividualForm(
+    assignment_kind = "collaborator" if collaborator else "student"
+    form = AssignMemberForm(
         request.POST,
         playlist=playlist,
         allow_reassignment=collaborator,
@@ -956,28 +1105,30 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
     if form.is_valid():
         user = form.cleaned_data["user_id"]
         if collaborator:
-            PlaylistUserAccess.objects.update_or_create(
-                playlist=playlist,
-                user=user,
-                defaults={"playlist_role": PlaylistRole.COLLABORATOR},
-            )
+            with transaction.atomic():
+                PlaylistUserAccess.objects.filter(
+                    playlist=playlist, user=user, playlist_role=PlaylistRole.STUDENT
+                ).delete()
+                PlaylistUserAccess.objects.get_or_create(
+                    playlist=playlist,
+                    user=user,
+                    playlist_role=PlaylistRole.COLLABORATOR,
+                )
         else:
-            # Never overwrite an existing role: a collaborator added by an overlapping
-            # request must not be turned into a student.
             PlaylistUserAccess.objects.get_or_create(
                 playlist=playlist,
                 user=user,
-                defaults={"playlist_role": PlaylistRole.STUDENT},
+                playlist_role=PlaylistRole.STUDENT,
+                yearterm=form.cleaned_data["yearterm"],
             )
         return HttpResponse(status=204)
     return render(
         request,
-        "core/partials/assign_individual_to_playlist_form.html",
+        "core/partials/assign_member_to_playlist_form.html",
         {
             "playlist": playlist,
-            "assign_individual_form": form,
+            "assign_member_form": form,
             "assignment_kind": assignment_kind,
-            "dialog_id": f"add-assigned-{assignment_kind}-modal",
         },
         status=400,
     )
@@ -985,7 +1136,7 @@ def _assign_playlist_member(request, playlist, *, collaborator=False):
 
 @require_POST
 @playlist_write_required
-def add_playlist_member(request, playlist):
+def add_playlist_student(request, playlist):
     """Assign a student without changing any existing direct membership."""
     return _assign_playlist_member(request, playlist)
 
@@ -999,8 +1150,8 @@ def add_playlist_collaborator(request, playlist):
 
 @require_POST
 @playlist_write_required
-def remove_playlist_member(request, playlist, user_id):
-    access = _member_access_or_404(playlist, user_id)
+def remove_playlist_member(request, playlist, access_id):
+    access = _member_access_or_404(playlist, access_id)
     if not playlist.can_grant_role(request.user, access.playlist_role):
         return _member_forbidden("Only the playlist owner can remove that person.")
 
@@ -1049,11 +1200,17 @@ def create_content(request, playlist):
             return forbidden(
                 "Projection masters are for the International Cinema booth only."
             )
-        content = Content.objects.create(
+        content, created = Content.objects.get_or_create(
             playlist=playlist,
             title=parsed_data["title"],
-            resource_file=resource_file,
+            defaults={"resource_file": resource_file},
         )
+        if not created:
+            return HttpResponse(
+                "This playlist already has a content with that title.",
+                status=409,
+                content_type="text/plain",
+            )
         messages.success(request, "Video added to playlist.")
         return thumbnail_editor_response("content_thumbnail_editor", content)
     except ResourceFile.DoesNotExist:
@@ -1068,7 +1225,7 @@ def create_content(request, playlist):
 @playlist_write_required
 def create_content_from_youtube_url(request, playlist):
     """Create URL-only Content from a YouTube URL, self-serve (no lab-assistant/
-    admin gate) - see core/youtube.py for the Resource get-or-create logic."""
+    admin gate) - see core/youtube_utils.py for the Resource get-or-create logic."""
     try:
         parsed_data = json.loads(request.body)
         if "title" not in parsed_data or "url" not in parsed_data:
@@ -1106,17 +1263,9 @@ def create_content_from_youtube_url(request, playlist):
         logger.error("Failed to create new content due to missing Playlist")
         return HttpResponseBadRequest()
     except IntegrityError as e:
-        # Resource.name is unique, and the get-or-create above keys on imdb_id, so a Resource
-        # that already carries this video's generated name under a *different* id lands here.
-        # Reported rather than swallowed as a 500: it is fixable (rename the other Resource),
-        # and only an admin can fix it, so the message has to reach someone.
-        logger.error(
-            f"Could not provision a Resource for YouTube video {video_id}: {e}"
-        )
+        logger.error(f"Could not add YouTube video {video_id}: {e}")
         return HttpResponse(
-            "A resource already exists under the name this video would use. An "
-            "administrator needs to rename it before this video can be added.",
-            status=409,
+            "This playlist already has a content with that title.", status=409
         )
     except Exception as e:
         logger.error(
@@ -1131,7 +1280,13 @@ def render_create_from_resource_resources(request, playlist):
     return render(
         request,
         "core/partials/resource_list.html",
-        {"resources": request.user.accessible_resources()},
+        {
+            # YouTube videos are added by URL and have no files to pick from.
+            "resources": request.user.accessible_resources()
+            .exclude(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
+            .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
+            .prefetch_related(_barcoded_files("resource_files"))
+        },
     )
 
 
@@ -1145,6 +1300,7 @@ def render_create_from_resource_form(request, playlist, resource_id):
 
         context = {
             "playlist_id": playlist.pk,
+            "title": str(resource),
             "options": resource.resource_files.filter(is_projection_file=False),
         }
         return render(request, "core/partials/create_from_resource_form.html", context)
@@ -1184,13 +1340,13 @@ def display_content_info(request, content):
         context = {
             "content": content,
             "content_id": content.pk,
-            "thumbnail": Thumbnail.for_item(content),
             "can_edit": content.can_be_edited_by(request.user),
             "resource_file_key_id": resource_file_key.pk if resource_file_key else None,
             "content_source_url": content_source_url,
             "youtube_video_id": youtube_video_id_for_content(
                 content, content_source_url
             ),
+            **player_media_context(content, resource_file_key),
             "content_has_clips": content.has_clips(),
             "subtitle_options": content.get_subtitles(),
             "breadcrumbs": content_details_trail(content),
@@ -1201,71 +1357,90 @@ def display_content_info(request, content):
         return HttpResponseServerError()
 
 
-@require_GET
+@require_POST
 @content_write_required
-def render_content_settings_form(request, content):
-    try:
-        context = {
-            "content": content,
-            "content_has_clips": content.has_clips(),
-            "subtitle_options": content.get_subtitles(),
-        }
-        return render(request, "core/partials/content_settings_form.html", context)
-    except Exception as e:
-        logger.error(f"Failed to render content settings form. Exception: {e}")
-        return HttpResponseServerError()
+def update_content_title(request, content):
+    error = _update_item_name(
+        request,
+        content,
+        "title",
+        item_label="content",
+        duplicate_message="This playlist already has a content with that title.",
+        extra_update_fields=("updated_at",),
+    )
+    if error is not None:
+        return error
+    return JsonResponse({"title": content.title})
 
 
-@require_http_methods(["POST", "PATCH"])
+@require_http_methods(["PATCH"])
 @content_write_required
 def update_content(request, content):
-    if request.method == "PATCH":
-        try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return HttpResponse(status=400)
-        if (
-            not isinstance(data, dict)
-            or set(data) != {"published"}
-            or not isinstance(data["published"], bool)
-        ):
-            return HttpResponse(status=400)
-        content.published = data["published"]
-        content.save(update_fields=["published", "updated_at"])
-        return HttpResponse(status=204)
-
     try:
         data = json.loads(request.body)
-        content.title = data["title"]
-        content.description = data["description"]
-        content.allow_definitions = data["allow_definitions"]
-        content.allow_captions = data["allow_captions"]
-        content.allow_fast_playback = data["allow_fast_playback"]
-        content.clips_only = data["clips_only"]
-        content.published = data["published"]
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return HttpResponseBadRequest()
 
-        default_subtitle_id = data.get("default_subtitle_track_id")
-        if default_subtitle_id:
-            resource = content.resource
-            content.default_subtitle_track = Subtitle.objects.filter(
-                pk=default_subtitle_id, resource=resource
-            ).first()
-        else:
-            content.default_subtitle_track = None
+    allowed_fields = {
+        "published",
+        "allow_definitions",
+        "allow_captions",
+        "allow_fast_playback",
+        "clips_only",
+        "description",
+        "default_subtitle_track_id",
+    }
+    if (
+        not isinstance(data, dict)
+        or not data
+        or not set(data).issubset(allowed_fields)
+        or any(
+            not isinstance(value, str if field == "description" else bool)
+            for field, value in data.items()
+            if field != "default_subtitle_track_id"
+        )
+    ):
+        return HttpResponseBadRequest()
 
-        content.save()
-        messages.success(request, "Video settings saved.")
-        return HttpResponse()
-    except Exception as e:
-        logger.error(f"An error occured while updating content. Exception: {e}")
-        messages.error(request, "Failed to save video settings.")
+    if "default_subtitle_track_id" in data:
+        subtitle_id = data["default_subtitle_track_id"]
+        if subtitle_id is not None and (
+            type(subtitle_id) is not int
+            or subtitle_id <= 0
+            or not content.subtitle_tracks.filter(pk=subtitle_id).exists()
+        ):
+            return HttpResponseBadRequest()
+
+    playlist = content.playlist
+    publish_playlist = (
+        data.get("published") and not playlist.published and not playlist.archived
+    )
+    try:
+        with transaction.atomic():
+            for field, value in data.items():
+                setattr(content, field, value)
+            content.save(update_fields=[*data, "updated_at"])
+            if publish_playlist:
+                playlist.published = True
+                playlist.save(update_fields=["published", "updated_at"])
+    except Exception:
+        logger.exception("Failed to update settings for content %s", content.pk)
         return HttpResponseServerError()
+    if publish_playlist:
+        return _render_playlist_settings(request, playlist)
+    return HttpResponse(status=204)
 
 
 @require_GET
 @login_not_required
 def invalid_login(request):
     return render(request, "core/invalid_login.html", {})
+
+
+@require_GET
+@login_not_required
+def logged_out(request):
+    return render(request, "core/logged_out.html")
 
 
 @require_POST
@@ -1331,7 +1506,9 @@ SEARCH_RESULT_LIMIT = 25
 def _barcoded_files(lookup):
     return Prefetch(
         lookup,
-        queryset=ResourceFile.objects.filter(is_projection_file=False, barcode__gt=""),
+        queryset=ResourceFile.objects.filter(
+            is_projection_file=False, barcode__gt=""
+        ).only("resource", "barcode"),
         to_attr="barcoded_files",
     )
 
@@ -1346,7 +1523,7 @@ def _search_resources(user, query):
             | Q(resource_files__barcode=query)
         )
         .distinct()
-        .order_by("name", "name_disambiguator")
+        .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
         .prefetch_related(_barcoded_files("resource_files"))[:SEARCH_RESULT_LIMIT]
     )
     accessible_ids = set(
@@ -1356,7 +1533,9 @@ def _search_resources(user, query):
     )
     pending_ids = set(
         ResourceAccessRequest.objects.filter(
-            user=user, resource__in=resources
+            user=user,
+            resource__in=resources,
+            status=ResourceAccessRequest.Status.PENDING,
         ).values_list("resource_id", flat=True)
     )
     for resource in resources:
@@ -1378,9 +1557,12 @@ def request_resource_access(request, resource_id):
             "Please agree to the legal compliance terms before requesting access.",
         )
     elif not request.user.can_access_resource(resource):
-        # The revision keeps a record of who agreed to the terms after approval
-        # deletes the request.
+        # A new request replaces a decided one. The revision keeps a record of who
+        # agreed to the terms.
         with reversion.create_revision():
+            ResourceAccessRequest.objects.filter(
+                user=request.user, resource=resource
+            ).exclude(status=ResourceAccessRequest.Status.PENDING).delete()
             ResourceAccessRequest.objects.get_or_create(
                 user=request.user, resource=resource, defaults=compliance.cleaned_data
             )
@@ -1389,22 +1571,29 @@ def request_resource_access(request, resource_id):
             request,
             f"Your request for access to {resource} has been submitted. Please bring "
             "your physical copy of this resource to the Humanities Learning Commons "
-            "(HLC) as proof of ownership.",
+            "(HLC) in 1141 JFSB as proof of ownership.",
         )
-    query = request.POST.get("q") or resource.name
-    return redirect(f"{reverse('request_resource')}?{urlencode({'q': query})}")
+    params = {"q": request.POST.get("q") or resource.name}
+    if playlist_id := request.POST.get("playlist_id"):
+        params["playlist_id"] = playlist_id
+    return redirect(reverse("request_resource", query=params))
 
 
 @require_GET
 @lab_assistant_required
 def resource_access_requests(request):
     pending = (
-        ResourceAccessRequest.objects.select_related("user", "resource")
+        ResourceAccessRequest.objects.filter(
+            status=ResourceAccessRequest.Status.PENDING
+        )
+        .select_related("user", "resource")
         .prefetch_related(_barcoded_files("resource__resource_files"))
         .order_by("created_at")
     )
     intake_requests = (
-        ResourceIntakeRequest.objects.filter(generated_resource__isnull=True)
+        ResourceIntakeRequest.objects.filter(
+            status=ResourceIntakeRequest.Status.PENDING
+        )
         .select_related("owner")
         .order_by("date_needed", "created_at")
     )
@@ -1422,14 +1611,13 @@ def resource_access_requests(request):
 @require_POST
 @lab_assistant_required
 def approve_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(ResourceAccessRequest, pk=access_request_id)
+    access_request = get_object_or_404(
+        ResourceAccessRequest,
+        pk=access_request_id,
+        status=ResourceAccessRequest.Status.PENDING,
+    )
     with reversion.create_revision():
-        ResourceAccess.objects.update_or_create(
-            user_id=access_request.user_id,
-            resource_id=access_request.resource_id,
-            defaults={"last_verified": timezone.now()},
-        )
-        access_request.delete()
+        access_request.approve()
         reversion.set_user(_spoof_actor(request))
         reversion.set_comment("Approved resource access request")
     messages.success(
@@ -1440,10 +1628,155 @@ def approve_resource_access_request(request, access_request_id):
     return redirect("resource_access_requests")
 
 
+def _deny_request(request, pending_request, description):
+    with reversion.create_revision():
+        pending_request.deny(request.POST.get("denial_reason", "").strip())
+        reversion.set_user(_spoof_actor(request))
+        reversion.set_comment(f"Denied {pending_request._meta.verbose_name}")
+    messages.success(request, f"Denied {description}.")
+    return redirect("resource_access_requests")
+
+
+@require_POST
+@lab_assistant_required
+def deny_resource_access_request(request, access_request_id):
+    access_request = get_object_or_404(
+        ResourceAccessRequest,
+        pk=access_request_id,
+        status=ResourceAccessRequest.Status.PENDING,
+    )
+    return _deny_request(
+        request,
+        access_request,
+        f"{access_request.user.get_full_name()}'s access to {access_request.resource}",
+    )
+
+
+@require_POST
+@lab_assistant_required
+def deny_resource_intake_request(request, intake_request_id):
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest,
+        pk=intake_request_id,
+        status=ResourceIntakeRequest.Status.PENDING,
+    )
+    return _deny_request(
+        request, intake_request, f"the request for {intake_request.resource_title}"
+    )
+
+
+ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
+
+
+@require_http_methods(["GET", "POST"])
+@lab_assistant_required
+def approve_resource_intake_request(request, intake_request_id):
+    intake_request = get_object_or_404(
+        ResourceIntakeRequest.objects.select_related(
+            "owner", "audio_language", "subtitle_language"
+        ),
+        pk=intake_request_id,
+    )
+    if intake_request.status != ResourceIntakeRequest.Status.PENDING:
+        return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+    if "save_draft" in request.POST:
+        intake_request.approval_draft = ResourceIntakeApprovalForm.draft_from(
+            request.POST
+        )
+        intake_request.save(update_fields=["approval_draft"])
+        return HttpResponse(
+            f"Progress saved at {date_format(timezone.localtime(), 'TIME_FORMAT')}."
+        )
+    form = ResourceIntakeApprovalForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
+        initial=intake_request.approval_draft,
+        intake_request=intake_request,
+    )
+    if form.is_bound and form.is_valid():
+        if form.checking:
+            return HttpResponse(status=204)
+        try:
+            with transaction.atomic(), reversion.create_revision():
+                resource, _ = form.approve()
+                reversion.set_user(_spoof_actor(request))
+                reversion.set_comment("Approved new resource request")
+        except RequestAlreadyProcessed:
+            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+        except IntegrityError:
+            logger.exception(
+                "Could not approve resource intake request %s", intake_request.pk
+            )
+            form.add_error(
+                None,
+                "Something else changed while this was being approved. Try again.",
+            )
+        else:
+            return _back_to_resource_requests(
+                request,
+                f"Approved the request for {intake_request.resource_title}. "
+                f"{intake_request.owner.get_full_name()} now has access to {resource}.",
+                level=messages.SUCCESS,
+            )
+    if request.method == "POST":
+        return render(
+            request,
+            "core/partials/intake_approval_form.html",
+            {"form": form, "intake_request": intake_request},
+        )
+    return render(
+        request,
+        "core/intake_approval.html",
+        {
+            "form": form,
+            "intake_request": intake_request,
+            "breadcrumbs": breadcrumb_trail(
+                ("Resource Requests", reverse("resource_access_requests")),
+                (f"Process {intake_request.resource_title}", None),
+            ),
+        },
+    )
+
+
+def _back_to_resource_requests(request, message, level=messages.INFO):
+    messages.add_message(request, level, message)
+    url = reverse("resource_access_requests")
+    if "HX-Request" not in request.headers:
+        return redirect(url)
+    # Without this, htmx would swap the list page into the approval form.
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = url
+    return response
+
+
+def _requests_by(user):
+    access_requests = ResourceAccessRequest.objects.filter(user=user).select_related(
+        "resource"
+    )
+    intake_requests = ResourceIntakeRequest.objects.filter(owner=user)
+    return sorted(
+        [*access_requests, *intake_requests],
+        key=lambda r: r.created_at,
+        reverse=True,
+    )
+
+
+def _resource_request_playlist_id(request):
+    try:
+        playlist_id = int(request.GET.get("playlist_id", ""))
+    except ValueError:
+        return None
+    playlist = Playlist.objects.filter(pk=playlist_id).first()
+    if playlist and playlist.can_be_edited_by(request.user):
+        return playlist.pk
+    return None
+
+
 @require_http_methods(["GET", "POST"])
 @instructor_required
 def request_resource(request):
-    query = request.GET.get("q", "").strip()
+    playlist_id = _resource_request_playlist_id(request)
+    query = normalize_whitespace(request.GET.get("q", ""))
     title_collision_error = False
     if request.method == "POST":
         form = ResourceIntakeRequestForm(request.POST)
@@ -1455,20 +1788,31 @@ def request_resource(request):
                 request,
                 "Your resource request has been submitted. Please bring your VHS, "
                 "DVD, Blu-ray, or other physical copy of this resource to the "
-                "Humanities Learning Commons (HLC) so we can begin processing it.",
+                "Humanities Learning Commons (HLC) in 1141 JFSB so we can begin "
+                "processing it. If BYU owns the copy, please bring us that copy.",
             )
-            return redirect("request_resource")
+            params = {"playlist_id": playlist_id} if playlist_id else None
+            return redirect(reverse("request_resource", query=params))
         else:
             title_collision_error = form.has_error(
                 NON_FIELD_ERRORS, code="unique_together"
             )
 
-        for field_name in form.errors:
-            if field_name in form.fields:
-                widget = form.fields[field_name].widget
-                widget.attrs["class"] = (
-                    f"{widget.attrs.get('class', '')} invalid-input".strip()
+        invalid_fields = [name for name in form.errors if name in form.fields]
+        if title_collision_error:
+            title_fields = ["resource_title", "resource_name_disambiguator"]
+            invalid_fields += title_fields
+            for field_name in title_fields:
+                form.fields[field_name].widget.attrs["aria-describedby"] = (
+                    "title-collision-error"
                 )
+            # The page reloads at the top, far from the form.
+            form.fields["resource_title"].widget.attrs["autofocus"] = True
+        for field_name in invalid_fields:
+            widget = form.fields[field_name].widget
+            widget.attrs["class"] = (
+                f"{widget.attrs.get('class', '')} invalid-input".strip()
+            )
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
 
@@ -1480,12 +1824,14 @@ def request_resource(request):
             "form": form,
             "title_collision_error": title_collision_error,
             "query": query,
+            "playlist_id": playlist_id,
             "results": results,
             "any_requestable": any(
                 not r.user_has_access and not r.access_requested for r in results
             ),
             # Its ids must differ from the intake form's copy of the same checkboxes.
             "access_form": LegalComplianceForm(auto_id="access-%s"),
+            "my_requests": _requests_by(request.user),
             "breadcrumbs": breadcrumb_trail(("Request a resource", None)),
         },
     )
@@ -1511,7 +1857,11 @@ def _thumbnail_palette(colors, current):
 
 def _render_thumbnail_editor(request, item, save_url):
     stream_url = None
-    if isinstance(item, Content) and item.resource_file_id:
+    if (
+        isinstance(item, Content)
+        and item.resource_file_id
+        and item.resource.media_type != Resource.MediaType.AUDIO
+    ):
         key = request.user.get_resource_filekey(item)
         stream_url = reverse("stream_file", args=[key.pk]) if key else None
     video_id = _thumbnail_youtube_video_id(request, item)
@@ -1590,8 +1940,8 @@ def _save_thumbnail(request, item):
         "color": text_color,
         "size": text_size,
     }
-    # Unchanged default text is left unsaved so the tile keeps following renames.
-    if text != thumbnail.default_text():
+    # Default text is left unsaved so the tile keeps following renames.
+    if request.POST.get("use_default_text") != "true":
         thumbnail.text["text"] = text
     thumbnail.save()
     return HttpResponse(status=204)

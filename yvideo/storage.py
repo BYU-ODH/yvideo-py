@@ -19,9 +19,7 @@ class ResourceFileStorage(FileSystemStorage):
 
     Names starting with core.models.PROJECTION_FILE_PREFIX resolve under
     settings.IC_PROJECTION_ROOT. Every FileSystemStorage operation goes through
-    path(), so open/save/delete/exists/size all follow the same routing. Masters are
-    full-length, full-resolution films and must not sit in MEDIA_ROOT, which the web
-    server publishes directly (#531).
+    path(), so open/save/delete/exists/size all follow the same routing.
     """
 
     def path(self, name):

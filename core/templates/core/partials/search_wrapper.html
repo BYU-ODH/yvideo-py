@@ -1,0 +1,16 @@
+{% load static %}
+
+<div class="search-wrapper">
+    <input type="text"
+           id="{{ input_id }}"
+           class="list-search-input"
+           placeholder="{{ placeholder|default:'Search' }}"
+           aria-label="{{ aria_label }}"
+           {% if autofocus %}autofocus{% endif %}>
+    <label for="{{ input_id }}">
+        <img src="{% static 'img/search-icon.svg' %}" class="search-icon" alt="">
+    </label>
+    <button type="button" class="search-clear-button" aria-label="Clear search">
+        <img src="{% static 'img/black-x.svg' %}" class="search-icon" alt="">
+    </button>
+</div>

@@ -1,17 +1,26 @@
 {% load static %}
 
-<nav class="navbar{% if request.is_spoofing %} navbar-spoofing{% endif %}">
+<nav class="navbar" aria-label="Main">
     <div class="navbar-start">
         <a class="navbar-brand" href="{% url 'index' %}">
             <img class="logo" src="{% static 'img/logo.svg' %}" alt="Logo">
-            <h1>Y-VIDEO<sup>2</sup></h1>
+            <h1>Y-VIDEO</h1>
         </a>
-        {% include "core/partials/breadcrumbs.html" %}
     </div>
-    <div class="navbar-center">
-        {% include "core/partials/spoof_warning.html" %}
-        {% include "core/partials/spoof_form.html" %}
-    </div>
+    {% with url_name=request.resolver_match.url_name %}
+        <ul class="navbar-links">
+            {# <li><a href="">Your Videos</a></li> #}
+            <li>
+                <a href="{% url 'playlists' %}"
+                   {% if url_name == 'playlists' %}aria-current="page"{% endif %}>Playlists</a>
+            </li>
+            {# <li><a href="">BYU Library</a></li> #}
+            <li>
+                <a href="{% url 'user_guide' %}"
+                   {% if url_name == 'user_guide' %}aria-current="page"{% endif %}>User Guide</a>
+            </li>
+        </ul>
+    {% endwith %}
     <div class="navbar-actions">
         <button class="help-toggle"
                 command="show-modal"
@@ -21,11 +30,12 @@
         <button class="sidebar-toggle" aria-label="Toggle sidebar"></button>
     </div>
     <aside class="sidebar">
-        <button id="sidebar-close">X</button>
+        <button id="sidebar-close" aria-label="Close sidebar"></button>
         <h2>{{ user.netid }}</h2>
         {% if user.is_superuser %}
             <a href="{% url 'admin:index' %}">Admin Dashboard</a>
         {% endif %}
+        <button class="link-button" command="show-modal" commandfor="log-out-dialog">Log out</button>
         <h2>Playlists</h2>
         <a href="{% url 'playlists' %}">Playlists</a>
         {% if user.is_ic_editor %}
@@ -57,19 +67,36 @@
            rel="noopener noreferrer">Cookie Preferences</a>
     </aside>
 </nav>
+<div class="subnav">
+    {% include "core/partials/breadcrumbs.html" %}
+    {% include "core/partials/spoof_warning.html" %}
+    {% include "core/partials/spoof_form.html" %}
+</div>
 <script src="{% static 'js/spoof.js' %}"></script>
 <script>
   document.addEventListener('DOMContentLoaded', function () {
     const toggleButton = document.querySelector('.sidebar-toggle');
     const sidebar = document.querySelector('.sidebar');
+    const sidebarCloseButton = document.getElementById("sidebar-close");
 
     toggleButton.addEventListener('click', () => {
       sidebar.classList.add('show');
+      // The X sits exactly where the hamburger was, so the same spot opens and closes the menu.
+      const toggleRect = toggleButton.getBoundingClientRect();
+      const sidebarRect = sidebar.getBoundingClientRect();
+      sidebarCloseButton.style.top = `${toggleRect.top - sidebarRect.top}px`;
+      sidebarCloseButton.style.left = `${toggleRect.left - sidebarRect.left}px`;
     });
 
-    const sidebarCloseButton = document.getElementById("sidebar-close");
     sidebarCloseButton.addEventListener("click", () => {
       sidebar.classList.remove('show');
     });
-});
+
+    // Capturing, so controls that stop their clicks from bubbling still close the menu.
+    document.addEventListener("click", (e) => {
+      if (!sidebar.contains(e.target)) {
+        sidebar.classList.remove('show');
+      }
+    }, true);
+  });
 </script>

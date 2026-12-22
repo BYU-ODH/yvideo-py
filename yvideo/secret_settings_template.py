@@ -9,6 +9,8 @@ TIME_ZONE = "America/Denver"
 API_CLIENT_ID = ""
 API_CLIENT_SECRET = ""
 
+# Login grants admin to these BYU IDs but never revokes it; remove admin by
+# hand in Django admin.
 ADMIN_BYUID_WHITELIST = []
 
 # For URLs that contain query string variables that differ based on logged in user,
@@ -46,8 +48,8 @@ OIDC_OP_AUTHORIZATION_ENDPOINT = ""
 OIDC_OP_TOKEN_ENDPOINT = ""
 OIDC_OP_USER_ENDPOINT = ""
 OIDC_OP_JWKS_ENDPOINT = ""
+OIDC_OP_LOGOUT_ENDPOINT = ""
 LOGIN_REDIRECT_URL = ""
-LOGOUT_REDIRECT_URL = ""
 OIDC_USE_PKCE = False  # typically True for dev/stage and False for production. check with credential provider
 OIDC_PKCE_CODE_CHALLENGE_METHOD = ""
 OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 43200
@@ -63,6 +65,9 @@ OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 43200
 # Where projection masters live. Defaults to <repo>/ic_projection; in containers the
 # quadlet mounts it at /app/ic_projection and sets this through the environment.
 # IC_PROJECTION_ROOT = "ic_projection"
+#
+# Production: days to keep slideshow and trailer files after their last program ends.
+# IC_VIDEO_RETENTION_DAYS = 30
 #
 # What the booth's Chrome is verified to decode (set from the booth spike):
 # IC_BOOTH_VIDEO_CODECS = ["h264"]            # add "hevc" once hardware decode is confirmed

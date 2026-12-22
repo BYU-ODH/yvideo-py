@@ -1,0 +1,10 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Create a new overlay{% endblock %}
+{% block pane_body %}
+    <div class="column-flex-half-gap">
+        <label for="create-overlay-name">Overlay name:</label>
+        <input type="text" id="create-overlay-name">
+    </div>
+    <button id="overlay-create-button" class="blue-button chooser-submit-button">Create</button>
+{% endblock %}

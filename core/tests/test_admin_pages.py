@@ -1,3 +1,6 @@
+import shutil
+import tempfile
+
 from django.contrib import admin
 from django.db import connection
 from django.test import TestCase
@@ -8,7 +11,9 @@ from django.urls import reverse
 
 from core.factories import ContentFactory
 from core.factories import MuteAnnotationFactory
+from core.factories import ResourceFileFactory
 from core.factories import SubtitleFactory
+from core.factories import UserFactory
 from core.models import User
 
 
@@ -79,3 +84,33 @@ class AdminPagesTests(TestCase):
             self.add_related_rows()
 
         self.assertEqual(self.query_counts(), before)
+
+    def test_stored_files_show_names_without_public_links(self):
+        # Uploads have no public URL (#531), so a link would only 404.
+        media_root = tempfile.mkdtemp(prefix="admin-file-links-")
+        self.addCleanup(shutil.rmtree, media_root, ignore_errors=True)
+        with override_settings(MEDIA_ROOT=media_root):
+            for row, field in (
+                (ResourceFileFactory(), "file"),
+                (SubtitleFactory(), "subtitles_file"),
+            ):
+                with self.subTest(model=type(row).__name__):
+                    response = self.client.get(
+                        reverse(
+                            f"admin:core_{row._meta.model_name}_change", args=[row.pk]
+                        )
+                    )
+                    self.assertContains(response, getattr(row, field).name)
+                    self.assertNotContains(response, "/media/")
+
+
+@modify_settings(
+    MIDDLEWARE={"remove": ["mozilla_django_oidc.middleware.SessionRefresh"]}
+)
+class AdminSiteAccessTests(TestCase):
+    def test_superuser_can_open_admin_site(self):
+        self.client.force_login(UserFactory(admin=True))
+
+        response = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(response.status_code, 200)

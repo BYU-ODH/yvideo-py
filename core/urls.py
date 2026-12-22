@@ -58,14 +58,14 @@ urlpatterns = [
         name="update_playlist_name",
     ),
     path(
-        "playlists/<int:playlist_id>/members/search/",
-        views.playlist_member_search,
-        name="playlist_member_search",
+        "playlists/<int:playlist_id>/students/search/",
+        views.playlist_student_search,
+        name="playlist_student_search",
     ),
     path(
-        "playlists/<int:playlist_id>/members/add/",
-        views.add_playlist_member,
-        name="add_playlist_member",
+        "playlists/<int:playlist_id>/students/add/",
+        views.add_playlist_student,
+        name="add_playlist_student",
     ),
     path(
         "playlists/<int:playlist_id>/collaborators/search/",
@@ -78,7 +78,7 @@ urlpatterns = [
         name="add_playlist_collaborator",
     ),
     path(
-        "playlists/<int:playlist_id>/members/<int:user_id>/remove/",
+        "playlists/<int:playlist_id>/members/<int:access_id>/remove/",
         views.remove_playlist_member,
         name="remove_playlist_member",
     ),
@@ -123,17 +123,32 @@ urlpatterns = [
         name="approve_resource_access_request",
     ),
     path(
+        "resource-access-requests/<int:access_request_id>/deny/",
+        views.deny_resource_access_request,
+        name="deny_resource_access_request",
+    ),
+    path(
+        "resource-intake-requests/<int:intake_request_id>/approve/",
+        views.approve_resource_intake_request,
+        name="approve_resource_intake_request",
+    ),
+    path(
+        "resource-intake-requests/<int:intake_request_id>/deny/",
+        views.deny_resource_intake_request,
+        name="deny_resource_intake_request",
+    ),
+    path(
         "content/<int:content_id>/display-settings/",
         views.display_content_info,
         name="display_content_info",
     ),
     path(
-        "content/<int:content_id>/render-settings-form/",
-        views.render_content_settings_form,
-        name="render_content_settings_form",
+        "content/<int:content_id>/update/", views.update_content, name="update_content"
     ),
     path(
-        "content/<int:content_id>/update/", views.update_content, name="update_content"
+        "content/<int:content_id>/change-name/",
+        views.update_content_title,
+        name="update_content_title",
     ),
     path(
         "content/<int:content_id>/delete/", views.delete_content, name="delete_content"
@@ -175,7 +190,13 @@ urlpatterns = [
     ),
     path("player/<int:content_id>/", views.player, name="player"),
     path("stream/<int:resource_file_key_id>/", views.stream_file, name="stream_file"),
+    path(
+        "stream/<int:resource_file_key_id>/waveform.svg",
+        views.stream_waveform,
+        name="stream_waveform",
+    ),
     path("invalid-login", views.invalid_login, name="invalid_login"),
+    path("logged-out/", views.logged_out, name="logged_out"),
     path("spoof-user-start/", views.spoof_user_start, name="start_spoofing"),
     path("spoof-user-stop/", views.spoof_user_stop, name="stop_spoofing"),
     path("spoof-user-search/", views.spoof_user_search, name="spoof_user_search"),
@@ -183,11 +204,6 @@ urlpatterns = [
         "content/<int:content_id>/subtitles/create/",
         views_video_editor.create_subtitle_track,
         name="create_subtitle_track",
-    ),
-    path(
-        "subtitles/<int:subtitle_id>/edit/",
-        views_video_editor.edit_subtitle_track,
-        name="edit_subtitle_track",
     ),
     path(
         "subtitles/<int:subtitle_id>/update/",
@@ -198,6 +214,16 @@ urlpatterns = [
         "content/<int:content_id>/subtitles/<int:subtitle_id>/copy/",
         views_video_editor.copy_subtitle_track,
         name="copy_subtitle_track",
+    ),
+    path(
+        "content/<int:content_id>/subtitles/<int:subtitle_id>/attach/",
+        views_video_editor.attach_subtitle_track,
+        name="attach_subtitle_track",
+    ),
+    path(
+        "content/<int:content_id>/subtitles/<int:subtitle_id>/detach/",
+        views_video_editor.detach_subtitle_track,
+        name="detach_subtitle_track",
     ),
     path(
         "subtitles/<int:subtitle_id>/update-title",
@@ -235,61 +261,31 @@ urlpatterns = [
         views_video_editor.get_player_wrapper_html,
         name="reload-video-player",
     ),
-    # AnnotationSet management
+    # Overlay management
     path(
-        "content/<int:content_id>/select-annotation-set/",
-        views_video_editor.select_annotation_set,
-        name="select_annotation_set",
+        "content/<int:content_id>/select-overlay/",
+        views_video_editor.select_overlay,
+        name="select_overlay",
     ),
     path(
-        "content/<int:content_id>/annotation-set/create/",
-        views_video_editor.create_annotation_set,
-        name="create_annotation_set",
+        "content/<int:content_id>/overlay/create/",
+        views_video_editor.create_overlay,
+        name="create_overlay",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/settings/",
-        views_video_editor.load_annotation_set_settings,
-        name="load_annotation_set_settings",
+        "overlay/<int:overlay_id>/update-name/",
+        views_video_editor.update_overlay_name,
+        name="update_overlay_name",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/update-name/",
-        views_video_editor.update_annotation_set_name,
-        name="update_annotation_set_name",
+        "overlay/<int:overlay_id>/delete/",
+        views_video_editor.delete_overlay,
+        name="delete_overlay",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/delete/",
-        views_video_editor.delete_annotation_set,
-        name="delete_annotation_set",
-    ),
-    path(
-        "annotation-set/<int:annotation_set_id>/export/",
-        views_video_editor.export_annotation_set,
-        name="export_annotation_set",
-    ),
-    path(
-        "annotation-set/<int:annotation_set_id>/panel/",
-        views_video_editor.build_annotation_panel,
-        name="get_annotation_panel",
-    ),
-    path(
-        "annotation-options-modal/create",
-        views_video_editor.display_annotation_set_create_option,
-        name="display_annotation_set_create_option",
-    ),
-    path(
-        "annotation-options-modal/import",
-        views_video_editor.display_annotation_set_import_option,
-        name="display_annotation_set_import_option",
-    ),
-    path(
-        "annotation-options-modal/copy-from-set/<int:content_id>/",
-        views_video_editor.display_copy_from_annotation_set_option,
-        name="display_copy_from_annotation_set_option",
-    ),
-    path(
-        "annotation-options-modal/use-existing/<int:content_id>/",
-        views_video_editor.display_use_existing_annotation_set_option,
-        name="display_use_existing_annotation_set_option",
+        "overlay/<int:overlay_id>/export/",
+        views_video_editor.export_overlay,
+        name="export_overlay",
     ),
     # Undo/Redo (per-annotation)
     path(
@@ -309,12 +305,12 @@ urlpatterns = [
         name="update_track_name",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/tracks/update_stack_positions/",
-        views_video_editor.update_track_positions_in_set,
+        "overlay/<int:overlay_id>/tracks/update_stack_positions/",
+        views_video_editor.update_track_positions_in_overlay,
         name="update_tracks_stack_positions",
     ),
     path(
-        "annotation-set/<int:annotation_set_id>/track/create/",
+        "overlay/<int:overlay_id>/track/create/",
         views_video_editor.create_track,
         name="create_track",
     ),

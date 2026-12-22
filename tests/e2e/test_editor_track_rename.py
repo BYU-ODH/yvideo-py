@@ -11,11 +11,11 @@ pytestmark = [
 
 
 def _add_track(content, name):
-    annotation_set = content.annotation_set
+    overlay = content.overlay
     return TrackFactory(
-        annotation_set=annotation_set,
+        overlay=overlay,
         name=name,
-        stack_position=annotation_set.get_highest_stack_position() + 1,
+        stack_position=overlay.get_highest_stack_position() + 1,
     )
 
 

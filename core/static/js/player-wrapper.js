@@ -19,8 +19,8 @@ async function getPlayerData(contentId) {
   return await playerDataResponse.json();
 }
 
-function subtitleTracksFor(videoElem, playerData) {
-  if (videoElem.tagName === 'YOUTUBE-VIDEO' || !playerData.subtitleTracks) {
+function subtitleTracksFor(playerData) {
+  if (!playerData.subtitleTracks) {
     return [];
   }
   const subtitles = playerData.subtitleTracks;
@@ -50,7 +50,7 @@ function attachAnnotationPlayer() {
         }
 
         const videoElem = container.querySelector('#video-player');
-        const tracks = subtitleTracksFor(videoElem, playerData);
+        const tracks = subtitleTracksFor(playerData);
 
         let clips = [];
         if (playerData && playerData.clips) {
@@ -112,7 +112,7 @@ async function handleVideoSectionChanges() {
   player.loadData({
     annotations: playerData.annotations || [],
     clips: playerData.clips || [],
-    subtitles: subtitleTracksFor(player.videoElem, playerData),
+    subtitles: subtitleTracksFor(playerData),
   });
 }
 

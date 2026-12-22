@@ -2,5 +2,9 @@
 
 {% block modal_title %}Select a Resource{% endblock %}
 {% block modal_body %}
+    <div class="resource-search-bar">
+        {% include "core/partials/search_wrapper.html" with input_id="resource-search" aria_label="Search resources" autofocus=True only %}
+    </div>
     <div id="modal-resource-list"></div>
+    <p id="resource-search-status" role="status"></p>
 {% endblock %}

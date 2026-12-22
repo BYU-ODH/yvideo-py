@@ -18,7 +18,6 @@ Environment=YVIDEO_DB_DIR=/app/data
 Environment=IC_PROJECTION_ROOT=/app/ic_projection
 LogDriver=journald
 Pull=never
-SecurityLabelDisable=true
 
 [Service]
 # Transcodes run at low CPU and I/O priority so the site stays responsive; ffmpeg

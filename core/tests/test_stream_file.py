@@ -1,10 +1,12 @@
 """stream_file status codes and response shapes (#376)."""
 
 import os
+from pathlib import Path
 import shutil
 import tempfile
 import time
 from unittest import mock
+from urllib.parse import quote
 
 from django.http import StreamingHttpResponse
 from django.test import TestCase
@@ -160,6 +162,21 @@ class StreamFileTests(TestCase):
         for headers in ({}, {"HTTP_RANGE": "bytes=0-1"}):
             response = self.client.get(self.url, **headers)
             self.assertEqual(response["Cache-Control"], "private, max-age=3600")
+
+    def test_xsendfile_hands_transfer_to_apache(self):
+        apache_media = Path("/srv/app/media")
+        roots = {Path(self._media_root): apache_media}
+        with override_settings(XSENDFILE_ROOTS=roots):
+            response = self.client.get(self.url, HTTP_RANGE="bytes=0-")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["X-Sendfile"],
+            quote(str(apache_media / self.resource_file.file.name)),
+        )
+        self.assertEqual(response.content, b"")
+        self.assertEqual(response["Content-Type"], "video/mp4")
+        self.assertEqual(response["Cache-Control"], "private, max-age=3600")
 
     def test_unknown_key_is_404(self):
         response = self.client.get(reverse("stream_file", args=[self.key.pk + 1000]))

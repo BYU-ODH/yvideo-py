@@ -35,13 +35,13 @@ function setupVideoEntryControls() {
       return;
     }
 
-    const toggle = event.target.closest(".setting-toggle[data-publish-url]");
+    const toggle = event.target.closest(".setting-toggle[data-update-url]");
     if (!toggle || toggle.disabled) return;
     const published = toggle.getAttribute("aria-checked") !== "true";
     toggle.disabled = true;
     toggle.setAttribute("aria-busy", "true");
     try {
-      const response = await fetch(toggle.dataset.publishUrl, {
+      const response = await fetch(toggle.dataset.updateUrl, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -52,7 +52,14 @@ function setupVideoEntryControls() {
 
       if (!response.ok) throw new Error("Publishing update failed")
       toggle.setAttribute("aria-checked", String(published));
-      toggle.querySelector(".setting-toggle-text").textContent = published ? "Published" : "Unpublished";
+      toggle.querySelector(".setting-toggle-text").textContent = published
+        ? toggle.dataset.checkedWord
+        : toggle.dataset.uncheckedWord;
+      // The server sends updated playlist settings only when it also published the playlist.
+      if (response.status === 200) {
+        document.getElementById("playlist-settings").outerHTML = await response.text();
+        displayUserMessage("success", "The playlist was published along with the video.");
+      }
     } catch {
       displayUserMessage("error", "Could not update the video's published status. Please try again.");
     } finally {
@@ -329,25 +336,25 @@ function setupUnassignCourses() {
   });
 }
 
-function setupAssignMember(dialogId) {
-  const dialog = document.getElementById(dialogId);
-  if (!dialog) return;
+function setupAssignMember(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
   let assignmentPending = false;
 
-  dialog.addEventListener("invalid", (event) => markInvalid(event.target), true);
-  dialog.addEventListener("input", clearInvalid);
-  dialog.addEventListener("change", clearInvalid);
+  container.addEventListener("invalid", (event) => markInvalid(event.target), true);
+  container.addEventListener("input", clearInvalid);
+  container.addEventListener("change", clearInvalid);
 
-  dialog.addEventListener("keydown", (event) => {
+  container.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.name === "search") event.preventDefault();
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 
     // Arrow keys step between the search field and its results, like Tab and Shift+Tab.
-    const form = event.target.closest("form[data-individual-assignment-form]");
+    const form = event.target.closest("form[data-member-assignment-form]");
     if (!form) return;
     const items = [
       form.elements.namedItem("search"),
-      ...form.querySelectorAll("button[data-individual-user-id]:not(:disabled)"),
+      ...form.querySelectorAll("button[data-member-user-id]:not(:disabled)"),
     ];
     const index = items.indexOf(event.target);
     if (index === -1) return;
@@ -355,18 +362,18 @@ function setupAssignMember(dialogId) {
     items[index + (event.key === "ArrowDown" ? 1 : -1)]?.focus();
   });
 
-  dialog.addEventListener("submit", async (event) => {
+  container.addEventListener("submit", async (event) => {
     const form = event.target;
-    if (!form.matches("[data-individual-assignment-form]")) return;
+    if (!form.matches("[data-member-assignment-form]")) return;
     event.preventDefault();
 
     const submitButton = event.submitter;
-    if (!submitButton?.matches("button[data-individual-user-id]") || assignmentPending) return;
-    form.elements.namedItem("user_id").value = submitButton.dataset.individualUserId;
+    if (!submitButton?.matches("button[data-member-user-id]") || assignmentPending) return;
+    form.elements.namedItem("user_id").value = submitButton.dataset.memberUserId;
     const search = form.elements.namedItem("search");
     search.classList.remove("invalid-input");
     search.removeAttribute("aria-invalid");
-    const resultButtons = form.querySelectorAll("button[data-individual-user-id]");
+    const resultButtons = form.querySelectorAll("button[data-member-user-id]");
     const errors = form.querySelector("[data-assignment-form-errors]");
 
     assignmentPending = true;
@@ -386,7 +393,7 @@ function setupAssignMember(dialogId) {
         const template = document.createElement("template");
         template.innerHTML = await response.text();
 
-        const updatedForm = template.content.querySelector("form[data-individual-assignment-form]");
+        const updatedForm = template.content.querySelector("form[data-member-assignment-form]");
         if (!updatedForm || updatedForm.id !== form.id) throw new Error("No matching assignment form returned");
 
         form.replaceWith(updatedForm);
@@ -409,22 +416,10 @@ function setupAssignMember(dialogId) {
   let searchTimeout;
   let requestId = 0;
 
-  dialog.addEventListener("close", () => {
-    clearTimeout(searchTimeout);
-    ++requestId;
-    const form = dialog.querySelector("form[data-individual-assignment-form]");
-    if (!form) return;
-    clearFormErrors(form);
-    form.elements.namedItem("search").value = "";
-    form.elements.namedItem("user_id").value = "";
-    form.querySelector("[data-individual-search-results]").replaceChildren();
-    form.querySelector("[data-assignment-form-errors]").hidden = true;
-  });
-
-  dialog.addEventListener("input", (event) => {
+  container.addEventListener("input", (event) => {
     if (event.target.name !== "search") return;
     const form = event.target.form;
-    const results = form.querySelector("[data-individual-search-results]");
+    const results = form.querySelector("[data-member-search-results]");
     const errors = form.querySelector("[data-assignment-form-errors]");
     const query = event.target.value.trim();
     const currentRequest = ++requestId;
@@ -437,6 +432,8 @@ function setupAssignMember(dialogId) {
     searchTimeout = setTimeout(async () => {
       const body = new FormData();
       body.append("search", query);
+      const yearterm = form.elements.namedItem("yearterm");
+      if (yearterm) body.append("yearterm", yearterm.value);
       try {
         const response = await fetch(form.dataset.searchUrl, {
           method: "POST",
@@ -458,19 +455,22 @@ function setupAssignMember(dialogId) {
 
 
 function setupRemoveMember() {
-  const dialog = document.getElementById("delete-assigned-individual-modal");
+  const dialog = document.getElementById("delete-assigned-member-modal");
   const pncContent = document.getElementById("playlist-publishing-and-collaborators-content");
   if (!dialog || !pncContent) return;
-  const confirmButton = dialog.querySelector("#unassign-individual-confirm");
-  const description = dialog.querySelector("#unassign-individual-description");
+  const confirmButton = dialog.querySelector("#unassign-member-confirm");
+  const description = dialog.querySelector("#unassign-member-description");
   let removeUrl;
   let requestPending = false;
 
   pncContent.addEventListener("click", (event) => {
-    const button = event.target.closest(".assigned-individual-delete");
+    const button = event.target.closest(".assigned-member-delete");
     if (!button || button.disabled || requestPending) return;
     removeUrl = button.dataset.removeUrl;
-    description.textContent = `Remove ${button.dataset.individualName}'s direct access to this playlist?`;
+    const semester = button.closest("#assigned-students")
+      ? ` for ${document.getElementById("playlist-semester-selector").selectedOptions[0].textContent.trim()}`
+      : "";
+    description.textContent = `Remove ${button.dataset.memberName}'s direct access to this playlist${semester}?`;
     confirmButton.disabled = false;
   });
 
@@ -506,8 +506,8 @@ function initialize() {
   setupDeletePlaylist();
   setupPlaylistSettings();
   setupAssignCourses();
-  setupAssignMember("add-assigned-individual-modal");
-  setupAssignMember("add-assigned-collaborator-modal");
+  setupAssignMember("assigned-students");
+  setupAssignMember("assigned-collaborators");
   setupRemoveMember();
 
   setupUnassignCourses();
@@ -515,17 +515,33 @@ function initialize() {
   const playlistId = getPlaylistIdValue();
   if (playlistNameWrapper?.querySelector("button") && playlistId !== undefined) {
     setupInPlaceFieldEdit(playlistNameWrapper, `/playlists/${playlistId}/change-name/`, {
-      onSuccess: () => {
+      onSuccess: async (response) => {
+        const data = await response.json();
         const playlistTitle = playlistNameWrapper.querySelector("h3");
         const playlistInput = playlistNameWrapper.querySelector("input");
         if (!playlistTitle || !playlistInput) {
           displayUserMessage("error", "Failed to display updated playlist name. Please refresh the page.");
           return;
         }
-        playlistTitle.textContent = playlistInput.value;
+        playlistTitle.textContent = data.name;
+        playlistInput.value = data.name;
+        playlistInput.placeholder = data.name;
+        const breadcrumb = document.querySelector('.breadcrumbs [aria-current="page"]');
+        if (breadcrumb) breadcrumb.textContent = data.name;
       }
     });
   }
 }
 
 initialize();
+
+// Wait until the thumbnail editor module has registered its click handler.
+document.addEventListener("DOMContentLoaded", () => {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.get("new_playlist")) {
+    return;
+  }
+  url.searchParams.delete("new_playlist");
+  window.history.replaceState(window.history.state, "", url);
+  document.getElementById("playlist-settings-thumbnail")?.click();
+});

@@ -8,18 +8,22 @@ through the student-assignment endpoint.
 test_permissions_regressions.py.
 """
 
+from datetime import timedelta
 import re
 import time
 from unittest.mock import patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from core.factories import PlaylistFactory
 from core.factories import PlaylistUserAccessFactory
 from core.factories import UserFactory
 from core.models import PlaylistRole
 from core.models import PlaylistUserAccess
+from core.models import YearTerm
+from core.utils import estimate_current_yearterm
 
 
 def login(client, user):
@@ -46,15 +50,17 @@ class PlaylistMemberTestCase(TestCase):
             playlist_role=PlaylistRole.STUDENT,
         )
         self.outsider = UserFactory(student=True)
+        self.yearterm = estimate_current_yearterm()
 
     def add_url(self):
-        return reverse("add_playlist_member", args=[self.playlist.pk])
+        return reverse("add_playlist_student", args=[self.playlist.pk])
 
     def collaborator_add_url(self):
         return reverse("add_playlist_collaborator", args=[self.playlist.pk])
 
     def remove_url(self, user):
-        return reverse("remove_playlist_member", args=[self.playlist.pk, user.pk])
+        access = PlaylistUserAccess.objects.get(user=user, playlist=self.playlist)
+        return reverse("remove_playlist_member", args=[self.playlist.pk, access.pk])
 
     def role_of(self, user):
         return PlaylistUserAccess.objects.get(
@@ -77,7 +83,7 @@ class PlaylistAssignmentListTests(PlaylistMemberTestCase):
         response = self.playlist_page(self.owner)
 
         self.assertContains(response, "No collaborators assigned.")
-        self.assertNotContains(response, "No individuals assigned.")
+        self.assertNotContains(response, "No members assigned.")
         self.assertContains(
             response, f'data-remove-url="{self.remove_url(self.student)}"', count=1
         )
@@ -111,7 +117,9 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
         ):
             with self.subTest(role=role):
                 newcomer = UserFactory(student=True)
-                response = self.client.post(url, {"user_id": newcomer.pk})
+                response = self.client.post(
+                    url, {"user_id": newcomer.pk, "yearterm": self.yearterm}
+                )
                 self.assertEqual(response.status_code, 204, response.content[:200])
                 self.assertEqual(response.content, b"")
                 self.assertEqual(self.role_of(newcomer), role)
@@ -121,7 +129,7 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
-            [access.user for access in response.context["individual_accesses"]],
+            [access.user for access in response.context["student_accesses"]],
             [self.student],
         )
         self.assertEqual(
@@ -145,7 +153,9 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
             ).exists()
         )
 
-        response = self.client.post(self.add_url(), {"user_id": self.collaborator.pk})
+        response = self.client.post(
+            self.add_url(), {"user_id": self.collaborator.pk, "yearterm": self.yearterm}
+        )
 
         self.assertEqual(response.status_code, 204)
         self.assertEqual(self.role_of(self.collaborator), PlaylistRole.STUDENT)
@@ -162,10 +172,12 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
     def test_adding_someone_twice_reports_it_rather_than_erroring(self):
         response = self.client.post(
             self.add_url(),
-            {"user_id": self.student.pk, "role": PlaylistRole.STUDENT.value},
+            {"user_id": self.student.pk, "yearterm": self.yearterm},
         )
         self.assertEqual(response.status_code, 400)
-        self.assertIn(b"already has a role", response.content)
+        self.assertIn(
+            b"already assigned to this playlist for this semester", response.content
+        )
         self.assertEqual(
             PlaylistUserAccess.objects.filter(
                 user=self.student, playlist=self.playlist
@@ -195,7 +207,7 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
         listed = [
             access.user_id
-            for access in response.context["individual_accesses"]
+            for access in response.context["student_accesses"]
             + response.context["collaborator_accesses"]
         ]
         self.assertNotIn(self.owner.pk, listed)
@@ -215,7 +227,8 @@ class OwnerManagesEveryoneTests(PlaylistMemberTestCase):
             with self.subTest(role=role):
                 newcomer = UserFactory(student=True)
                 response = self.client.post(
-                    self.add_url(), {"user_id": newcomer.pk, "role": role}
+                    self.add_url(),
+                    {"user_id": newcomer.pk, "role": role, "yearterm": self.yearterm},
                 )
 
                 self.assertEqual(response.status_code, 204)
@@ -238,7 +251,7 @@ class CollaboratorIsHeldToReadOnlyGrantsTests(PlaylistMemberTestCase):
     def test_a_collaborator_may_add_a_student(self):
         response = self.client.post(
             self.add_url(),
-            {"user_id": self.outsider.pk, "role": PlaylistRole.STUDENT.value},
+            {"user_id": self.outsider.pk, "yearterm": self.yearterm},
         )
         self.assertEqual(response.status_code, 204, response.content[:200])
         self.assertEqual(self.role_of(self.outsider), PlaylistRole.STUDENT)
@@ -273,13 +286,14 @@ class CollaboratorIsHeldToReadOnlyGrantsTests(PlaylistMemberTestCase):
     def test_a_collaborator_may_not_demote_another_collaborator(self):
         """The student-assignment endpoint cannot overwrite an existing collaborator."""
         response = self.client.post(
-            self.add_url(), {"user_id": self.other_collaborator.pk}
+            self.add_url(),
+            {"user_id": self.other_collaborator.pk, "yearterm": self.yearterm},
         )
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
-            "This person already has a role on this playlist.",
+            "This person is a collaborator on this playlist.",
         )
         self.assertEqual(
             self.role_of(self.other_collaborator), PlaylistRole.COLLABORATOR
@@ -307,7 +321,7 @@ class OutsidersAreRefusedTests(PlaylistMemberTestCase):
         login(self.client, self.student)
         response = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("individual_accesses", response.context)
+        self.assertNotIn("student_accesses", response.context)
         self.assertNotContains(response, self.collaborator.get_full_name())
 
     def test_a_stranger_cannot_add_anyone(self):
@@ -324,10 +338,11 @@ class OutsidersAreRefusedTests(PlaylistMemberTestCase):
         )
 
     def test_a_member_of_another_playlist_is_not_reachable_here(self):
-        """The row is looked up by (playlist, user), so ids from elsewhere 404."""
         login(self.client, self.owner)
         elsewhere = PlaylistUserAccessFactory(playlist_role=PlaylistRole.STUDENT)
-        response = self.client.post(self.remove_url(elsewhere.user))
+        response = self.client.post(
+            reverse("remove_playlist_member", args=[self.playlist.pk, elsewhere.pk])
+        )
         self.assertEqual(response.status_code, 404)
 
 
@@ -338,8 +353,8 @@ class MemberSearchTests(PlaylistMemberTestCase):
 
     def search(self, query):
         response = self.client.post(
-            reverse("playlist_member_search", args=[self.playlist.pk]),
-            {"search": query},
+            reverse("playlist_student_search", args=[self.playlist.pk]),
+            {"search": query, "yearterm": self.yearterm},
         )
         return response.context["users"]
 
@@ -362,7 +377,7 @@ class MemberSearchTests(PlaylistMemberTestCase):
 
     def test_a_single_character_finds_matches_for_both_assignment_searches(self):
         target = UserFactory(student=True, last_name="Winterbourne")
-        for url_name in ("playlist_member_search", "playlist_collaborator_search"):
+        for url_name in ("playlist_student_search", "playlist_collaborator_search"):
             with self.subTest(url_name=url_name):
                 response = self.client.post(
                     reverse(url_name, args=[self.playlist.pk]), {"search": "w"}
@@ -384,9 +399,7 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
         login(self.client, self.owner)
 
     def add(self, **payload):
-        return self.client.post(
-            self.add_url(), {"role": PlaylistRole.STUDENT.value, **payload}
-        )
+        return self.client.post(self.add_url(), {"yearterm": self.yearterm, **payload})
 
     def test_a_missing_selection_asks_for_a_person(self):
         initial_count = self.playlist.playlistuseraccess_set.count()
@@ -395,7 +408,7 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "Select a person from the search results.",
         )
@@ -412,8 +425,126 @@ class AddingSelectedPersonTests(PlaylistMemberTestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertFormError(
-            response.context["assign_individual_form"],
+            response.context["assign_member_form"],
             "user_id",
             "Select a valid person from the search results.",
         )
         self.assertEqual(self.playlist.playlistuseraccess_set.count(), initial_count)
+
+
+class IndividualsAreScopedToSemesterTests(PlaylistMemberTestCase):
+    past_yearterm = "20101"
+
+    def setUp(self):
+        super().setUp()
+        login(self.client, self.owner)
+
+    def add_student(self, user, yearterm):
+        return self.client.post(
+            self.add_url(), {"user_id": user.pk, "yearterm": yearterm}
+        )
+
+    def test_a_student_assigned_only_in_a_past_semester_cannot_view_the_playlist(self):
+        self.add_student(self.outsider, self.past_yearterm)
+        for user, expected_status in ((self.outsider, 403), (self.student, 200)):
+            with self.subTest(user=user):
+                login(self.client, user)
+                response = self.client.get(
+                    reverse("playlist_info", args=[self.playlist.pk])
+                )
+                self.assertEqual(response.status_code, expected_status)
+                dashboard = self.client.get(reverse("playlists"))
+                listed = [
+                    p["pk"]
+                    for yearterm in dashboard.context["assigned_courses_by_yearterm"]
+                    for group in yearterm["assigned_playlists"]
+                    for p in group["playlists"]
+                ]
+                self.assertEqual(
+                    listed, [self.playlist.pk] if expected_status == 200 else []
+                )
+
+    def test_individuals_are_listed_and_assigned_per_semester(self):
+        search = self.client.post(
+            reverse("playlist_student_search", args=[self.playlist.pk]),
+            {"search": self.student.username, "yearterm": self.past_yearterm},
+        )
+        self.assertIn(self.student, search.context["users"])
+
+        response = self.add_student(self.student, self.past_yearterm)
+        self.assertEqual(response.status_code, 204)
+
+        for yearterm in (self.yearterm, self.past_yearterm):
+            with self.subTest(yearterm=yearterm):
+                page = self.client.get(
+                    reverse("playlist_info", args=[self.playlist.pk]),
+                    {"yearterm": yearterm},
+                )
+                self.assertEqual(
+                    [
+                        (access.user, access.yearterm)
+                        for access in page.context["student_accesses"]
+                    ],
+                    [(self.student, yearterm)],
+                )
+
+    def test_between_semesters_the_picker_defaults_to_the_next_one(self):
+        now = timezone.now()
+        YearTerm.objects.create(
+            yearterm="20295",
+            start_date_time=now - timedelta(days=60),
+            end_date_time=now - timedelta(days=5),
+        )
+        YearTerm.objects.create(
+            yearterm="20301",
+            start_date_time=now + timedelta(days=5),
+            end_date_time=now + timedelta(days=100),
+        )
+
+        page = self.client.get(reverse("playlist_info", args=[self.playlist.pk]))
+
+        self.assertEqual(page.context["selected_yearterm"], "20301")
+
+    def test_the_picker_shows_an_abbreviated_semester(self):
+        page = self.client.get(
+            reverse("playlist_info", args=[self.playlist.pk]), {"yearterm": "20301"}
+        )
+
+        self.assertContains(page, "Wint 2030")
+
+    def test_removing_a_student_from_one_semester_keeps_the_others(self):
+        self.add_student(self.student, self.past_yearterm)
+        past = PlaylistUserAccess.objects.get(
+            user=self.student, playlist=self.playlist, yearterm=self.past_yearterm
+        )
+
+        response = self.client.post(
+            reverse("remove_playlist_member", args=[self.playlist.pk, past.pk])
+        )
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(
+            list(
+                PlaylistUserAccess.objects.filter(
+                    user=self.student, playlist=self.playlist
+                ).values_list("yearterm", flat=True)
+            ),
+            [self.yearterm],
+        )
+
+    def test_promoting_a_student_replaces_every_semester_assignment(self):
+        self.add_student(self.student, self.past_yearterm)
+
+        response = self.client.post(
+            self.collaborator_add_url(), {"user_id": self.student.pk}
+        )
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(
+            list(
+                PlaylistUserAccess.objects.filter(
+                    user=self.student, playlist=self.playlist
+                ).values_list("playlist_role", "yearterm")
+            ),
+            [(PlaylistRole.COLLABORATOR, None)],
+        )

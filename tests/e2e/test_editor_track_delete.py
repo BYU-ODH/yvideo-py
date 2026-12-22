@@ -12,11 +12,11 @@ pytestmark = [
 
 
 def _add_track(content, name):
-    annotation_set = content.annotation_set
+    overlay = content.overlay
     return TrackFactory(
-        annotation_set=annotation_set,
+        overlay=overlay,
         name=name,
-        stack_position=annotation_set.get_highest_stack_position() + 1,
+        stack_position=overlay.get_highest_stack_position() + 1,
     )
 
 
@@ -38,7 +38,7 @@ def test_deleting_a_track_with_items_asks_first(page, open_editor, demo_content)
     row = _click_delete(page, track)
 
     expect(row).to_be_visible()
-    assert asked and "2 annotations" in asked[0]
+    assert asked and "2 items" in asked[0]
     assert Track.objects.filter(id=track.id).exists()
 
     page.once("dialog", lambda dialog: dialog.accept())
@@ -62,7 +62,7 @@ def test_deleting_an_empty_track_does_not_ask(page, open_editor, demo_content):
 
 def test_the_top_track_can_be_deleted(page, open_editor, demo_content):
     _add_track(demo_content, "Bottom")
-    top = demo_content.annotation_set.get_tracks()[0]
+    top = demo_content.overlay.get_tracks()[0]
     open_editor()
 
     page.on("dialog", lambda dialog: dialog.accept())
@@ -90,9 +90,9 @@ def test_deleting_the_bottom_track_updates_the_new_bottom_menu(
 
 
 def test_the_only_track_has_no_delete(page, open_editor, demo_content):
-    annotation_set = demo_content.annotation_set
-    only = annotation_set.get_tracks()[0]
-    annotation_set.tracks.exclude(pk=only.pk).delete()
+    overlay = demo_content.overlay
+    only = overlay.get_tracks()[0]
+    overlay.tracks.exclude(pk=only.pk).delete()
     open_editor()
 
     expect(page.locator(".track-row")).to_have_count(1)

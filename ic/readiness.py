@@ -5,6 +5,7 @@ Errors block "ready"; warnings are shown but do not.
 """
 
 from dataclasses import dataclass
+from dataclasses import replace
 
 from django.conf import settings
 
@@ -21,14 +22,68 @@ class Problem:
     message: str
 
 
+def _file_problems(master):
+    """Whether the booth can play a film's master, or a slideshow or trailer, and has it."""
+    problems = []
+    codec = (master.probe.get("video_codec") or "").lower()
+    allowed = [c.lower() for c in settings.IC_BOOTH_VIDEO_CODECS]
+    if codec not in allowed:
+        problems.append(
+            Problem(
+                ERROR,
+                "codec",
+                f"The booth hasn't been verified to decode {codec or 'this codec'} "
+                f"(verified: {', '.join(allowed)}). Use an H.264 file.",
+            )
+        )
+    if master.is_hdr:
+        problems.append(
+            Problem(
+                WARNING,
+                "hdr",
+                "HDR video: Chrome on Linux won't tone-map it for the projector, so it will "
+                "look washed out. Prefer an SDR file.",
+            )
+        )
+    booth = ICBoothReport.get()
+    if booth.holds_verified_copy(master):
+        return problems
+    if master.master_released_at or not master.bytes_on_this_server:
+        problems.append(
+            Problem(
+                ERROR,
+                "master_lost",
+                "Production deleted its copy of this file and the booth doesn't report a "
+                "verified one; upload it again.",
+            )
+        )
+    elif booth.report:
+        problems.append(
+            Problem(
+                WARNING,
+                "not_on_booth",
+                "The booth doesn't have a verified copy of this file yet.",
+            )
+        )
+    return problems
+
+
 def item_problems(item):
+    if item.is_disc:
+        return []
+    if item.video_id:
+        problems = _file_problems(item.video)
+        if not item.program.is_syncable():
+            # Its file is deleted on schedule once the program is over.
+            problems = [p for p in problems if p.code != "master_lost"]
+        return problems
     problems = []
 
     def add(severity, code, message):
         problems.append(Problem(severity, code, message))
 
     content = item.content
-    if content.is_url_only() or not content.resource_id:
+    if content.is_url_only():
         add(
             ERROR,
             "needs_network",
@@ -46,37 +101,7 @@ def item_problems(item):
     if master is None:
         add(ERROR, "no_master", "No projection master has been uploaded for this film.")
     else:
-        codec = (master.probe.get("video_codec") or "").lower()
-        allowed = [c.lower() for c in settings.IC_BOOTH_VIDEO_CODECS]
-        if codec not in allowed:
-            add(
-                ERROR,
-                "codec",
-                f"The booth hasn't been verified to decode {codec or 'this codec'} "
-                f"(verified: {', '.join(allowed)}). Use an H.264 master.",
-            )
-        if master.is_hdr:
-            add(
-                WARNING,
-                "hdr",
-                "HDR master: Chrome on Linux won't tone-map it for the projector, so it will "
-                "look washed out. Prefer an SDR master.",
-            )
-        booth = ICBoothReport.get()
-        if booth.holds_verified_copy(master):
-            pass
-        elif master.master_released_at:
-            add(
-                ERROR,
-                "master_lost",
-                "Production released this master and the booth no longer reports a verified copy; re-upload it.",
-            )
-        elif booth.report:
-            add(
-                WARNING,
-                "not_on_booth",
-                "The booth doesn't have a verified copy of this master yet.",
-            )
+        problems.extend(_file_problems(master))
         job = master.media_jobs.filter(kind="transcode").order_by("-created_at").first()
         derived_exists = master.derivatives.exists()
         if job is not None and job.is_pending:
@@ -98,7 +123,7 @@ def item_problems(item):
             add(
                 ERROR,
                 "timing_unverified",
-                "The annotations were made on a file that wasn't transcoded from this "
+                "The overlay was made on a file that wasn't transcoded from this "
                 "master. Switch the content to the SD file made from the master, or check "
                 "the timing and mark it verified.",
             )
@@ -120,10 +145,8 @@ def item_problems(item):
             "Subtitles are set to burned-in, but the master doesn't record a burned-in language.",
         )
     # Loops are announcements and slates, which rarely need editing.
-    if not content.annotation_set_id and item.mode != item.Mode.LOOP:
-        add(
-            WARNING, "no_annotations", "No annotation set is selected for this content."
-        )
+    if not content.overlay_id and item.mode != item.Mode.LOOP:
+        add(WARNING, "no_annotations", "No overlay is selected for this content.")
     return problems
 
 
@@ -133,7 +156,10 @@ def program_problems(program):
         return [Problem(ERROR, "empty", "The program has nothing in it yet.")]
     problems = []
     for item in items:
-        problems.extend(item_problems(item))
+        problems.extend(
+            replace(problem, message=f"{item.display_title}: {problem.message}")
+            for problem in item_problems(item)
+        )
     return problems
 
 

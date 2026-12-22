@@ -36,8 +36,7 @@ def blur_anchor_points_from_legacy(position_map, start_time, end_time):
 
     The keys were arbitrary ids, so they carry no ordering and nothing stopped two keyframes sharing a
     moment. That was harmless in an unordered JSON blob and is not here: the unique
-    (blur_annotation, time) index added in migration 0004 makes it an IntegrityError, which would
-    abort the whole import.
+    (blur_annotation, time) index makes it an IntegrityError, which would abort the whole import.
 
     Returns creation kwargs sorted by time. Corners that convert to negatives are left as they are -
     BlurAnchorPoint.save clamps them onto the frame, which keeps a single definition of what a
@@ -71,8 +70,7 @@ def blur_anchor_points_from_legacy(position_map, start_time, end_time):
 
     blur_anchor_points = [by_quantized_time[time] for time in sorted(by_quantized_time)]
     # Of the keyframes before the censor starts, only the last was still showing when it began;
-    # ensure_first_blur_anchor_point pins that one to start_time. Migration 0004 applies the same rule, so a
-    # re-import cannot reintroduce data that migration was written to clean up.
+    # ensure_first_blur_anchor_point pins that one to start_time.
     started_early = sum(
         1
         for blur_anchor_point in blur_anchor_points
@@ -91,8 +89,8 @@ def _record(source_type, source_id, target):
 
 
 @transaction.atomic
-def import_annotations(annotation_set, content, legacy_annotations, legacy_clips):
-    """Fill an empty annotation set with a legacy content's annotations and clips."""
+def import_annotations(overlay, content, legacy_annotations, legacy_clips):
+    """Fill an empty overlay with a legacy content's annotations and clips."""
     layer_numbers = [
         int(legacy_event.get("layer", 0) or 0)
         for legacy_event in legacy_annotations
@@ -112,7 +110,7 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
         track = tracks_by_layer.get(layer_number)
         if track is None:
             track = Track.objects.create(
-                annotation_set=annotation_set,
+                overlay=overlay,
                 name=f"Imported Layer {layer_number}",
                 stack_position=stack_positions[layer_number],
             )
@@ -135,7 +133,6 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
         if model_class is PauseAnnotation:
             # Pause is a point marker: its end time equals its start time.
             annotation = model_class.objects.create(
-                message=legacy_event.get("message", ""),
                 **{**common_kwargs, "end_time": start_time},
             )
         elif model_class is CommentAnnotation:
@@ -169,7 +166,7 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
 
     if legacy_clips:
         clip_track = Track.objects.create(
-            annotation_set=annotation_set,
+            overlay=overlay,
             name="Imported Clips",
             stack_position=len(stack_positions),
         )
@@ -179,7 +176,7 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
                 track=clip_track,
                 name=legacy_clip.get("title")
                 or legacy_clip.get("label")
-                or f"{content.title} Clip {clip_index + 1}",
+                or f"Clip {clip_index + 1}",
                 start_time=start_time,
                 end_time=float(legacy_clip.get("end", start_time) or start_time),
                 description=legacy_clip.get("description", ""),
@@ -187,5 +184,5 @@ def import_annotations(annotation_set, content, legacy_annotations, legacy_clips
             )
             _record("clip", f"{content.pk}:{clip_index}", clip)
 
-    content.annotation_set = annotation_set
-    content.save(update_fields=["annotation_set", "updated_at"])
+    content.overlay = overlay
+    content.save(update_fields=["overlay", "updated_at"])

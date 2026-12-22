@@ -20,7 +20,14 @@
                     {% else %}
                         <span class="ic-tag ic-muted">Upcoming · rehearsal only</span>
                     {% endif %}
-                    {% include "ic/partials/status_label.html" with status=row.status %}
+                    {% if booth %}
+                        {% include "ic/partials/status_label.html" with status=row.status %}
+
+                    {% elif not row.program.entries %}
+                        <span class="ic-muted">Nothing in it yet</span>
+                    {% elif row.status == "error" %}
+                        <span class="ic-error">❌ Not everything can be previewed</span>
+                    {% endif %}
                 </li>
             {% endfor %}
         </ul>

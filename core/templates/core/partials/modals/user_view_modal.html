@@ -11,9 +11,13 @@
                         data-previous-dialog-id="{{ previous_dialog_id }}">Back</button>
             {% endif %}
         </div>
-        <h3 id="{{ dialog_id }}-title">
-            {% block modal_title %}{% endblock %}
-        </h3>
+        <div class="user-view-modal-title">
+            <h3 id="{{ dialog_id }}-title">
+                {% block modal_title %}{% endblock %}
+            </h3>
+            {# Outside the heading, so it stays out of the dialog's accessible name. #}
+            {% block title_end %}{% endblock %}
+        </div>
         <div class="user-view-modal-header-end">
             <button type="button"
                     class="close-modal"

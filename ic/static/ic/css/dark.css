@@ -177,7 +177,7 @@ h2 {
 
 .ic-program-link {
   display: flex;
-  flex: 1;
+  flex: 1 1 14rem;
   flex-direction: column;
 
   color: var(--dark-text);
@@ -200,8 +200,25 @@ h2 {
   text-align: right;
 }
 
+@media (width <= 900px) {
+  .ic-output-controls {
+    text-align: left;
+  }
+}
+
 .ic-output-controls p[data-connected="true"] {
   color: var(--ic-ok);
+}
+
+.ic-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+
+  margin: 0.75rem 0 0;
+  padding: 0;
+
+  list-style: none;
 }
 
 .ic-alert {

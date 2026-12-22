@@ -1,47 +1,31 @@
+from datetime import timedelta
 from io import StringIO
-from pathlib import Path
-import sqlite3
-import tempfile
 from unittest.mock import patch
 
 from django.core.management import call_command
 from django.test import TransactionTestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from core.api import ApiUnavailable
 from core.forms import AddUserLookupForm
 from core.legacy_migration import LegacySourceMap
-from core.legacy_migration.bulk_import import REQUIRED_COLUMNS
 from core.legacy_migration.bulk_import import LegacyBulkImporter
 from core.models import Playlist
 from core.models import PrivilegeLevel
 from core.models import User
+from core.testing import make_legacy_source
+from core.testing import read_import_report
 from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
 
 BYU_ID = "111222333"
-PERSON_ID = "999888777"
 
 
 class LegacyUserIdentityTests(TransactionTestCase):
     """Imported legacy users must end up as the account they log in to."""
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.source = Path(tmp.name) / "legacy.sqlite"
-        with sqlite3.connect(self.source) as db:
-            for table, columns in REQUIRED_COLUMNS.items():
-                names = ["id", "deleted", "created", "updated", *sorted(columns)]
-                db.execute(f'CREATE TABLE "{table}" ({", ".join(names)})')
-            db.execute(
-                "INSERT INTO users (id, username, byu_person_id, email, account_name, account_type)"
-                " VALUES ('u1', 'jdoe', ?, '', 'Jane Doe', 1)",
-                [PERSON_ID],
-            )
-            db.execute(
-                "INSERT INTO collections (id, collection_name, owner, published, archived)"
-                " VALUES ('c1', 'Spanish 101', 'u1', 'true', 'false')"
-            )
+        self.source = make_legacy_source(self)
 
     def _import(self):
         LegacyBulkImporter(source=self.source, yearterm="20265", commit=True).run()
@@ -131,8 +115,11 @@ class LegacyUserIdentityTests(TransactionTestCase):
             stdout=out,
         )
 
-        self.assertIn("1 existing user(s) have no netid", out.getvalue())
-        self.assertIn("444555666", out.getvalue())
+        self.assertEqual(
+            read_import_report(self.source)["existing_users_without_netid"],
+            ["444555666"],
+        )
+        self.assertIn("existing_users_without_netid: 1", out.getvalue())
 
     def test_import_reuses_existing_user_with_same_netid(self):
         existing = User.objects.create(username=BYU_ID, netid="jdoe")
@@ -166,6 +153,49 @@ class LegacyUserIdentityTests(TransactionTestCase):
 
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(User.objects.get().username, BYU_ID)
+
+    def test_staff_owner_is_an_instructor_for_4_months(self):
+        self._import()
+
+        user = User.objects.get()
+        self.assertTrue(user.is_instructor)
+        self.assertAlmostEqual(
+            user.privilege_level_override_expires_at,
+            timezone.now() + timedelta(days=122),
+            delta=timedelta(minutes=1),
+        )
+
+    def test_staff_owner_signs_in_as_an_instructor(self):
+        self._import()
+        user = User.objects.get()
+
+        with patch("core.model_utils.Api") as MockApi:
+            api = MockApi.return_value
+            api.get_worker_id_from_byu_id.return_value = "W1"
+            api.get_net_id_from_worker_id.return_value = "jdoe"
+            api.get_student_summary.return_value = None
+            api.get_worker_summary.return_value = {
+                "first_name": "Jane",
+                "last_name": "Doe",
+                "is_faculty": False,
+            }
+            logged_in = OIDCUserAuth().update_user(user, {"byu_id": user.username})
+
+        self.assertEqual(logged_in, user)
+        user.refresh_from_db()
+        self.assertTrue(user.is_instructor)
+
+    def test_staff_owner_with_lapsed_override_is_an_instructor_again(self):
+        User.objects.create(
+            username=BYU_ID,
+            netid="jdoe",
+            privilege_level_override=PrivilegeLevel.INSTRUCTOR,
+            privilege_level_override_expires_at=timezone.now() - timedelta(days=1),
+        )
+
+        self._import()
+
+        self.assertTrue(User.objects.get().is_instructor)
 
     def test_staff_owner_keeps_explicit_override(self):
         User.objects.create(

@@ -1,0 +1,9 @@
+{% extends "core/partials/modals/chooser/pane.html" %}
+
+{% block pane_title %}Use an existing overlay{% endblock %}
+{% block pane_body %}
+    {% include 'core/partials/overlay_selector.html' with selector_id="use-existing-overlay-selector" %}
+
+    <button id="overlay-use-existing-button"
+            class="blue-button chooser-submit-button">Confirm</button>
+{% endblock %}

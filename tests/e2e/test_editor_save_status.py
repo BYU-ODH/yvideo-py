@@ -11,7 +11,7 @@ pytestmark = [
 
 def _select_first_mute(page, content):
     annotation = MuteAnnotation.objects.filter(
-        track__annotation_set=content.annotation_set, active=True
+        track__overlay=content.overlay, active=True
     ).first()
     page.locator(f"#mute-{annotation.id} .track-item-content").click()
     expect(page.locator("#existing-item-form")).to_have_attribute(

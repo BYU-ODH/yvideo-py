@@ -45,12 +45,12 @@
 
 .guide-sidebar {
     position: sticky;
-    top: 1rem;
+    top: calc(var(--site-header-height, var(--header-height)) + 1rem);
 
     overflow-y: auto;
     align-self: start;
 
-    max-height: calc(100vh - 2rem);
+    max-height: calc(100vh - var(--site-header-height, var(--header-height)) - 2rem);
     padding: 16px;
     border: 2px solid rgb(95 95 95 / 80%);
     border-radius: 12px;
@@ -311,6 +311,7 @@
     background-color: rgb(255 255 255 / 70%);
 }
 
+.guide-panel > h2,
 .guide-panel h3,
 .guide-step h3 {
     margin: 4px 0 0;
@@ -322,6 +323,11 @@
 .guide-panel p,
 .guide-step p {
     margin: 12px 0 0;
+}
+
+#guide-preview-clips-icon,
+#guide-preview-transcript-icon {
+    vertical-align: middle;
 }
 
 .guide-main dl {
@@ -564,6 +570,18 @@
     padding-top: 4px;
     font-size: 16px;
     font-weight: 700;
+}
+
+.guide-panel-indent {
+    margin-inline-start: 1rem;
+}
+
+.guide-panel-indent p {
+    margin: 0;
+}
+
+.guide-panel-indent h5 {
+    margin-bottom: 0.25rem;
 }
 
 @media screen and (width <= 900px) {

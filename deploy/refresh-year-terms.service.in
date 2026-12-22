@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh the BYU year-term cache for @APP_NAME@
+After=@APP_NAME@.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash "@REPO_ROOT@/deploy/manage.sh" refresh_year_terms
+TimeoutStartSec=5min

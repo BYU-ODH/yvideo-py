@@ -1,0 +1,24 @@
+{% comment %} `available_overlays` is a list of dicts from overlay_choices(): every overlay
+   on this resource the user may read, each marked with whether they may edit it.
+{% endcomment %}
+<div class="overlay-selector-wrapper column-flex-half-gap">
+    <label for="{{ selector_id }}">Select an overlay</label>
+    <select id="{{ selector_id }}" class="overlay-selector" name="overlay_id">
+        <option class="overlay-option-placeholder" value="">-- Select Overlay --</option>
+        {% for choice in available_overlays %}
+            <option class="overlay-option"
+                    value="{{ choice.overlay.id }}"
+                    data-can-edit="{{ choice.can_edit|yesno:"true,false" }}"
+                    {% if overlay and choice.overlay.id == overlay.id %}selected{% endif %}>
+                <span class="overlay-option-name">{{ choice.overlay.name }}</span>
+                <span class="overlay-option-owner">({{ choice.owner_label }}, created {{ choice.created_at|date:"M j, Y" }})</span>
+                {% if not choice.can_edit %}<span class="overlay-option-readonly">— read-only</span>{% endif %}
+            </option>
+        {% endfor %}
+    </select>
+    <p class="overlay-shared-warning">
+        Selecting an overlay points your video at it rather than copying it. If someone else
+        owns it, they may change it, and any changes they make will show up here. If you
+        own it, other classes may be using it, so your edits will show up for them too.
+    </p>
+</div>

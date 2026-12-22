@@ -1,7 +1,6 @@
 """Rules the models enforce for every writer, not only the forms and views (#554)."""
 
 from datetime import timedelta
-import importlib
 import json
 from pathlib import Path
 import tempfile
@@ -14,8 +13,8 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from ..factories import AnnotationSetFactory
 from ..factories import ContentFactory
+from ..factories import OverlayFactory
 from ..factories import PlaylistFactory
 from ..factories import ResourceAccessFactory
 from ..factories import ResourceFactory
@@ -25,10 +24,9 @@ from ..factories import TrackFactory
 from ..factories import UserFactory
 from ..models import Language
 from ..models import PauseAnnotation
+from ..models import Resource
 from ..models import ResourceIntakeRequest
 from ..models import SkipAnnotation
-
-MIGRATION = importlib.import_module("core.migrations.0028_model_rules")
 
 
 class EditorRuleTests(TestCase):
@@ -36,12 +34,10 @@ class EditorRuleTests(TestCase):
         self.owner = UserFactory(instructor=True)
         self.content = ContentFactory(playlist=PlaylistFactory(owner=self.owner))
         self.resource = self.content.resource
-        self.annotation_set = AnnotationSetFactory(
-            owner=self.owner, resource=self.resource
-        )
-        self.content.annotation_set = self.annotation_set
+        self.overlay = OverlayFactory(owner=self.owner, resource=self.resource)
+        self.content.overlay = self.overlay
         self.content.save()
-        self.track = TrackFactory(annotation_set=self.annotation_set)
+        self.track = TrackFactory(overlay=self.overlay)
         self.client.force_login(self.owner)
 
     def post_json(self, url, payload):
@@ -49,25 +45,25 @@ class EditorRuleTests(TestCase):
             url, data=json.dumps(payload), content_type="application/json"
         )
 
-    def test_an_annotation_set_for_another_resource_cannot_be_selected(self):
-        other_set = AnnotationSetFactory(owner=self.owner)
+    def test_an_overlay_for_another_resource_cannot_be_selected(self):
+        other_overlay = OverlayFactory(owner=self.owner)
 
         response = self.post_json(
-            reverse("select_annotation_set", args=[self.content.pk]),
-            {"annotation_set_id": other_set.pk},
+            reverse("select_overlay", args=[self.content.pk]),
+            {"overlay_id": other_overlay.pk},
         )
 
         self.assertEqual(response.status_code, 400)
         self.content.refresh_from_db()
-        self.assertEqual(self.content.annotation_set, self.annotation_set)
+        self.assertEqual(self.content.overlay, self.overlay)
 
-    def test_moving_content_to_another_resources_file_keeps_its_set_in_check(self):
+    def test_moving_content_to_another_resources_file_keeps_its_overlay_in_check(self):
         self.content.resource_file = ResourceFileFactory()
 
         with self.assertRaises(ValidationError) as raised:
             self.content.full_clean()
 
-        self.assertIn("annotation_set", raised.exception.message_dict)
+        self.assertIn("overlay", raised.exception.message_dict)
 
     def test_an_annotation_cannot_end_before_it_starts(self):
         response = self.post_json(
@@ -99,7 +95,7 @@ class EditorRuleTests(TestCase):
 class ContentAdminTests(TestCase):
     def setUp(self):
         self.playlist = PlaylistFactory()
-        self.client.force_login(UserFactory(is_superuser=True, is_staff=True))
+        self.client.force_login(UserFactory(admin=True))
 
     def add_content(self, resource_file):
         return self.client.post(
@@ -132,7 +128,7 @@ class ContentAdminTests(TestCase):
         content = ContentFactory(playlist=self.playlist)
         library_file = ResourceFileFactory(
             resource=ResourceFactory(
-                checked_out_from_hbll=True, byu_call_number="PN1997 .A1"
+                owned_by_byu_library=True, byu_call_number="PN1997 .A1"
             )
         )
 
@@ -148,6 +144,38 @@ class ContentAdminTests(TestCase):
         self.assertEqual(response.status_code, 302)
         content.refresh_from_db()
         self.assertEqual(content.resource_file, library_file)
+
+    def add_url_content(self, url, playlist=None, resource=None):
+        data = {"title": "Clip", "playlist": (playlist or self.playlist).pk, "url": url}
+        if resource is not None:
+            data["resource"] = resource.pk
+        return self.client.post(reverse("admin:core_content_add"), data)
+
+    def test_youtube_content_in_two_playlists_shares_one_resource(self):
+        url = "https://www.youtube.com/watch?v=abcdefghijk"
+        other_playlist = PlaylistFactory()
+
+        self.assertEqual(self.add_url_content(url).status_code, 302)
+        self.assertEqual(self.add_url_content(url, other_playlist).status_code, 302)
+
+        first = self.playlist.contents.get()
+        second = other_playlist.contents.get()
+        self.assertEqual(first.resource, second.resource)
+        self.assertEqual(first.resource.imdb_id, "YTabcdefghijk")
+
+    def test_content_without_a_file_needs_a_youtube_url(self):
+        response = self.add_url_content("https://vimeo.com/12345")
+
+        self.assertContains(response, "needs a YouTube video URL")
+        self.assertFalse(self.playlist.contents.exists())
+
+    def test_youtube_content_cannot_use_another_resource(self):
+        response = self.add_url_content(
+            "https://www.youtube.com/watch?v=abcdefghijk", resource=ResourceFactory()
+        )
+
+        self.assertContains(response, "must use its video&#x27;s resource")
+        self.assertFalse(self.playlist.contents.exists())
 
 
 class StoredFileTests(TestCase):
@@ -214,7 +242,8 @@ class IntakeRequestTests(TestCase):
             "acknowledged_fair_use_limitation": "on",
         }
         data.update(overrides)
-        return self.client.post(reverse("request_resource"), data)
+        # The form posts back to the search it was opened from.
+        return self.client.post(f"{reverse('request_resource')}?q=Film", data)
 
     def test_a_request_records_the_chosen_audio_language(self):
         self.submit()
@@ -223,34 +252,118 @@ class IntakeRequestTests(TestCase):
             ResourceIntakeRequest.objects.get().audio_language, self.english
         )
 
-    def test_a_language_not_in_the_list_can_be_described(self):
-        self.submit(audio_language="other", language_notes="Old Norse")
+    def test_languages_not_in_the_list_can_be_described(self):
+        self.submit(
+            audio_language="other",
+            audio_language_other="Old Norse",
+            subtitle_language="other",
+            subtitle_language_other="Faroese",
+        )
 
         intake_request = ResourceIntakeRequest.objects.get()
         self.assertIsNone(intake_request.audio_language)
-        self.assertEqual(intake_request.language_notes, "Old Norse")
+        self.assertEqual(intake_request.audio_language_other, "Old Norse")
+        self.assertIsNone(intake_request.subtitle_language)
+        self.assertEqual(intake_request.subtitle_language_other, "Faroese")
 
-    def test_choosing_other_needs_a_description(self):
-        self.submit(subtitle_language="other")
+    def test_choosing_other_needs_its_own_description(self):
+        response = self.submit(
+            audio_language="other",
+            audio_language_other="Old Norse",
+            subtitle_language="other",
+        )
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
+        self.assertEqual(
+            list(response.context["form"].errors), ["subtitle_language_other"]
+        )
+
+    def test_other_text_is_dropped_when_a_listed_language_is_chosen(self):
+        self.submit(audio_language_other="Old Norse")
+
+        self.assertEqual(ResourceIntakeRequest.objects.get().audio_language_other, "")
 
     def test_a_request_needs_an_audio_language(self):
         self.submit(audio_language="")
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
 
+    def test_a_request_records_special_requests(self):
+        self.submit(special_requests="Only disc 2 of the box set")
+
+        self.assertEqual(
+            ResourceIntakeRequest.objects.get().special_requests,
+            "Only disc 2 of the box set",
+        )
+
     def test_a_library_copy_can_be_requested_before_staff_add_its_call_number(self):
-        self.submit(checked_out_from_hbll="on")
+        self.submit(owned_by_byu_library="on")
 
         self.assertTrue(ResourceIntakeRequest.objects.exists())
 
-    def test_free_text_languages_are_matched_when_migrating(self):
-        spanish = Language.objects.get(bcp47="es")
-        cases = {"English": self.english, "spanish (Spain)": spanish, "Klingon": None}
-        resolved = {
-            text: MIGRATION.resolve_language(text, Language.objects.all())
-            for text in cases
-        }
+    def test_a_request_from_another_byu_collection_must_name_it(self):
+        response = self.submit(owned_by_byu_collection="on")
+        self.assertContains(response, "Name the BYU collection.")
+        self.assertFalse(ResourceIntakeRequest.objects.exists())
 
-        self.assertEqual(resolved, cases)
+        self.submit(
+            owned_by_byu_collection="on",
+            byu_call_number="Russian Dept collection",
+        )
+        self.assertEqual(
+            ResourceIntakeRequest.objects.get().byu_call_number,
+            "Russian Dept collection",
+        )
+
+    def test_a_request_cannot_claim_two_byu_owners(self):
+        response = self.submit(
+            owned_by_byu_library="on",
+            owned_by_byu_collection="on",
+            byu_call_number="Russian Dept collection",
+        )
+
+        self.assertContains(
+            response, "Choose either a BYU library or another BYU collection."
+        )
+        self.assertFalse(ResourceIntakeRequest.objects.exists())
+
+    def test_a_collection_name_left_over_after_unchecking_is_dropped(self):
+        self.submit(byu_call_number="Russian Dept collection")
+
+        self.assertEqual(ResourceIntakeRequest.objects.get().byu_call_number, "")
+
+    def test_request_titles_are_saved_with_normalized_whitespace(self):
+        self.submit(
+            resource_title="Le \t Fabuleux ", resource_name_disambiguator=" 2001  film"
+        )
+
+        intake_request = ResourceIntakeRequest.objects.get()
+        self.assertEqual(intake_request.resource_title, "Le Fabuleux")
+        self.assertEqual(intake_request.resource_name_disambiguator, "2001 film")
+
+    def test_a_title_differing_only_by_spacing_is_reported_as_a_duplicate(self):
+        self.submit(resource_title="Le Fabuleux")
+
+        response = self.submit(resource_title="Le  Fabuleux")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Someone has already requested a resource")
+        self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
+
+
+class ResourceWhitespaceTests(TestCase):
+    def test_saving_collapses_and_strips_whitespace_in_text_fields(self):
+        resource = ResourceFactory(
+            name="  The \t Ring\n", name_disambiguator=" 2002   remake "
+        )
+
+        resource.refresh_from_db()
+        self.assertEqual(resource.name, "The Ring")
+        self.assertEqual(resource.name_disambiguator, "2002 remake")
+
+    def test_name_differing_only_by_spacing_is_reported_as_a_duplicate(self):
+        ResourceFactory(name="The Ring")
+        duplicate = Resource(name="The  Ring ", requester_username="tester")
+
+        with self.assertRaisesMessage(ValidationError, "already exists"):
+            duplicate.full_clean()

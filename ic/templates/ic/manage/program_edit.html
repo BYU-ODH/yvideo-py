@@ -1,28 +1,44 @@
 {% extends "ic/manage/base.html" %}
 
-{% block ic_content %}
-    <div id="ic-program">
-        <header class="video-title">
-            <h2>{{ program.name }}</h2>
-            <span id="ic-program-status">
-                {% include "ic/partials/status_label.html" with status=status %}
-            </span>
-        </header>
-        <p>
-            <a class="white-button-with-border"
-               href="{% url 'ic_control' program.pk %}">Preview in the player</a>
-        </p>
-        <section class="ic-manage-section" aria-labelledby="ic-items-heading">
-            <h3 id="ic-items-heading">What it shows, in order</h3>
-            {% if rows %}
-                <ol class="ic-items" id="ic-items">
-                    {% for row in rows %}
-                        <li class="ic-item" id="ic-item-{{ row.item.pk }}">
-                            <div class="ic-item-header">
-                                <strong>{{ forloop.counter }}. {{ row.item.content.title }}</strong>
-                                <span class="ic-muted">{{ row.item.content.playlist.name }}</span>
-                                {% include "ic/partials/status_label.html" with status=row.status %}
+{% load static %}
 
+{% block ic_content %}
+    {# Saved dates change which statuses and deletion dates the lineup shows. #}
+    <header class="ic-page-header"
+            id="ic-program-header"
+            hx-get="{% url 'ic_program_edit' program.pk %}"
+            hx-trigger="ic-details-saved from:#ic-program-details"
+            hx-target="#ic-lineup"
+            hx-select="#ic-lineup"
+            hx-select-oob="#ic-program-header"
+            hx-swap="outerHTML">
+        <h2>{{ program.name }}</h2>
+        {% if not program.is_past %}
+            {% include "ic/partials/status_label.html" with status=status %}
+        {% endif %}
+        <a class="white-button-with-border"
+           href="{% url 'ic_control' program.pk %}">Preview in the player</a>
+    </header>
+    {# A finished check redraws the lineup, but not while a title has unsaved text or an item is being saved: the next poll tries again. #}
+    <section class="ic-manage-section ic-lineup"
+             id="ic-lineup"
+             aria-labelledby="ic-items-heading"
+             hx-on::before-swap="if (event.target === this && (this.querySelector('.ic-item .htmx-request') || [...this.querySelectorAll('.ic-item input[type=text]')].some((field) => field.value !== field.defaultValue))) event.detail.shouldSwap = false">
+        <h3 id="ic-items-heading">Program lineup</h3>
+        {% if rows %}
+            <ol class="ic-items" id="ic-items">
+                {% for row in rows %}
+                    {# A save's response doesn't replace a title typed since it was sent; leaving the title saves it. #}
+                    <li class="ic-item"
+                        id="ic-item-{{ row.item.pk }}"
+                        hx-on::before-swap="const field = document.activeElement; if (this.contains(field) && field.type === 'text' && field.value !== event.detail.requestConfig.parameters[field.name]) event.detail.shouldSwap = false">
+                        <div class="ic-item-header">
+                            <strong>{{ forloop.counter }}. {{ row.item.display_title }}</strong>
+                            <span class="ic-muted">{% if row.item.is_disc %}DVD/Blu-ray{% elif row.item.video_id %}Slideshow or trailer{% else %}{{ row.item.content.playlist.name }}{% endif %}</span>
+                            {% if not program.is_past %}
+                                {% include "ic/partials/status_label.html" with status=row.status %}
+                            {% endif %}
+                            <div class="ic-item-actions push-right">
                                 <form method="post"
                                       action="{% url 'ic_item_move' program.pk row.item.pk %}"
                                       class="ic-inline-form">
@@ -31,82 +47,104 @@
                                             name="direction"
                                             value="up"
                                             class="white-button-with-border"
-                                            aria-label="Move {{ row.item.content.title }} up"
+                                            aria-label="Move {{ row.item.display_title }} up"
                                             {% if forloop.first %}disabled{% endif %}>↑</button>
                                     <button type="submit"
                                             name="direction"
                                             value="down"
                                             class="white-button-with-border"
-                                            aria-label="Move {{ row.item.content.title }} down"
+                                            aria-label="Move {{ row.item.display_title }} down"
                                             {% if forloop.last %}disabled{% endif %}>↓</button>
                                 </form>
+                                <form method="post"
+                                      action="{% url 'ic_item_delete' program.pk row.item.pk %}"
+                                      class="ic-inline-form"
+                                      onsubmit="return confirm('Remove {{ row.item.display_title|escapejs }} from this program?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="white-button-with-border">Remove</button>
+                                </form>
                             </div>
-                            <form method="post"
-                                  action="{% url 'ic_item_update' program.pk row.item.pk %}"
-                                  class="ic-item-form"
-                                  hx-post="{% url 'ic_item_update' program.pk row.item.pk %}"
-                                  hx-trigger="change"
-                                  hx-target="#ic-program"
-                                  hx-select="#ic-program"
-                                  hx-swap="outerHTML">
-                                {% csrf_token %}
-                                {{ row.form.as_p }}
-                                <noscript>
-                                    <button type="submit" class="blue-button">Save</button>
-                                </noscript>
-                            </form>
-                            <form method="post"
-                                  action="{% url 'ic_item_delete' program.pk row.item.pk %}"
-                                  class="ic-inline-form"
-                                  onsubmit="return confirm('Remove {{ row.item.content.title|escapejs }} from this program?');">
-                                {% csrf_token %}
-                                <button type="submit" class="red-button">Remove</button>
-                            </form>
+                        </div>
+                        {% if not program.is_past %}
                             {% include "ic/partials/problems.html" with problems=row.problems %}
-                        </li>
-                    {% endfor %}
-                </ol>
-                <p class="ic-muted">Changes to an item's settings are saved as you make them.</p>
-            {% else %}
-                <p>Nothing yet. Add an announcement loop and a film below.</p>
-            {% endif %}
-            <form method="post"
-                  action="{% url 'ic_item_add' program.pk %}"
-                  class="ic-manage-form ic-add-item">
-                {% csrf_token %}
-                <label for="ic-add-content">Add from an IC playlist</label>
-                <select id="ic-add-content" name="content_id" required>
-                    <option value="">Choose a video…</option>
-                    {% for content in available_contents %}
-                        <option value="{{ content.pk }}">{{ content.playlist.name }} — {{ content.title }}</option>
-                    {% endfor %}
-                </select>
-                <label for="ic-add-mode">Playback</label>
-                <select id="ic-add-mode" name="mode">
-                    <option value="once">Play once</option>
-                    <option value="loop">Loop until advanced (announcements)</option>
-                </select>
-                <button type="submit" class="blue-button">Add</button>
-            </form>
-            {% if not available_contents %}
-                <p class="ic-muted">No IC playlists yet. Mark a playlist as an International Cinema playlist in its settings.</p>
-            {% endif %}
-        </section>
-    </div>
+                        {% endif %}
+                        <form method="post"
+                              action="{% url 'ic_item_update' program.pk row.item.pk %}"
+                              class="ic-item-form"
+                              novalidate
+                              hx-post="{% url 'ic_item_update' program.pk row.item.pk %}"
+                              hx-trigger="change"
+                              hx-sync="this:replace"
+                              hx-target="closest .ic-item"
+                              hx-select="#ic-item-{{ row.item.pk }}"
+                              hx-select-oob="#ic-program-header"
+                              hx-swap="outerHTML">
+                            {% csrf_token %}
+                            {% include "ic/manage/partials/fields.html" with form=row.form %}
+
+                            <noscript>
+                                <button type="submit" class="blue-button">Save</button>
+                            </noscript>
+                        </form>
+                        {% if program.is_past and row.item.video_id %}
+                            <p class="ic-muted">
+                                {% if row.item.video.bytes_on_this_server %}
+                                    Y-Video will delete this file on {{ row.item.video.deletion_date|date:"F j, Y" }}.
+                                {% else %}
+                                    This file has been deleted.
+                                {% endif %}
+                            </p>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ol>
+            <p class="ic-muted">Changes to an item's settings are saved as you make them.</p>
+        {% else %}
+            <p>Nothing yet.</p>
+        {% endif %}
+        <div id="ic-uploads"
+             {% if uploads_processing %}hx-get="{% url 'ic_program_edit' program.pk %}?checking={{ uploads_processing }}" hx-target="#ic-lineup" hx-select="#ic-lineup" hx-select-oob="#ic-program-header" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+            {% for upload in uploads %}
+                <p class="ic-muted">
+                    {{ upload.title }} ({{ upload.filename }}):
+                    {% if upload.status == "processing" %}
+                        Uploaded. Y-Video is checking the file and will then add it to this program.
+                        <progress aria-label="Checking {{ upload.filename }}"></progress>
+                    {% elif upload.status == "failed" %}
+                        <span class="ic-error">{{ upload.error }}</span>
+                    {% else %}
+                        {{ upload.received_bytes|filesizeformat }} of {{ upload.expected_size|filesizeformat }} received.
+                        {% if upload.owner == user %}Choose the same file again to continue.{% endif %}
+                        <progress aria-label="Received of {{ upload.filename }}"
+                                  max="{{ upload.expected_size }}"
+                                  value="{{ upload.received_bytes }}"></progress>
+                    {% endif %}
+                </p>
+            {% endfor %}
+        </div>
+        <button type="button"
+                class="blue-button"
+                command="show-modal"
+                commandfor="ic-program-add-dialog">Add to program</button>
+    </section>
+    {% include "ic/manage/partials/program_add.html" with dialog_id="ic-program-add-dialog" %}
+
     <section class="ic-manage-section" aria-labelledby="ic-details-heading">
         <h3 id="ic-details-heading">Details</h3>
-        <form method="post"
+        <form id="ic-program-details"
+              method="post"
               action="{% url 'ic_program_edit' program.pk %}"
-              class="ic-manage-form">
+              class="column-flex ic-stacked-form">
             {% csrf_token %}
-            {{ form.as_p }}
-            <button type="submit" class="blue-button">Save details</button>
+            {% include "ic/manage/partials/fields.html" %}
         </form>
-        <form method="post"
-              action="{% url 'ic_program_delete' program.pk %}"
-              onsubmit="return confirm('Delete this program?');">
-            {% csrf_token %}
-            <button type="submit" class="red-button">Delete program</button>
-        </form>
+        <script type="module" src="{% static 'ic/js/program-details.js' %}"></script>
+        <div class="ic-manage-section">
+            <button type="button"
+                    class="red-button"
+                    command="show-modal"
+                    commandfor="ic-program-delete-dialog">Delete program</button>
+        </div>
+        {% include "ic/manage/partials/program_delete.html" with dialog_id="ic-program-delete-dialog" %}
     </section>
 {% endblock %}

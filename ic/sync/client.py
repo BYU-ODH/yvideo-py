@@ -63,8 +63,8 @@ class ParentClient:
     def download(self, entry, part_path, *, on_chunk=None):
         """Download (resuming) into part_path until it reaches entry['size'] bytes.
 
-        Each request asks for the rest of the file; production answers with a slice
-        (core's range cap), and the loop continues from wherever it stopped. on_chunk
+        Each request asks for the rest of the file; production may answer with only a
+        slice, and the loop continues from wherever it stopped. on_chunk
         is called with each chunk written.
         """
         part_path = Path(part_path)

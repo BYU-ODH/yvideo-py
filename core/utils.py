@@ -1,5 +1,9 @@
 import logging
 
+from django.db.models import Case
+from django.db.models import When
+from django.db.models.functions import Lower
+from django.db.models.functions import Substr
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -8,10 +12,10 @@ ANNOTATION_DESCRIPTIONS = {
     "skip": "Sets the video to the end time. Any scrubber clicks between the start and end of a skip are automatically moved to the end time.",
     "mute": "Turns off the audio during between the start and end times.",
     "blank": "Places a black box over the video display (a mute for visual content).",
-    "pause": "Forces the video to pause playback. If a message is defined, that message will display until the video resumes. The video will not resume until the viewer clicks play.",
-    "blur": "Creates a movable, re-sizable box that blurs any content behind it. The box will change location and size based on anchor point times and dimensions. Multiple blurs can be active at the same time. To place a blur in a new location, simply click where the center of the blur should be or click and drag the blur into position. If the blur needs to change every frame or nearly every frame, push the right arrow key to advance the video 1 frame and click where the blur should be centered at, then adjust the size of the blur as needed. If you find you need to blur a large part of the video, consider using a blank or skip annotation.",
+    "pause": "Forces the video to pause playback. The video will not resume until the viewer clicks play.",
+    "blur": "Creates a movable, re-sizable box that blurs any content behind it. The box will change location and size based on anchor point times and dimensions. Multiple blurs can be active at the same time. To place a blur in a new location, simply click where the center of the blur should be or click and drag the blur into position. If the blur needs to change every frame or nearly every frame, push the right arrow key to advance the video 1 frame and click where the blur should be centered at, then adjust the size of the blur as needed. If you find you need to blur a large part of the video, consider using a blank or skip tool.",
     "comment": "Creates a movable, re-sizable box that contains a text field. The color of the text can be changed if black text doesn't provide enough contrast with the background video scene.",
-    "clip": "Creates a snippet of a video and includes all annotations that would normally be played during the viewing of the entire content.",
+    "clip": "Creates a snippet of a video and includes all tool items that would normally be played during the viewing of the entire content.",
 }
 
 # Map annotation type strings to their timeline/panel icon's static path.
@@ -51,14 +55,15 @@ def estimate_current_yearterm(today=None):
 
 
 TERM_NAMES = {"1": "Winter", "3": "Spring", "4": "Summer", "5": "Fall"}
+SHORT_TERM_NAMES = {"1": "Wint", "3": "Spr", "4": "Sum", "5": "Fall"}
 
 
-def display_yearterm(yearterm):
-    """Human-readable yearterm, e.g. "20261" -> "Winter 2026"."""
+def display_yearterm(yearterm, short=False):
+    """Human-readable yearterm, e.g. "20261" -> "Winter 2026", or "Wint 2026" if short."""
     if not yearterm:
         return ""
     try:
-        term_name = TERM_NAMES[yearterm[4:]]
+        term_name = (SHORT_TERM_NAMES if short else TERM_NAMES)[yearterm[4:]]
     except KeyError:
         logger.error(f"Invalid yearterm: {yearterm}")
         return yearterm
@@ -99,3 +104,18 @@ def seconds2hms(seconds):
     minutes = int((seconds % 3600) // 60)
     secs = seconds - (hours * 3600 + minutes * 60)
     return f"{hours}:{minutes:02d}:{secs:05.2f}"
+
+
+def title_sort(field):
+    """Sorts a text field ignoring case and a leading "a", "an", or "the"."""
+    lowered = Lower(field)
+    return Case(
+        When(**{f"{field}__istartswith": "the "}, then=Substr(lowered, 5)),
+        When(**{f"{field}__istartswith": "an "}, then=Substr(lowered, 4)),
+        When(**{f"{field}__istartswith": "a "}, then=Substr(lowered, 3)),
+        default=lowered,
+    )
+
+
+def normalize_whitespace(value):
+    return " ".join(value.split())

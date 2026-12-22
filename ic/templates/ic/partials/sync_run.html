@@ -14,11 +14,15 @@
             ❌ Failed: {{ run.error }} Nothing changed; the booth keeps playing its previous verified data.
         </p>
     {% elif run.status == "queued" %}
-        <p class="ic-status">Queued…</p>
+        <p class="ic-status">
+            Queued… <progress aria-label="Sync queued"></progress>
+        </p>
     {% else %}
         <p class="ic-status">
             ⟳ {{ run.phase|default:"Syncing" }}…
             {% if run.bytes_total %}{{ run.bytes_done|filesizeformat }} of {{ run.bytes_total|filesizeformat }}{% endif %}
+            <progress aria-label="Sync progress"
+                      {% if run.bytes_total %}max="{{ run.bytes_total }}" value="{{ run.bytes_done }}"{% endif %}></progress>
         </p>
     {% endif %}
     {% for file in run.report.failed_files %}<p class="ic-status ic-warn">⚠️ {{ file.error }}</p>{% endfor %}

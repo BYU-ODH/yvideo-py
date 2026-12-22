@@ -41,7 +41,10 @@ class Command(BaseCommand):
                 last_cleanup = time.monotonic()
                 deleted = jobs.cleanup_uploads()
                 if deleted:
-                    logger.info("Deleted %s idle upload(s).", deleted)
+                    logger.info("Deleted %s old upload(s).", deleted)
+                deleted = jobs.cleanup_videos()
+                if deleted:
+                    logger.info("Deleted %s slideshow or trailer file(s).", deleted)
 
             job = jobs.claim_next()
             if job is None:

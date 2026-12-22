@@ -21,10 +21,11 @@ import {
   beginRectGesture,
   createRig,
   nudgeDelta,
-} from "./overlay-rig.js";
+} from "./edit-rig.js";
 import { RESIZE_HANDLES, clampRect, rectAtTime } from "./video-geometry.js";
 import {
   animateDuringPlayback,
+  applyBlurMaskRect,
   applyRect,
   createElementFromHTMLString,
   formatSecondsToString,
@@ -215,21 +216,21 @@ export class BlurEditor {
 
   // --- selection -------------------------------------------------------------
 
-  select(annotationId) {
+  select(annotationId, seekOptions) {
     this.annotationId = String(annotationId);
     this._readWindow();
 
     const requested = this.pendingBlurAnchorPoint;
     this.pendingBlurAnchorPoint = null;
     if (requested) {
-      this.video.currentTime = requested.time;
+      this.player.seekMediaTo(requested.time, seekOptions);
       this._selectBlurAnchorPoint(requested.blurAnchorPointId);
     } else if (
       this.video.currentTime < this.startTime ||
       this.video.currentTime > this.endTime
     ) {
       // There has to be a box on screen to grab: outside the blur's window the frame is empty.
-      this.video.currentTime = this.startTime;
+      this.player.seekMediaTo(this.startTime, seekOptions);
     }
     this._render();
   }
@@ -369,8 +370,8 @@ export class BlurEditor {
     // Paint the player's blur too, so a drag previews the blurred result instead of an outline the
     // blurred pixels lag behind. The player owns that element the rest of the time and recomputes
     // it from stored data on its next pass, which is also what silently undoes a cancelled gesture.
-    const blur = this.annotationBox.querySelector(`#blur-overlay-${this.annotationId}`);
-    if (blur) applyRect(blur, rect);
+    const blur = this.annotationBox.querySelector(`#blur-mask-${this.annotationId}`);
+    if (blur) applyBlurMaskRect(blur, rect);
   }
 
   // Draw the rig around wherever the blur is at the playhead. Runs every animation frame during
@@ -706,9 +707,9 @@ export class BlurEditor {
     if (status) status.textContent = message;
   }
 
-  _goToBlurAnchorPoint(blurAnchorPointId, time) {
+  _goToBlurAnchorPoint(blurAnchorPointId, time, seekOptions) {
     const seconds = parseFloat(time);
-    if (Number.isFinite(seconds)) this.video.currentTime = seconds;
+    if (Number.isFinite(seconds)) this.player.seekMediaTo(seconds, seekOptions);
     this._selectBlurAnchorPoint(blurAnchorPointId);
   }
 
@@ -836,7 +837,9 @@ export class BlurEditor {
     // backstop in the constructor for the rest of it.
     event.preventDefault();
 
-    this._goToBlurAnchorPoint(blurAnchorPointId, blurAnchorPoint.time);
+    // The dot has to stay under the pointer, so none of this gesture's seeks may scroll the timeline.
+    const seekOptions = { preserveTimelineScroll: true };
+    this._goToBlurAnchorPoint(blurAnchorPointId, blurAnchorPoint.time, seekOptions);
 
     // Only the point's time changes. Captured once, so a repaint partway through the drag cannot
     // substitute an interpolated rect for the point's real one.
@@ -879,7 +882,7 @@ export class BlurEditor {
       placeBlurAnchorPointDots(item);
       // Seeking is what makes this a retime the user can aim: they see the frame the point will land
       // on, with the point's own geometry over it rather than the interpolation _render would draw.
-      this.video.currentTime = time;
+      this.player.seekMediaTo(time, seekOptions);
       this._paint(rect);
     };
 

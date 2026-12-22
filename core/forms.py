@@ -2,17 +2,22 @@ import logging
 import re
 
 from django import forms
+from django.contrib.admin.widgets import AdminFileWidget
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 import requests
 
 from .api import Api
-from .model_utils import update_user_enrollment
+from .model_utils import apply_byu_records
+from .models import ONE_BYU_OWNER_MESSAGE
+from .models import YEARTERM_VALIDATOR
 from .models import Clip
 from .models import Content
 from .models import Course
 from .models import Language
 from .models import Playlist
+from .models import PlaylistRole
 from .models import PlaylistUserAccess
 from .models import ResourceIntakeRequest
 from .models import Subtitle
@@ -105,7 +110,7 @@ class AssignCoursesForm(forms.Form):
     )
     sections = forms.CharField(
         label="Sections",
-        help_text="Enter section numbers separated by commas, e.g. 001, 002, 003.",
+        help_text="Separate section numbers with commas, e.g. 001, 002, ...",
     )
 
     def clean_sections(self):
@@ -144,7 +149,12 @@ class AssignCoursesForm(forms.Form):
         return courses
 
 
-class AssignIndividualForm(forms.Form):
+class AssignMemberForm(forms.Form):
+    yearterm = forms.CharField(
+        widget=forms.HiddenInput,
+        validators=[YEARTERM_VALIDATOR],
+        error_messages={"invalid_yearterm": "Select a valid semester."},
+    )
     search = forms.CharField(
         label="Name or netid",
         required=False,
@@ -164,19 +174,29 @@ class AssignIndividualForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.playlist = playlist
         self.allow_reassignment = allow_reassignment
+        if allow_reassignment:
+            del self.fields["yearterm"]
 
     def clean_user_id(self):
         user = self.cleaned_data["user_id"]
         if user.pk == self.playlist.owner_id:
             raise ValidationError("This person already owns the playlist.")
-        if (
-            not self.allow_reassignment
-            and PlaylistUserAccess.objects.filter(
-                user=user, playlist=self.playlist
-            ).exists()
-        ):
-            raise ValidationError("This person already has a role on this playlist.")
         return user
+
+    def clean(self):
+        cleaned_data = super().clean()
+        user = cleaned_data.get("user_id")
+        if self.allow_reassignment or user is None:
+            return cleaned_data
+        accesses = PlaylistUserAccess.objects.filter(user=user, playlist=self.playlist)
+        if accesses.filter(playlist_role=PlaylistRole.COLLABORATOR).exists():
+            self.add_error("user_id", "This person is a collaborator on this playlist.")
+        elif accesses.filter(yearterm=cleaned_data.get("yearterm")).exists():
+            self.add_error(
+                "user_id",
+                "This person is already assigned to this playlist for this semester.",
+            )
+        return cleaned_data
 
 
 class EditAssignedCoursesForm(AssignCoursesForm):
@@ -223,8 +243,53 @@ class ClipForm(forms.ModelForm):
         return cleaned_data
 
 
+class FileNameWidget(AdminFileWidget):
+    """Shows a stored file's name without a link: uploads have no public URL (#531)."""
+
+    template_name = "admin/widgets/file_name_input.html"
+
+
+class UserAdminForm(forms.ModelForm):
+    def clean_privilege_level_override_expires_at(self):
+        expires_at = self.cleaned_data["privilege_level_override_expires_at"]
+        # Only a newly entered date is checked, so an admin can still edit other
+        # fields of someone whose override has already lapsed.
+        if (
+            "privilege_level_override_expires_at" in self.changed_data
+            and expires_at is not None
+            and expires_at <= timezone.now()
+        ):
+            raise ValidationError("Choose a date in the future.")
+        return expires_at
+
+
+class ContentAdminForm(forms.ModelForm):
+    class Meta:
+        model = Content
+        fields = "__all__"
+        labels = {"url": "YouTube URL"}
+
+    def clean(self):
+        # Content.clean() checks the other resource-bound fields, but it runs before
+        # many-to-many fields are saved, so it can't see the chosen subtitle tracks.
+        cleaned_data = super().clean()
+        resource_file = cleaned_data.get("resource_file")
+        resource = (
+            resource_file.resource if resource_file else cleaned_data.get("resource")
+        )
+        tracks = cleaned_data.get("subtitle_tracks") or []
+        if any(
+            resource is None or track.resource_id != resource.pk for track in tracks
+        ):
+            self.add_error(
+                "subtitle_tracks",
+                "Subtitle tracks must belong to this content's resource.",
+            )
+        return cleaned_data
+
+
 class SubtitleAdminForm(forms.ModelForm):
-    subtitles_file = forms.FileField(allow_empty_file=True)
+    subtitles_file = forms.FileField(allow_empty_file=True, widget=FileNameWidget)
     subtitles_temp_file = forms.FileField(required=False, allow_empty_file=True)
 
     class Meta:
@@ -302,9 +367,17 @@ class SubtitleCreateForm(SubtitleUpdateForm):
         return super().clean()
 
 
+class SubtitleImportForm(SubtitleCreateForm):
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "subtitle-track-import-%s")
+        super().__init__(*args, **kwargs)
+        self.fields["subtitles_file"].required = True
+        self.fields["subtitles_file"].label = "Subtitle file"
+
+
 class _SubtitleCopySourceChoiceField(forms.ModelChoiceField):
     def label_from_instance(self, obj):
-        return f"{obj.name} ({obj.language.bcp47})"
+        return f"{obj.name} ({obj.language.bcp47}) — {obj.owner_label()}"
 
 
 class SubtitleCopyForm(forms.Form):
@@ -327,7 +400,7 @@ class SubtitleCopyForm(forms.Form):
             self.fields["source_id"].queryset = (
                 Subtitle.objects.using(resource._state.db)
                 .filter(resource=resource)
-                .select_related("language", "resource")
+                .select_related("language", "resource", "owner")
             )
         if source is not None:
             self.initial["source_id"] = source.pk
@@ -384,24 +457,51 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        chose_other = False
         for name in self.LANGUAGE_FIELDS:
             value = cleaned_data.get(name)
-            chose_other |= value == self.OTHER_LANGUAGE
-            cleaned_data[name] = (
-                Language.objects.get(pk=value)
-                if value and value != self.OTHER_LANGUAGE
-                else None
-            )
-        if chose_other and not cleaned_data.get("language_notes"):
-            self.add_error("language_notes", "Name the other language.")
+            other_name = f"{name}_other"
+            if value == self.OTHER_LANGUAGE:
+                cleaned_data[name] = None
+                if not cleaned_data.get(other_name):
+                    self.add_error(other_name, "Name the other language.")
+            else:
+                cleaned_data[name] = Language.objects.get(pk=value) if value else None
+                # Text typed before switching away from "Other" is still posted.
+                cleaned_data[other_name] = ""
+        # Staff look up library call numbers, but only the requester can name another
+        # collection.
+        if not cleaned_data.get("owned_by_byu_collection"):
+            cleaned_data["byu_call_number"] = ""
+        elif not cleaned_data.get("byu_call_number"):
+            self.add_error("byu_call_number", "Name the BYU collection.")
+        if cleaned_data.get("owned_by_byu_library") and cleaned_data.get(
+            "owned_by_byu_collection"
+        ):
+            self.add_error("owned_by_byu_collection", ONE_BYU_OWNER_MESSAGE)
         return cleaned_data
 
     class Meta:
         model = ResourceIntakeRequest
-        exclude = ["owner", "generated_resource"]
+        exclude = [
+            "owner",
+            "generated_resource",
+            "status",
+            "reviewed_at",
+            "denial_reason",
+            "approval_draft",
+        ]
         widgets = {
             "date_needed": forms.DateInput(attrs={"type": "date"}),
+            "special_requests": forms.Textarea(
+                attrs={
+                    "rows": 3,
+                    "placeholder": (
+                        "e.g. only disc 2 of the box set is needed, which "
+                        "subtitle tracks to include if there are several, or "
+                        "when and how you will drop off the media"
+                    ),
+                }
+            ),
         }
 
 
@@ -433,35 +533,40 @@ class AddUserLookupForm(forms.Form):
         if existing:
             return existing, False
 
-        # Reuse the same API-driven lookup used to provision users at SSO login.
         from yvideo.odhOIDCAuthenticationBackend import OIDCUserAuth
 
+        # The same check SSO login uses to create accounts.
+        created_user = User(username=byu_id)
         try:
             adopted_user = OIDCUserAuth.adopt_imported_user(byu_id)
             if adopted_user is not None:
                 return adopted_user, False
-            created_user = OIDCUserAuth().create_user({"byu_id": byu_id})
-            if created_user is not None:
-                enrollment_result = update_user_enrollment(created_user)
+            enrollment_result = apply_byu_records(created_user)
         except Exception as exception:
-            # Not "admin": this form is also the Manage People lookup, so naming one
-            # caller would misdirect whoever reads the log.
             logger.exception(
                 "Failed to create user from BYU API for byu_id=%s during an "
                 "add-user lookup.",
                 byu_id,
             )
+            # The account is saved before enrollments are synced, so a failed
+            # sync still leaves a usable account.
+            if created_user.pk is not None:
+                self.enrollment_warning = (
+                    "Couldn't sync this user's course enrollments. Some courses "
+                    "may be missing until they sign in."
+                )
+                return created_user, True
             raise directory_lookup_error(
                 exception,
                 "Couldn't reach BYU's directory to create this user. Try again "
                 "in a moment.",
             )
 
-        if created_user is None:
+        if enrollment_result is None:
             raise ValidationError(
                 "BYU's directory has no record that qualifies this BYU ID for "
-                "an account (not currently faculty, ODH staff, or an active "
-                "student). Double-check the number, or confirm eligibility "
+                "an account (not currently faculty or an active student). "
+                "Double-check the number, or confirm eligibility "
                 "with BYU IT."
             )
 
@@ -504,6 +609,6 @@ class AddUserLookupForm(forms.Form):
             )
 
         # A NetID with a student record may still belong to someone who is now
-        # faculty/staff — let create_user's own worker-vs-student check (inside
-        # _resolve_byu_id) decide their current role rather than assuming.
+        # faculty/staff — let apply_byu_records (inside _resolve_byu_id) decide
+        # their current role rather than assuming.
         return self._resolve_byu_id(student_summary["byu_id"])

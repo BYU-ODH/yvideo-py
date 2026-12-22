@@ -16,8 +16,10 @@ Apache (443, TLS) ──→ 127.0.0.1:HOST_PORT → <app>.service (user <deploy-
 <deploy-user>-deploy.timer → <deploy-user>-deploy.service → poll-and-deploy.sh → deploy.sh
 ```
 
-Apache serves `/static/` and `/media/` directly from the host filesystem.
-All other requests are proxied to the Podman container. See
+Apache serves `/static/` directly from the host filesystem. All other
+requests are proxied to the Podman container. Media files have no public
+URL: Django checks each media request, then hands the file transfer back
+to Apache with an `X-Sendfile` header. See
 `deploy/apache-vhost-example.conf` for an example configuration.
 
 ## Deployment files
@@ -30,11 +32,12 @@ All other requests are proxied to the Podman container. See
 | `deploy/quadlet.container.in` | Template for the Quadlet container unit |
 | `deploy/deploy.service.in` | Template for the user-level `oneshot` service that runs `poll-and-deploy.sh` |
 | `deploy/deploy.timer.in` | Template for the user-level timer that fires the deploy service every minute |
+| `deploy/refresh-year-terms.service.in` and `deploy/refresh-year-terms.timer.in` | User-level service and timer for refreshing the BYU term calendar every 24 hours |
 | `deploy/common.sh` | Shared helpers for loading `.env`, validating values, and locating Quadlet and user-systemd paths |
 | `deploy/install_quadlet.sh` | Renders and installs the Quadlet container unit (run on each deploy) |
 | `deploy/install_deploy_timer.sh` | Renders and installs the deploy service+timer into `~/.config/systemd/user/` (run once at initial setup) |
 | `deploy/manage.sh` | Runs Django management commands inside the running container |
-| `deploy/entrypoint.sh` | Container entrypoint: runs migrate, collectstatic, starts gunicorn |
+| `deploy/entrypoint.sh` | Web startup: migrates, refreshes year terms, collects static files, and starts Gunicorn |
 | `deploy/poll-and-deploy.sh` | Fetches `origin/$BRANCH` and, if it advanced, hard-resets and execs `deploy.sh` |
 | `deploy/deploy.sh` | Refreshes the Quadlet, rebuilds the image, and restarts the container service |
 | `deploy/apache-vhost-example.conf` | Example Apache reverse proxy config |
@@ -43,7 +46,15 @@ All other requests are proxied to the Podman container. See
 
 ### 1. Host prerequisites
 
-Install Podman and create a dedicated Unix user for the application:
+Install Podman, `machinectl` (the `systemd-container` package on
+Debian/Ubuntu and RHEL), and Apache's X-Sendfile module:
+
+```bash
+sudo apt install podman systemd-container libapache2-mod-xsendfile
+sudo a2enmod xsendfile
+```
+
+Create a dedicated Unix user for the application:
 
 ```bash
 sudo useradd \
@@ -64,6 +75,10 @@ under `/srv/`, owned by the same user.
 ends — this is required because the deploy timer runs entirely inside
 the user manager.
 
+Work as the deploy user with `sudo machinectl shell --uid=yvideo-dev`
+rather than `sudo -iu`: it opens a real login session, so
+`systemctl --user` and `journalctl --user` can reach the user manager.
+
 ### 2. Clone the repo
 
 Create `/srv/<deploy-user>/` (owned by the deploy user) and clone the
@@ -71,7 +86,7 @@ repository into `/srv/<deploy-user>/<repo-name>`:
 
 ```bash
 sudo install -d -o yvideo-dev -g yvideo-dev /srv/yvideo-dev
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 git clone https://github.com/BYU-ODH/yvideo-py.git /srv/yvideo-dev/yvideo-py
 cd /srv/yvideo-dev/yvideo-py
 git checkout main
@@ -95,6 +110,9 @@ Edit `.env` and set at least:
 - `BRANCH=main` to pin (typical for prod/staging), or leave blank to track whatever branch is currently checked out (typical for dev — `git checkout other-branch` and the next poll redeploys)
 - `WORKERS=2`
 - `THREADS=2`
+- `XSENDFILE=1` once the vhost has `XSendFile On` and an `XSendFilePath` for
+  `media/` and the projection root (see the example vhost). With `0`,
+  gunicorn streams every video itself, which ties up its few workers.
 
 The deployment scripts enforce `DEPLOY_USER` at runtime. If someone runs
 `deploy.sh`, `install_quadlet.sh`, `install_deploy_timer.sh`, or
@@ -158,18 +176,16 @@ chmod 600 data/db.sqlite3 data/db.sqlite3-wal data/db.sqlite3-shm 2>/dev/null ||
 
 The deploy entrypoint also enforces these permissions on every start.
 
-### 6. Install the container Quadlet and start the service
+### 6. Build the image and start the service
 
 ```bash
-bash deploy/install_quadlet.sh
-systemctl --user start yvideo-dev.service
+bash deploy/deploy.sh
 ```
 
-`install_quadlet.sh` creates or updates:
-
-- `~/.config/containers/systemd/yvideo-dev.container`
-
-The deploy script builds the image directly with `podman build`
+`deploy.sh` runs `install_quadlet.sh`, which creates or updates
+`~/.config/containers/systemd/yvideo-dev.container`, then builds the image
+with `podman build` and starts `yvideo-dev.service`. The Quadlet never pulls
+an image, so the service can't start until this first build
 (`.build` Quadlet units require Podman 5.0+; we target older hosts).
 
 ### 7. Install the deploy timer
@@ -231,7 +247,7 @@ next timer tick picks it up.
 ### Watching deploys
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 systemctl --user status yvideo-dev-deploy.timer
 journalctl --user -u yvideo-dev-deploy.service -f
 ```
@@ -239,7 +255,7 @@ journalctl --user -u yvideo-dev-deploy.service -f
 ### Forcing a deploy now
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 systemctl --user start yvideo-dev-deploy.service
 ```
 
@@ -249,7 +265,7 @@ If `BRANCH` is left blank in `.env`, the timer follows the currently
 checked-out branch. To redirect the deployment to a different branch:
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 git fetch origin
 git checkout other-branch
@@ -271,7 +287,7 @@ a hotfix branch to `origin` and temporarily repoint `BRANCH` in `.env`.
 git push origin hotfix-urgent-thing
 
 # 2. On the server: point the timer at the hotfix branch.
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 sed -i 's/^BRANCH=.*/BRANCH=hotfix-urgent-thing/' .env
 systemctl --user start yvideo-dev-deploy.service  # deploy now
@@ -283,7 +299,7 @@ that branch contains everything the hotfix had, restore the original
 branch:
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 sed -i 's/^BRANCH=.*/BRANCH=main/' .env
 systemctl --user start yvideo-dev-deploy.service
@@ -295,7 +311,7 @@ footgun — future merges to `main` won't deploy until you switch back.
 ## Viewing logs and status
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 systemctl --user status yvideo-dev.service
 journalctl --user -u yvideo-dev.service -f
 ```
@@ -303,11 +319,38 @@ journalctl --user -u yvideo-dev.service -f
 ## Running management commands
 
 ```bash
-sudo -iu yvideo-dev
+sudo machinectl shell --uid=yvideo-dev
 cd /srv/yvideo-dev/yvideo-py
 bash deploy/manage.sh showmigrations  # list migration status (applied vs pending)
 bash deploy/manage.sh shell           # open an interactive Django shell in the container
 ```
+
+### Year-term cache
+
+The `YearTerm` table caches BYU's term calendar for course-derived playlist
+access. On every main-site web startup, `refresh_year_terms` runs after migrations.
+If it fails, the container logs a warning and starts Gunicorn anyway; the site
+falls back to estimated yearterms until a later refresh succeeds. On the userless International Cinema
+booth the command exits without calling the API, because the booth has no BYU API
+credentials.
+
+Deployment also enables `<app>-refresh-year-terms.timer` on the main site. The
+first scheduled refresh runs 24 hours after the timer starts, with further
+refreshes every 24 hours inside the running web container. Check the next run and
+scheduled refresh logs as the deploy user (replace `yvideo-dev` with your app name):
+
+```bash
+systemctl --user list-timers yvideo-dev-refresh-year-terms.timer
+journalctl --user -u yvideo-dev-refresh-year-terms.service
+```
+
+`deploy.sh` waits for Gunicorn to report readiness. If startup fails, including
+when the initial refresh fails, the script prints the startup journal to stderr
+and exits nonzero. Once the API or credentials are fixed, rerun
+`bash deploy/deploy.sh`. On a running site, repopulate the cache with
+`bash deploy/manage.sh refresh_year_terms`. If no cached term covers the current
+time, the access check logs an error and falls back to one estimated term,
+without the overlap of adjacent grace windows.
 
 ## Key configuration notes
 
@@ -323,7 +366,6 @@ bash deploy/manage.sh shell           # open an interactive Django shell in the 
   This is a deployment-only step: `settings.py` selects the hashed
   `ManifestStaticFilesStorage` only when `DEBUG` is False, so development and CI
   serve `core/static/` directly and never need to run `collectstatic`.
-- **Media files**: User uploads go to `media/`, also served directly by Apache at `/media/`.
-- **Apache file access**: Apache must be able to traverse the checkout path and read `staticfiles/` and `media/`. Set ownership, group membership, or ACLs accordingly.
+- **Media files**: User uploads go to `media/`. Apache must not serve `media/` at a URL, because resource files have predictable names. Django checks each media request and replies with an `X-Sendfile` header, and Apache's `mod_xsendfile` sends the file.
+- **Apache file access**: Apache must be able to traverse the checkout path and read `staticfiles/`, `media/`, and the projection root. Set ownership, group membership, or ACLs accordingly.
 - **Gunicorn**: Runs with `--preload`. Set `WORKERS` and `THREADS` in `.env`; tune `WORKERS` based on available CPU cores, and only increase `THREADS` if requests spend significant time waiting on the DB or other I/O.
-- **SELinux hosts**: The container Quadlet sets `SecurityLabelDisable=true` so the app and Apache can share the same host directories without relabeling them for container-only access.

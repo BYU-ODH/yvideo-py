@@ -1,0 +1,17 @@
+{% extends "core/partials/modals/user_view_modal.html" %}
+
+{% comment %}
+A dialog that lists ways to get something for this video, each opening its own pane.
+Extenders fill `chooser_title`, `options` (chooser/option.html includes), and `panes`
+(templates extending chooser/pane.html).
+{% endcomment %}
+{% block modal_classes %}dark-mode chooser{% endblock %}
+{% block modal_title %}
+    {% block chooser_title %}{% endblock %}
+{% endblock %}
+{% block modal_body %}
+    <div class="chooser-option-grid chooser-options">
+        {% block options %}{% endblock %}
+    </div>
+    {% block panes %}{% endblock %}
+{% endblock %}

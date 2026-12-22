@@ -4,7 +4,7 @@ import time
 from django.test import TestCase
 from django.urls import reverse
 
-from core.factories import AnnotationSetFactory
+from core.factories import OverlayFactory
 from core.factories import TrackFactory
 from core.factories import UserFactory
 from core.models import Track
@@ -13,11 +13,9 @@ from core.models import Track
 class TrackEndpointTests(TestCase):
     def setUp(self):
         self.owner = UserFactory(instructor=True)
-        self.annotation_set = AnnotationSetFactory(owner=self.owner)
+        self.overlay = OverlayFactory(owner=self.owner)
         self.tracks = [
-            TrackFactory(
-                annotation_set=self.annotation_set, name=name, stack_position=i
-            )
+            TrackFactory(overlay=self.overlay, name=name, stack_position=i)
             for i, name in enumerate(["Top", "Middle", "Bottom"])
         ]
         self.client.force_login(self.owner)
@@ -28,7 +26,7 @@ class TrackEndpointTests(TestCase):
 
     def positions(self):
         return dict(
-            Track.objects.filter(annotation_set=self.annotation_set).values_list(
+            Track.objects.filter(overlay=self.overlay).values_list(
                 "name", "stack_position"
             )
         )
@@ -41,7 +39,7 @@ class TrackEndpointTests(TestCase):
         top, middle, bottom = self.tracks
 
         response = self.client.post(
-            reverse("update_tracks_stack_positions", args=[self.annotation_set.pk]),
+            reverse("update_tracks_stack_positions", args=[self.overlay.pk]),
             data=json.dumps(
                 {"track_ids": [str(middle.pk), str(top.pk), str(bottom.pk)]}
             ),
@@ -61,9 +59,7 @@ class TrackEndpointTests(TestCase):
         ]:
             with self.subTest(track_ids=track_ids):
                 response = self.client.post(
-                    reverse(
-                        "update_tracks_stack_positions", args=[self.annotation_set.pk]
-                    ),
+                    reverse("update_tracks_stack_positions", args=[self.overlay.pk]),
                     data=json.dumps({"track_ids": track_ids}),
                     content_type="application/json",
                 )
