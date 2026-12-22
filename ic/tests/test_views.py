@@ -79,15 +79,16 @@ class ProgramEditingTests(ICTempDirsMixin, TestCase):
         self.client.post(reverse("ic_program_delete", args=[self.program.pk]))
         self.assertEqual(Version.objects.get_deleted(ICProgram).count(), 1)
 
-    def test_rejected_details_are_not_shown_as_saved(self):
-        page = self.client.post(
+    def test_rejected_details_say_why_and_are_not_saved(self):
+        response = self.client.post(
             reverse("ic_program_edit", args=[self.program.pk]),
             {"name": "Renamed", "start_date": "2020-01-02", "end_date": "2020-01-01"},
         )
         self.assertContains(
-            page, f"<h2>{self.program.name}</h2>", status_code=400, html=True
+            response, "The program can't end before it starts.", status_code=400
         )
-        self.assertContains(page, 'value="Renamed"', status_code=400)
+        self.program.refresh_from_db()
+        self.assertNotEqual(self.program.name, "Renamed")
 
     def test_add_move_and_remove_items(self):
         extra = self.scenario["feature"]

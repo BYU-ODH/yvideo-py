@@ -1,7 +1,17 @@
 {% extends "ic/manage/base.html" %}
 
+{% load static %}
+
 {% block ic_content %}
-    <header class="ic-page-header" id="ic-program-header">
+    {# Saved dates change which statuses and deletion dates the lineup shows. #}
+    <header class="ic-page-header"
+            id="ic-program-header"
+            hx-get="{% url 'ic_program_edit' program.pk %}"
+            hx-trigger="ic-details-saved from:#ic-program-details"
+            hx-target="#ic-lineup"
+            hx-select="#ic-lineup"
+            hx-select-oob="#ic-program-header"
+            hx-swap="outerHTML">
         <h2>{{ program.name }}</h2>
         {% if not program.is_past %}
             {% include "ic/partials/status_label.html" with status=status %}
@@ -121,14 +131,14 @@
 
     <section class="ic-manage-section" aria-labelledby="ic-details-heading">
         <h3 id="ic-details-heading">Details</h3>
-        <form method="post"
+        <form id="ic-program-details"
+              method="post"
               action="{% url 'ic_program_edit' program.pk %}"
               class="column-flex ic-stacked-form">
             {% csrf_token %}
             {% include "ic/manage/partials/fields.html" %}
-
-            <button type="submit" class="blue-button">Save details</button>
         </form>
+        <script type="module" src="{% static 'ic/js/program-details.js' %}"></script>
         <div class="ic-manage-section">
             <button type="button"
                     class="red-button"

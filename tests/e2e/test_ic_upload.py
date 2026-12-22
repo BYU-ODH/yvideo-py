@@ -135,3 +135,27 @@ def test_quick_changes_to_one_item_are_all_kept(
     expect(item.locator(".ic-item-header")).to_contain_text("Trailer 2")
     trailer.refresh_from_db()
     assert (trailer.title, trailer.mode) == ("Trailer 2", "loop")
+
+
+def test_program_details_save_as_they_change(logged_in_page, live_server, ic_program):
+    page = logged_in_page
+    program = ic_program["program"]
+    page.goto(f"{live_server.url}/ic/manage/programs/{program.pk}/")
+    name = page.get_by_label("Name", exact=True)
+    end_date = page.get_by_label("End date")
+    saved_end_date = end_date.input_value()
+
+    name.fill("Silent film week")
+    expect(page.locator(".django-message", has_text="updated")).to_be_visible()
+    expect(page.locator("#ic-program-header h2")).to_have_text("Silent film week")
+    expect(page.locator(".breadcrumbs")).to_contain_text("Silent film week")
+
+    # A rejected change says why and stays in the form until it can be saved.
+    end_date.fill("2020-01-01")
+    expect(page.locator(".django-message", has_text="can't end before")).to_be_visible()
+    name.fill("Sound film week")
+    end_date.fill(saved_end_date)
+    expect(page.locator("#ic-program-header h2")).to_have_text("Sound film week")
+    page.reload()
+    expect(name).to_have_value("Sound film week")
+    expect(end_date).to_have_value(saved_end_date)

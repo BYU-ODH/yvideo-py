@@ -6,6 +6,7 @@ import shutil
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
@@ -171,7 +172,7 @@ def _item_row(item, form=None):
     }
 
 
-def _program_edit_context(program, form=None, item_form=None):
+def _program_edit_context(program, item_form=None):
     rows = [
         _item_row(item, item_form if item_form and item_form.instance == item else None)
         for item in program.ordered_items()
@@ -185,7 +186,7 @@ def _program_edit_context(program, form=None, item_form=None):
     )
     return {
         "program": program,
-        "form": form or ICProgramForm(instance=program),
+        "form": ICProgramForm(instance=program),
         "rows": rows,
         "status": status,
         "available_contents": _available_contents(),
@@ -211,20 +212,22 @@ def program_edit(request, program_id):
         processing = program.uploads.filter(status=ICUpload.Status.PROCESSING)
         if request.GET["checking"] == str(processing.count()):
             return HttpResponse(status=204)
-    form = ICProgramForm(request.POST or None, instance=program)
-    if not form.is_valid():
+    if request.method == "GET":
         return render(
-            request,
-            "ic/manage/program_edit.html",
-            # Validating the form changed `program`, so show the saved one.
-            _program_edit_context(ICProgram.objects.get(pk=program_id), form),
-            status=400 if form.is_bound else 200,
+            request, "ic/manage/program_edit.html", _program_edit_context(program)
         )
+    form = ICProgramForm(request.POST, instance=program)
+    if not form.is_valid():
+        reasons = [
+            error if name == NON_FIELD_ERRORS else f"{form[name].label}: {error}"
+            for name, errors in form.errors.items()
+            for error in errors
+        ]
+        return HttpResponseBadRequest(" ".join(reasons), content_type="text/plain")
     with transaction.atomic(), reversion.create_revision():
         form.save()
         _record(request, program, "Updated IC program")
-    messages.success(request, "Program saved.")
-    return redirect("ic_program_edit", program.pk)
+    return HttpResponse(status=204)
 
 
 @require_POST
