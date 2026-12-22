@@ -30,6 +30,15 @@ const MIN_ZOOM_LEVEL = 1;
 const MIN_VIEWPORT_SECONDS = 5;
 const ZOOM_STEP_FACTOR = 1.5;
 const INITIAL_ZOOM_MAX_SECONDS = 120;
+// How far across the visible timeline the playhead gets before playback scrolls it.
+export const FOLLOW_POSITION = 0.5;
+// While the playhead is past that point, scroll this many times faster than it moves.
+const FOLLOW_CATCH_UP_RATE = 2;
+// How much of the gap between the smoothed playback time and the video's own is closed each frame.
+const CLOCK_CORRECTION = 0.1;
+// A gap bigger than this is a jump in the video, not unevenness to smooth over.
+const CLOCK_MAX_ERROR_SECONDS = 0.5;
+const TIMELINE_GLIDE_MS = 250;
 // Stricter than parseFloat, which reads "12%" as 12: the form sends the text itself, and the server
 // rejects anything float() cannot read.
 const COMMENT_GEOMETRY_PATTERN = /^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/;
@@ -75,6 +84,10 @@ export class Editor {
         // See scrubVideoTo
         this.scrubTarget = 0;
         this.scrubSeekInFlight = false;
+        this.preserveTimelineScrollOnSeek = false;
+        this.playbackClock = null;
+        this.timelineShift = 0;
+        this.timelineGlide = null;
         this.zoomLevel = 1;
         this.timelineScrollRatio = 0;
         this.timelineScrollLeft = 0;
@@ -492,8 +505,10 @@ export class Editor {
       const annotationId = element.dataset["annotationId"];
       element.addEventListener("click", async (e) => {
         e.preventDefault();
-        this.getItemFormDetails(annotationType, annotationId, this.contentId);
-        this.markItemAsActive(annotationType, annotationId);
+        // An item clicked in the timeline stays under the pointer; one picked in the panel is scrolled to.
+        const seekOptions = { preserveTimelineScroll: element.classList.contains("track-item") };
+        this.getItemFormDetails(annotationType, annotationId, this.contentId, seekOptions);
+        this.markItemAsActive(annotationType, annotationId, {seekOptions});
       });
 
       const annotationItemDeleteButton = element.querySelector(".annotation-item-delete");
@@ -785,13 +800,13 @@ export class Editor {
       });
     }
 
-    setUpItemForm() {
+    setUpItemForm(seekOptions) {
       this.autoSaveItemForm();
       this.setUpItemFormDeleteButton();
-      this.changeAnnotationInFocus();
+      this.changeAnnotationInFocus(seekOptions);
     }
 
-    changeAnnotationInFocus() {
+    changeAnnotationInFocus(seekOptions) {
       const previousTypeInFocus = this.typeOfAnnotationInFocus;
       const itemForm = document.getElementById("existing-item-form");
       if (itemForm == null) {
@@ -813,7 +828,7 @@ export class Editor {
       }
 
       if (this.typeOfAnnotationInFocus == "blur" ) {
-        this.blurEditor.select(this.annotationIdInFocus);
+        this.blurEditor.select(this.annotationIdInFocus, seekOptions);
       }
     }
 
@@ -1002,7 +1017,7 @@ export class Editor {
       return true;
     }
 
-    applyAnnotationVersionResponse(responseData, previousAnnotationId, replaceForm, {seek = replaceForm} = {}) {
+    applyAnnotationVersionResponse(responseData, previousAnnotationId, replaceForm, {seek = replaceForm, seekOptions} = {}) {
       const placed = this.replaceAnnotationVersionElements(
         responseData,
         previousAnnotationId,
@@ -1016,14 +1031,14 @@ export class Editor {
       const formShowsThisItem = replaceForm || this.syncOpenFormToVersion(responseData, previousAnnotationId);
       if (replaceForm) {
         detailForm.innerHTML = responseData.form_html;
-        this.setUpLoadedItemForm(annotationType, annotationId);
+        this.setUpLoadedItemForm(annotationType, annotationId, seekOptions);
       }
 
       if (!placed) {
         return false;
       }
       if (formShowsThisItem) {
-        this.markItemAsActive(annotationType, annotationId, {navigate: replaceForm, seek});
+        this.markItemAsActive(annotationType, annotationId, {navigate: replaceForm, seek, seekOptions});
       }
       return true;
     }
@@ -1071,7 +1086,9 @@ export class Editor {
 
       const responseData = await response.json();
       window.dispatchEvent(this.annotationUpdatedEvent);
-      this.applyAnnotationVersionResponse(responseData, annotationId, autoUpdateForm, {seek});
+      // An item dragged in the timeline stays under the pointer.
+      const seekOptions = {preserveTimelineScroll: isFromItem};
+      this.applyAnnotationVersionResponse(responseData, annotationId, autoUpdateForm, {seek, seekOptions});
       return responseData;
     }
 
@@ -1409,9 +1426,9 @@ export class Editor {
       if (rect && this.commentRig && !this.commentRig.hidden) this._paintComment(rect);
     }
 
-    setUpLoadedItemForm(annotationType, annotationId) {
+    setUpLoadedItemForm(annotationType, annotationId, seekOptions) {
       const detailForm = document.getElementById("detail-form");
-      this.setUpItemForm();
+      this.setUpItemForm(seekOptions);
       if (annotationType == "comment") {
         this.setUpCommentChangeListeners(detailForm);
         this.presentCommentBoxPositionAndSizeControls(annotationId);
@@ -1450,7 +1467,7 @@ export class Editor {
       }
     }
 
-    async getItemFormDetails(annotationType, annotationId, contentId) {
+    async getItemFormDetails(annotationType, annotationId, contentId, seekOptions) {
       const response = await fetch(`/annotations/${annotationType}/${annotationId}/form/?content_id=${contentId}`, {
         method: "GET"
       });
@@ -1464,11 +1481,11 @@ export class Editor {
       }
       const detailForm = document.getElementById("detail-form");
       detailForm.innerHTML = await response.text();
-      this.setUpLoadedItemForm(annotationType, annotationId);
+      this.setUpLoadedItemForm(annotationType, annotationId, seekOptions);
       return true;
     }
 
-    markItemAsActive(annotationType, annotationId, {navigate = true, seek = navigate} = {}) {
+    markItemAsActive(annotationType, annotationId, {navigate = true, seek = navigate, seekOptions} = {}) {
       if (!annotationType || !annotationId) {
         displayUserMessage("error", "The item you tried to select is invalid. Please refresh the page.");
         return;
@@ -1540,7 +1557,7 @@ export class Editor {
       // skip to start of this annotation in video
       const startTime = Number(trackItem.dataset["start"]);
       if (seek && startTime && !isNaN(startTime)) {
-        this.video.currentTime = startTime;
+        window.videoPlayer.seekMediaTo(startTime, seekOptions);
       }
     }
 
@@ -2304,20 +2321,20 @@ export class Editor {
       const visibleTimeline = this.timelineTicksContent;
       if (!totalTimeline || !visibleTimeline) return;
 
-      const totalScrollableWidth = totalTimeline.getBoundingClientRect().width;
+      const contentWidth = totalTimeline.getBoundingClientRect().width;
       const windowWidth = visibleTimeline.getBoundingClientRect().width;
-      const scrollLeft = visibleTimeline.scrollLeft;
-
+      const duration = this.video.duration;
       this.scrubberBounds = {
+        contentWidth,
+        pixelsPerSecond: duration > 0 ? contentWidth / duration : 0,
         windowWidth,
-        leftTime: this.video.duration * (scrollLeft / totalScrollableWidth),
-        rightTime: this.video.duration * ((scrollLeft + windowWidth) / totalScrollableWidth),
+        scrollLeft: visibleTimeline.scrollLeft,
+        // Not from scrollWidth, which changes when shiftTimelineContents moves the contents.
+        maxScrollLeft: Math.max(0, Math.floor(contentWidth - windowWidth)),
       };
     }
 
-    // Position the scrubber from the cached bounds and the current time. Uses a
-    // composited transform and performs no layout reads, so it is cheap enough
-    // to run every animation frame during playback.
+    // Use cached dimensions to scroll and paint in the same animation frame.
     paintScrubber() {
       if (!this.scrubberBounds || !this.editorScrubber) return;
       // During a drag preview the video shows the dragged edge's frame, but the playhead stays parked.
@@ -2327,23 +2344,68 @@ export class Editor {
       } else if (this.isDragging || this.scrubSeekInFlight) {
         time = this.scrubTarget;
       }
-      this.editorScrubber.style.transform = `translateX(${this.scrubberOffsetFor(time)}px)`;
+      const isPlaying = !this.video.paused && !this.video.seeking && !this.isDragging &&
+          !this.dragPreview && !this.scrubSeekInFlight;
+      const isFollowing = isPlaying && !this.timelineGlide;
+      if (!isFollowing) this.stopFollowingPlayhead();
+      const offset = isFollowing ? this.followPlayhead() : this.scrubberOffsetFor(time);
+      this.editorScrubber.style.transform = `translateX(${offset}px)`;
+    }
+
+    // The video's reported time advances unevenly from frame to frame, which would make the timeline
+    // judder. Advance by the time between frames instead, easing toward the video's own time.
+    smoothedPlaybackTime() {
+      const now = document.timeline.currentTime / 1000;
+      let time = this.video.currentTime;
+      if (this.playbackClock) {
+        const expected = this.playbackClock.time + (now - this.playbackClock.now) * this.video.playbackRate;
+        const error = time - expected;
+        if (Math.abs(error) < CLOCK_MAX_ERROR_SECONDS) {
+          // Never backward, even if the video stalls and this gets ahead of it.
+          time = Math.max(this.playbackClock.time, expected + error * CLOCK_CORRECTION);
+        }
+      }
+      this.playbackClock = { now, time };
+      return time;
+    }
+
+    // Scroll the timeline to suit the playhead, and return the playhead's offset in the window.
+    // The browser rounds scroll positions to whole pixels, which would make slow scrolling tick, so
+    // the leftover fraction is made up by shifting the timeline's contents.
+    followPlayhead() {
+      const { windowWidth, pixelsPerSecond, scrollLeft, maxScrollLeft } = this.scrubberBounds;
+      const previousTime = this.playbackClock?.time ?? this.video.currentTime;
+      const time = this.smoothedPlaybackTime();
+      const playheadX = time * pixelsPerSecond;
+      const currentLeft = scrollLeft - this.timelineShift;
+      const pastFollowPosition = playheadX - currentLeft - windowWidth * FOLLOW_POSITION;
+      const maxStep = (time - previousTime) * pixelsPerSecond * FOLLOW_CATCH_UP_RATE;
+      const targetLeft = Math.min(maxScrollLeft, currentLeft + Math.max(0, Math.min(pastFollowPosition, maxStep)));
+
+      if (targetLeft - scrollLeft >= 1) this.scrollTracksToPoint(targetLeft, this.scrubberBounds);
+      this.shiftTimelineContents(this.scrubberBounds.scrollLeft - targetLeft);
+      if (playheadX - targetLeft > windowWidth && targetLeft < maxScrollLeft) this.glideTimelineToPlayhead();
+      return Math.max(0, Math.min(windowWidth, playheadX - targetLeft));
+    }
+
+    stopFollowingPlayhead() {
+      if (this.timelineShift) this.shiftTimelineContents(0);
+      this.playbackClock = null;
+    }
+
+    shiftTimelineContents(pixels) {
+      this.timelineShift = pixels;
+      const translate = pixels ? `${pixels}px` : "";
+      this.tickMarksContainer.style.translate = translate;
+      for (const container of document.getElementsByClassName("track-row-annotations-container")) {
+        container.style.translate = translate;
+      }
     }
 
     // Pixel offset of a time within the visible timeline window, pinned to its edges.
     scrubberOffsetFor(time) {
-      const { windowWidth, leftTime, rightTime } = this.scrubberBounds;
-      const span = rightTime - leftTime;
-
-      let ratio;
-      if (span <= 0 || time <= leftTime) {
-        ratio = 0;
-      } else if (time >= rightTime) {
-        ratio = 1;
-      } else {
-        ratio = (time - leftTime) / span;
-      }
-      return ratio * windowWidth;
+      const { windowWidth, pixelsPerSecond, scrollLeft } = this.scrubberBounds;
+      return Math.max(0, Math.min(windowWidth, time * pixelsPerSecond - scrollLeft));
     }
 
     /* DRAG PREVIEW (#443)
@@ -2385,7 +2447,7 @@ export class Editor {
         // At once rather than queued behind a preview seek; one still in flight sees the new
         // target when it lands and seeks here again, which is harmless.
         this.scrubTarget = preview.parkedTime;
-        this.seekVideoTo(preview.parkedTime);
+        this.seekVideoTo(preview.parkedTime, { preserveTimelineScroll: true });
       }
       if (preview.wasPlaying) this.video.play();
       this.paintScrubber();
@@ -2397,10 +2459,7 @@ export class Editor {
       // One variable sizes the ruler and every track, so they cannot be zoomed differently.
       this.timelineWrapper.style.setProperty("--timeline-content-width", `${100 * this.zoomLevel}%`);
 
-      const locationRatio = this.video.currentTime / this.video.duration;
-      const trackWidth = this.tickMarksContainer.getBoundingClientRect().width;
-      const parentWidth = this.timelineTicksContent.getBoundingClientRect().width;
-      this.scrollTracksToPoint((trackWidth * locationRatio) - parentWidth / 2);
+      this.centerTimelineOnTime(this.video.currentTime);
       this.renderTickMarksAndLabels();
       // Zoom changes the visible time window, so recompute the scrubber bounds.
       this.adjustScrubberPosition();
@@ -2441,25 +2500,62 @@ export class Editor {
       this.handleZoom();
     }
 
-    scrollTracksToPoint(scrollValue) {
+    centerTimelineOnTime(time) {
+      const contentWidth = this.tickMarksContainer.getBoundingClientRect().width;
+      const viewportWidth = this.timelineTicksContent.getBoundingClientRect().width;
+      this.scrollTracksToPoint((time / this.video.duration) * contentWidth - viewportWidth / 2);
+    }
+
+    // Center the timeline on the playhead quickly, but not so quickly that it looks like a jump.
+    glideTimelineToPlayhead() {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        this.centerTimelineOnTime(this.video.currentTime);
+        return;
+      }
+      const startLeft = this.timelineTicksContent.scrollLeft;
+      const startTime = document.timeline.currentTime;
+      const step = (now) => {
+        const { windowWidth, pixelsPerSecond, maxScrollLeft } = this.scrubberBounds;
+        // Worked out every frame, because the playhead moves during playback.
+        const centeredLeft = this.video.currentTime * pixelsPerSecond - windowWidth / 2;
+        const targetLeft = Math.max(0, Math.min(maxScrollLeft, centeredLeft));
+        const progress = Math.min(1, (now - startTime) / TIMELINE_GLIDE_MS);
+        const eased = 1 - (1 - progress) ** 3;
+        this.scrollTracksToPoint(startLeft + (targetLeft - startLeft) * eased, this.scrubberBounds);
+        if (progress < 1) this.timelineGlide = requestAnimationFrame(step);
+        this.paintScrubber();
+      };
+      this.stopTimelineGlide();
+      this.timelineGlide = requestAnimationFrame(step);
+    }
+
+    stopTimelineGlide() {
+      cancelAnimationFrame(this.timelineGlide);
+      this.timelineGlide = null;
+    }
+
+    scrollTracksToPoint(scrollValue, bounds) {
+      // Whatever scrolls the timeline next takes over from a glide.
+      this.stopTimelineGlide();
       const tracksToAdjust = document.getElementsByClassName("timeline-track-row-right");
       const tickMarksWrapper = this.timelineTicksContent;
       // Tracks copy the ruler's clamped offset rather than scrollValue, so a track whose item
       // overhangs its end (e.g. a pause near the end of the video) can't scroll past the ruler.
       tickMarksWrapper.scrollLeft = scrollValue;
       this.timelineScrollLeft = tickMarksWrapper.scrollLeft;
+      if (this.scrubberBounds) this.scrubberBounds.scrollLeft = this.timelineScrollLeft;
       for (let track of tracksToAdjust) {
         track.scrollLeft = this.timelineScrollLeft;
       }
 
-      const contentWidth = this.tickMarksContainer?.getBoundingClientRect().width;
+      const contentWidth = bounds?.contentWidth ?? this.tickMarksContainer?.getBoundingClientRect().width;
       if (contentWidth > 0) {
-        this.timelineScrollRatio = tickMarksWrapper.scrollLeft / contentWidth;
+        this.timelineScrollRatio = this.timelineScrollLeft / contentWidth;
       }
       if (this.zoomSliderInput) {
-        const maxScrollLeft = tickMarksWrapper.scrollWidth - tickMarksWrapper.clientWidth;
+        const maxScrollLeft = bounds?.maxScrollLeft ?? (tickMarksWrapper.scrollWidth - tickMarksWrapper.clientWidth);
         this.zoomSliderInput.value = maxScrollLeft > 0
-          ? (tickMarksWrapper.scrollLeft / maxScrollLeft) * 100
+          ? (this.timelineScrollLeft / maxScrollLeft) * 100
           : 0;
       }
     }
@@ -2526,14 +2622,10 @@ export class Editor {
         return ratio * this.video.duration;
     }
 
-    seekVideoTo(time) {
+    seekVideoTo(time, seekOptions) {
         // The player API seeks the same element and also re-applies annotations; setting
         // currentTime as well would start a second seek that aborts the first.
-        if (window.videoPlayer && window.videoPlayer.skipTo) {
-            window.videoPlayer.skipTo(time);
-        } else {
-            this.video.currentTime = time;
-        }
+        window.videoPlayer.skipTo(time, seekOptions);
     }
 
     // Seek for a drag. A new seek aborts an unfinished one, so seeking on every mousemove lets a
@@ -2552,7 +2644,7 @@ export class Editor {
         // In case a seek never reports back, so later seeks are not held up forever
         const backstop = setTimeout(landed, 500);
         this.video.addEventListener('seeked', landed);
-        this.seekVideoTo(time);
+        this.seekVideoTo(time, { preserveTimelineScroll: true });
     }
 
     // Whether an event target is somewhere a click should seek: inside a seek
@@ -2580,7 +2672,7 @@ export class Editor {
         // Seek to initial position at once: a click is a fresh request, not part of a drag
         // already being chased (see scrubVideoTo, which a seek still in flight hands over to).
         this.scrubTarget = this.timeFromClientX(e.clientX);
-        this.seekVideoTo(this.scrubTarget);
+        this.seekVideoTo(this.scrubTarget, { preserveTimelineScroll: true });
         this.paintScrubber();
 
         e.preventDefault();
@@ -2649,14 +2741,30 @@ export class Editor {
         // timeupdate fires only a few times a second, so it drives the periodic
         // geometry refresh and keeps the scrubber correct while paused/seeking.
         this.video.addEventListener('timeupdate', () => this.adjustScrubberPosition());
-        this.video.addEventListener('seeked', () => this.adjustScrubberPosition());
+        // A seek can finish after mouseup, or be replaced before it finishes. Track the request,
+        // not the current pointer state, to tell timeline scrubs apart from video player seeks.
+        this.video.addEventListener('playerseekrequest', (e) => {
+            this.preserveTimelineScrollOnSeek = e.detail.preserveTimelineScroll;
+            if (this.preserveTimelineScrollOnSeek) this.stopTimelineGlide();
+        });
+        this.video.addEventListener('seeking', () => this.stopFollowingPlayhead());
+        this.video.addEventListener('seeked', () => {
+            // While a newer seek is under way, the scroll request belongs to that one.
+            if (!this.video.seeking) {
+                const preserveScroll = this.preserveTimelineScrollOnSeek;
+                this.preserveTimelineScrollOnSeek = false;
+                if (!preserveScroll && !this.isDragging && !this.dragPreview) {
+                    this.glideTimelineToPlayhead();
+                }
+            }
+            this.adjustScrubberPosition();
+        });
         window.addEventListener('resize', () => {
             this.restoreTimelineScroll();
             this.adjustScrubberPosition();
         });
         this.adjustScrubberPosition();
-        // During playback, interpolate every animation frame for smooth motion
-        // (shared mechanism with AnnotationPlayer's progress scrubber).
+        // Follow and position the playhead every frame for smooth playback scrolling.
         animateDuringPlayback(this.video, () => this.paintScrubber());
     }
 

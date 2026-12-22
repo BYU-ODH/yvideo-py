@@ -112,7 +112,7 @@ export class AnnotationPlayer {
 
     this.annotations = [];
     this.subtitleTrackBlobUrls = []; // Store subtitle track blob URLs for cleanup
-    this.currently = { muting: -1, blanking: -1, screenBlurring: -1 };
+    this.currently = { muting: -1, blanking: -1, screenBlurring: -1, pausing: new Set() };
 
     this.mouseTimer = null;
     this.controlsTimeout = null;
@@ -677,8 +677,17 @@ export class AnnotationPlayer {
     }
   }
 
-  skipTo(time) {
+  seekMediaTo(time, { preserveTimelineScroll = false } = {}) {
+    if (this.editorMode) {
+      this.videoElem.dispatchEvent(new CustomEvent('playerseekrequest', {
+        detail: { preserveTimelineScroll },
+      }));
+    }
     this.videoElem.currentTime = time;
+  }
+
+  skipTo(time, options) {
+    this.seekMediaTo(time, options);
     this.timeCache = time;
     cancelAnimationFrame(this._pendingSkipApply);
     this._pendingSkipApply = requestAnimationFrame(() => {
@@ -705,7 +714,7 @@ export class AnnotationPlayer {
 
   setupVideoElemAnnotations() {
     this._onPlaying = () => this.applyAnnotations();
-    this.currently = { muting: -1, blanking: -1, screenBlurring: -1 };
+    this.currently = { muting: -1, blanking: -1, screenBlurring: -1, pausing: new Set() };
     this.videoElem.addEventListener("playing", this._onPlaying);
   }
 
@@ -768,7 +777,11 @@ export class AnnotationPlayer {
               startRange = 0;
             }
             let endRange = aStart + pauseRange;
-            if (time >= startRange && time <= endRange) {
+            if (time < startRange || time > endRange) {
+              this.currently.pausing.delete(i);
+            } else if (!this.currently.pausing.has(i)) {
+              // Once per visit, so that pressing play here resumes the video.
+              this.currently.pausing.add(i);
               if (a["message"]) {
                 this.pause(a["message"]);
               }
@@ -788,7 +801,8 @@ export class AnnotationPlayer {
                 this.mute(true); // pass true for annotation mute
               }
             } else {
-              if (vMuted) {
+              // Only end a mute this annotation started, never the viewer's own.
+              if (vMuted && this.currently.muting === i) {
                 this.currently.muting = -1;
                 this.unmute(true); // pass true for annotation mute
               }
@@ -1126,7 +1140,7 @@ export class AnnotationPlayer {
     this.state.currentTime = newTime;
     this.updateTimeDisplay();
 
-    this.videoElem.currentTime = newTime;
+    this.seekMediaTo(newTime);
     this.timeCache = newTime;
   }
 

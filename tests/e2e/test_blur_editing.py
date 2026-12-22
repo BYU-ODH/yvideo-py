@@ -1723,6 +1723,44 @@ def test_dragging_a_dot_retimes_its_point_and_leaves_its_geometry_alone(
     assert "Anchor point moved to" in _status(page)
 
 
+def test_dragging_a_dot_on_a_zoomed_timeline_keeps_it_under_the_pointer(
+    page, open_editor
+):
+    annotation = open_editor() and _select(page, MOVING_BLUR)
+    for _ in range(5):
+        page.locator("#zoom-in-button").click()
+
+    dot = page.locator(f"{_item_selector(annotation)} .blur-anchor-point-dot").first
+    # Off-center, so a timeline that recenters on the seek visibly moves.
+    dot.evaluate(
+        """(el) => {
+            const ruler = document.getElementById('timeline-ticks-content');
+            const view = ruler.getBoundingClientRect();
+            ruler.scrollLeft += el.getBoundingClientRect().left - (view.left + view.width / 4);
+        }"""
+    )
+    page.wait_for_timeout(200)
+    scroll_left = "() => document.getElementById('timeline-ticks-content').scrollLeft"
+    before = page.evaluate(scroll_left)
+
+    box = dot.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    _mark_panel(page)
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y, steps=8)
+    page.wait_for_timeout(300)
+    box = dot.bounding_box()
+    assert box["x"] + box["width"] / 2 == pytest.approx(x + 60, abs=3)
+
+    # Moving again right before release leaves a seek to finish after it.
+    page.mouse.move(x + 80, y, steps=4)
+    page.mouse.up()
+    _saved_points(page, MOVING_BLUR, 3)
+    page.wait_for_timeout(300)
+    assert page.evaluate(scroll_left) == pytest.approx(before, abs=2)
+
+
 def test_dragging_a_dot_does_not_drag_the_whole_annotation(page, open_editor):
     """The dot sits inside a `draggable="true"` track item, so a missed suppression would move the
     entire blur along the timeline instead of retiming one of its points."""

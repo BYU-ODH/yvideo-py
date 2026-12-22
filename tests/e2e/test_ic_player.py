@@ -134,3 +134,62 @@ def test_open_output_and_reloading_the_controller_leave_a_film_alone(
     expect(page.locator("#ic-mute")).to_have_attribute("aria-pressed", "true")
     assert output.evaluate("() => document.getElementById('video-player').muted")
     assert output.evaluate("() => window.stillTheSamePage") is True
+
+
+def test_play_resumes_after_seeking_to_the_exact_start_of_a_pause(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/ic/program/{ic_program['program'].pk}/")
+    output = open_output(page)
+    page.locator("[data-ic-load='0']").click()
+    page.locator("#ic-play-pause").click()
+    # Once the film advances its own data has loaded, and can't replace the pause added below.
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 0.1", timeout=8000
+    )
+    output.evaluate(
+        "() => { window.icOutputPlayer.annotations = [{ id: 1, type: 'pause', start: 2, end: 2 }]; }"
+    )
+    page.evaluate("() => window.icControl.send('seek', { time: 2 })")
+    output.wait_for_function("() => document.getElementById('video-player').paused")
+    # The button pauses rather than plays until the output has reported that it stopped.
+    expect(page.locator("#ic-play-pause")).to_have_text("Play")
+
+    page.locator("#ic-play-pause").click()
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 2.3", timeout=5000
+    )
+
+
+def test_sound_returns_when_the_operator_unmutes_during_a_mute_annotation(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/ic/program/{ic_program['program'].pk}/")
+    output = open_output(page)
+    page.locator("[data-ic-load='0']").click()
+    page.locator("#ic-play-pause").click()
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 0.1", timeout=8000
+    )
+    is_muted = "() => document.getElementById('video-player').muted"
+    page.keyboard.press("m")
+    output.wait_for_function(is_muted)
+
+    output.evaluate(
+        "() => { window.icOutputPlayer.annotations = [{ id: 1, type: 'mute', start: 0, end: 3 }]; }"
+    )
+    output.wait_for_function("() => window.icOutputPlayer.isMuteAnnotationActive")
+    page.keyboard.press("m")
+    expect(page.locator("#ic-mute")).to_have_attribute("aria-pressed", "false")
+    page.wait_for_timeout(300)
+    assert output.evaluate(is_muted), "unmuting let the annotation's sound through"
+    assert output.evaluate("() => window.icOutputPlayer.getCurrentTime()") < 3, (
+        "the annotation had already ended, so this proves nothing"
+    )
+
+    output.wait_for_function(
+        "() => window.icOutputPlayer.getCurrentTime() > 3.2", timeout=8000
+    )
+    assert not output.evaluate(is_muted)

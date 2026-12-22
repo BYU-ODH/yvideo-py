@@ -62,6 +62,48 @@ def test_video_can_be_played_on_the_player_page(page, open_player):
     _assert_video_plays(page, console_errors)
 
 
+def test_viewer_mute_holds_outside_a_mute_annotation(page, open_player):
+    open_player()
+
+    page.evaluate(
+        """async () => {
+            const player = window.videoPlayer;
+            player.annotations = [{ id: 1, type: 'mute', start: 1000, end: 1001 }];
+            await player.videoElem.play();
+        }"""
+    )
+    page.keyboard.press("m")
+    page.wait_for_timeout(300)
+
+    assert page.evaluate("() => window.videoPlayer.videoElem.muted")
+
+
+def test_play_resumes_from_the_exact_start_of_a_pause(page, open_player):
+    open_player()
+    page.evaluate(
+        """() => {
+            const player = window.videoPlayer;
+            player.videoElem.muted = true;
+            // Two at one moment, so that neither can set the other off again.
+            player.annotations = [1, 2].map((id) => ({ id, type: 'pause', start: 2, end: 2 }));
+            player.setCurrentTime(2);
+        }"""
+    )
+    page.wait_for_function(
+        "() => !window.videoPlayer.videoElem.seeking && window.videoPlayer.videoElem.currentTime === 2"
+    )
+
+    page.locator(".play-pause-btn").click()
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 2.3", timeout=5000
+    )
+
+    # Coming back to the pause stops the video again.
+    page.evaluate("() => window.videoPlayer.setCurrentTime(2)")
+    page.wait_for_function("() => window.videoPlayer.videoElem.paused", timeout=5000)
+    assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") < 2.3
+
+
 def test_player_time_indicator_includes_hundredths(page, open_player):
     open_player()
 
