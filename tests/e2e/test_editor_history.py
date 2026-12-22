@@ -211,7 +211,6 @@ def test_editing_a_comment_field_creates_exactly_one_version(page, open_editor):
             track__overlay=content.overlay, name=annotation.name
         ).count()
 
-    # The comment inputs only save while the player is drawing the box, so wait for it.
     expect(page.locator(f"#comment-text-box-{original_id}")).to_be_visible()
     before = version_count()
 
@@ -633,6 +632,86 @@ def test_superseded_comment_versions_leave_no_box_behind(page, open_editor):
                     `${el.dataset.annotationType}:${el.dataset.annotationId}`));
         }"""
     ), "a drawn item outlived the annotation version it was drawn for"
+
+
+def _drag_comment_later_in_timeline(page, annotation, seconds):
+    """Drag a comment along its track, leaving the playhead where it was."""
+    item = page.locator(f"#comment-{annotation.id}")
+    box = item.bounding_box()
+    pixels = seconds * box["width"] / (annotation.end_time - annotation.start_time)
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + pixels, y, steps=10)
+    page.mouse.up()
+    page.wait_for_function(
+        "(previous) => { const id = document.querySelector('#existing-item-form')"
+        "?.dataset.annotationId; return id && id !== previous; }",
+        arg=str(annotation.id),
+    )
+
+
+def _expect_style_edits_to_save(page):
+    form = page.locator("#existing-item-form")
+    for selector, value in (("#font-size", "3.5"), ("#font-color", "123abc")):
+        previous_id = form.get_attribute("data-annotation-id")
+        page.locator(selector).fill(value)
+        expect(form).not_to_have_attribute("data-annotation-id", previous_id)
+    expect(page.locator(".django-message")).to_have_count(0)
+
+
+def test_a_comment_moved_away_from_the_playhead_can_still_be_styled(page, open_editor):
+    content = open_editor()
+    annotation = _select(
+        page,
+        CommentAnnotation.objects.get(
+            name=SEEDED_COMMENT, track__overlay=content.overlay, active=True
+        ),
+    )
+    expect(page.locator(f"#comment-text-box-{annotation.id}")).to_be_visible()
+
+    _drag_comment_later_in_timeline(page, annotation, seconds=4)
+    expect(page.locator(".comment-text-box")).to_have_count(0)
+
+    _expect_style_edits_to_save(page)
+
+    current_id = _active_form_id(page)
+    _seek(
+        page,
+        float(page.locator(f"#comment-{current_id}").get_attribute("data-start")) + 1,
+    )
+    box = page.locator(f"#comment-text-box-{current_id}")
+    expect(box).to_have_css("color", "rgb(18, 58, 188)")
+    assert box.evaluate("el => el.style.fontSize") == "3.5rem"
+
+
+def test_a_comment_can_be_styled_before_the_player_draws_its_new_version(
+    page, open_editor
+):
+    content = open_editor()
+    annotation = _select(
+        page,
+        CommentAnnotation.objects.get(
+            name=SEEDED_COMMENT, track__overlay=content.overlay, active=True
+        ),
+    )
+    expect(page.locator(f"#comment-text-box-{annotation.id}")).to_be_visible()
+
+    held = []
+    page.route("**/player-data/", lambda route: held.append(route))
+    rig = page.locator("#comment-edit-rig")
+    rig.press("ArrowRight")
+    rig.press("Enter")
+    expect(page.locator("#existing-item-form")).not_to_have_attribute(
+        "data-annotation-id", str(annotation.id)
+    )
+    _expect_style_edits_to_save(page)
+
+    for route in held:
+        route.continue_()
+    page.unroute("**/player-data/")
+    box = page.locator(f"#comment-text-box-{_active_form_id(page)}")
+    expect(box).to_have_css("color", "rgb(18, 58, 188)")
 
 
 def test_deleting_an_annotation_asks_first(page, open_editor):

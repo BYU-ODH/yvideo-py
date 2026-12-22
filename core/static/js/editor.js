@@ -1173,15 +1173,12 @@ export class Editor {
     setUpCommentChangeListeners(formElement) {
       const itemForm = formElement.querySelector("#existing-item-form");
       const fontSizeInput = formElement.querySelector("#font-size");
-      function getCommentBoxOrWriteError() {
-        const annotationId = itemForm.dataset["annotationId"];
-        const commentTextBox = document.getElementById("comment-text-box-" + annotationId);
-        if (!commentTextBox) {
-          displayUserMessage("warning", "Could not set up comment item because it could not be found. If you believe this is an error, try refreshing the page.");
-          return undefined;
-        }
-        return commentTextBox;
-      }
+      // The player only draws the comment while the playhead is inside its time range, so there may
+      // be nothing to preview on. The edit is saved either way.
+      const previewStyle = (property, value) => {
+        const commentTextBox = document.getElementById("comment-text-box-" + itemForm.dataset["annotationId"]);
+        if (commentTextBox) commentTextBox.style[property] = value;
+      };
       let updateTimerId;
       const update = () => {
         clearTimeout(updateTimerId);
@@ -1196,12 +1193,9 @@ export class Editor {
 
       // handle font size change
       fontSizeInput.addEventListener("input", () => {
-        const commentTextBox = getCommentBoxOrWriteError();
-        if (!commentTextBox) return;
-
         const newFontSize = fontSizeInput.value;
         if (newFontSize != undefined && newFontSize != '') {
-          commentTextBox.style.fontSize = newFontSize + 'rem';
+          previewStyle("fontSize", newFontSize + 'rem');
           update();
         }
       });
@@ -1210,11 +1204,8 @@ export class Editor {
       const fontColorInput = itemForm.querySelector("#font-color");
       setUpColorCombobox(fontColorInput);
       fontColorInput.addEventListener("input", () => {
-        const commentTextBox = getCommentBoxOrWriteError();
-        if (!commentTextBox) return;
-
         if (isHexColor(fontColorInput.value)) {
-          commentTextBox.style.color = "#" + fontColorInput.value;
+          previewStyle("color", "#" + fontColorInput.value);
           update();
         }
       });

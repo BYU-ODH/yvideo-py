@@ -25,7 +25,6 @@ def _open_comment(page, open_editor):
     expect(page.locator("#existing-item-form")).to_have_attribute(
         "data-annotation-id", str(annotation.id)
     )
-    # The comment inputs only save while the player is drawing the box.
     expect(page.locator(f"#comment-text-box-{annotation.id}")).to_be_visible()
     return content, annotation
 
@@ -53,7 +52,7 @@ def _wait_for_saved_color(page, content, expected):
 
 
 def test_choosing_a_preset_color_from_the_list(page, open_editor):
-    content, annotation = _open_comment(page, open_editor)
+    content, _ = _open_comment(page, open_editor)
     color_input = page.locator("#font-color")
     options = page.locator("#font-color-options")
 
@@ -67,9 +66,8 @@ def test_choosing_a_preset_color_from_the_list(page, open_editor):
     options.get_by_role("option", name="Red").click()
     expect(options).to_be_hidden()
     expect(color_input).to_have_value("d32f2f")
-    expect(page.locator(f"#comment-text-box-{annotation.id}")).to_have_css(
-        "color", "rgb(211, 47, 47)"
-    )
+    # Saving gives the comment a new id, so find its box by class.
+    expect(page.locator(".comment-text-box")).to_have_css("color", "rgb(211, 47, 47)")
     _wait_for_saved_color(page, content, "d32f2f")
 
 
