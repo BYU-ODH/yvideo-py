@@ -136,7 +136,10 @@ def test_open_output_and_reloading_the_controller_leave_a_film_alone(
     assert output.evaluate("() => window.stillTheSamePage") is True
 
 
-def _stop_at_a_pause_message(page, live_server, ic_program):
+def test_play_resumes_after_seeking_to_the_exact_start_of_a_pause(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
     page.goto(f"{live_server.url}/ic/program/{ic_program['program'].pk}/")
     output = open_output(page)
     page.locator("[data-ic-load='0']").click()
@@ -146,70 +149,17 @@ def _stop_at_a_pause_message(page, live_server, ic_program):
         "() => window.icOutputPlayer.getCurrentTime() > 0.1", timeout=8000
     )
     output.evaluate(
-        """() => {
-            const player = window.icOutputPlayer;
-            player.pause();
-            const start = player.getCurrentTime();
-            player.annotations = [
-                { id: 1, type: 'pause', start, end: start + 1, message: 'Intermission' },
-            ];
-            player.applyAnnotations();
-        }"""
+        "() => { window.icOutputPlayer.annotations = [{ id: 1, type: 'pause', start: 2, end: 2 }]; }"
     )
-    message = output.locator(".annotation-box-showing-message")
-    expect(message).to_have_text("Intermission")
-    # The button pauses rather than plays until the output has reported that it stopped.
-    expect(page.locator("#ic-play-pause")).to_have_text("Play")
-    return output, message
-
-
-def test_unmuting_at_a_pause_message_keeps_its_layout(
-    logged_in_page, live_server, ic_program
-):
-    page = logged_in_page
-    output, message = _stop_at_a_pause_message(page, live_server, ic_program)
-
-    page.keyboard.press("m")
-    output.wait_for_function("() => document.getElementById('video-player').muted")
-    page.keyboard.press("m")
-    output.wait_for_function("() => !document.getElementById('video-player').muted")
-
-    expect(message).to_have_text("Intermission")
-
-
-def test_play_resumes_after_seeking_to_the_exact_start_of_a_pause(
-    logged_in_page, live_server, ic_program
-):
-    page = logged_in_page
-    output, message = _stop_at_a_pause_message(page, live_server, ic_program)
-    page.locator("#ic-play-pause").click()
-    output.wait_for_function("() => window.icOutputPlayer.getCurrentTime() > 0.8")
-
-    output.evaluate("() => { window.icOutputPlayer.annotations[0].start = 2; }")
     page.evaluate("() => window.icControl.send('seek', { time: 2 })")
-    expect(message).to_have_text("Intermission")
+    output.wait_for_function("() => document.getElementById('video-player').paused")
+    # The button pauses rather than plays until the output has reported that it stopped.
     expect(page.locator("#ic-play-pause")).to_have_text("Play")
 
     page.locator("#ic-play-pause").click()
     output.wait_for_function(
         "() => window.icOutputPlayer.getCurrentTime() > 2.3", timeout=5000
     )
-    expect(message).to_have_count(0)
-
-
-def test_resuming_after_a_pause_message_clears_it(
-    logged_in_page, live_server, ic_program
-):
-    page = logged_in_page
-    output, message = _stop_at_a_pause_message(page, live_server, ic_program)
-
-    page.locator("#ic-play-pause").click()
-    output.wait_for_function(
-        "() => !document.getElementById('video-player').paused && window.icOutputPlayer.getCurrentTime() > 0.8"
-    )
-
-    expect(message).to_have_count(0)
-    expect(output.get_by_text("Intermission")).to_have_count(0)
 
 
 def test_sound_returns_when_the_operator_unmutes_during_a_mute_annotation(

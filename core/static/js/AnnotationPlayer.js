@@ -621,21 +621,24 @@ export class AnnotationPlayer {
   }
 
   play() {
-    if (this.messageIsShowing) this.removeMessage();
     this.videoElem.play();
     this.paused = false;
     this.state.playing = true;
     this.state.started = true;
   }
 
+  toggleAnnotationBoxMessageAppearance() {
+    this.annotationBox.classList.toggle("annotation-box-showing-message");
+  }
+
   presentMessage(message) {
-    this.annotationBox.classList.add("annotation-box-showing-message");
+    this.toggleAnnotationBoxMessageAppearance();
     this.annotationBox.innerText = message;
     this.messageIsShowing = true;
   }
 
   removeMessage() {
-    this.annotationBox.classList.remove("annotation-box-showing-message");
+    this.toggleAnnotationBoxMessageAppearance();
     this.annotationBox.innerText = "";
     this.messageIsShowing = false;
   }
@@ -654,6 +657,9 @@ export class AnnotationPlayer {
 
   togglePlayPause() {
     if (this.videoElem.paused) {
+      if (this.messageIsShowing) {
+        this.removeMessage();
+      }
       this.play();
     } else {
       this.pause();

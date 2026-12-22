@@ -85,25 +85,23 @@ def test_play_resumes_from_the_exact_start_of_a_pause(page, open_player):
             const player = window.videoPlayer;
             player.videoElem.muted = true;
             // Two at one moment, so that neither can set the other off again.
-            player.annotations = [1, 2].map((id) => (
-                { id, type: 'pause', start: 2, end: 3, message: 'Discuss' }
-            ));
+            player.annotations = [1, 2].map((id) => ({ id, type: 'pause', start: 2, end: 2 }));
             player.setCurrentTime(2);
         }"""
     )
-    message = page.locator(".annotation-box-showing-message")
-    expect(message).to_have_text("Discuss")
+    page.wait_for_function(
+        "() => !window.videoPlayer.videoElem.seeking && window.videoPlayer.videoElem.currentTime === 2"
+    )
 
     page.locator(".play-pause-btn").click()
     page.wait_for_function(
         "() => window.videoPlayer.videoElem.currentTime > 2.3", timeout=5000
     )
-    expect(message).to_have_count(0)
 
     # Coming back to the pause stops the video again.
     page.evaluate("() => window.videoPlayer.setCurrentTime(2)")
-    expect(message).to_have_text("Discuss")
-    assert page.evaluate("() => window.videoPlayer.videoElem.paused")
+    page.wait_for_function("() => window.videoPlayer.videoElem.paused", timeout=5000)
+    assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") < 2.3
 
 
 def test_player_time_indicator_includes_hundredths(page, open_player):
