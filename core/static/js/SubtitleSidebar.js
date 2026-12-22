@@ -51,8 +51,9 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
 
 
 export class SubtitleSidebar {
-  constructor(videoElem) {
+  constructor(videoElem, onCueSelected) {
     this.videoElem = videoElem;
+    this.onCueSelected = onCueSelected;
     this.visible = false;
     this.cueInstances = [];
     this.isResizing = false;
@@ -277,11 +278,7 @@ export class SubtitleSidebar {
       const cueElement = cueObj.render();
 
       const seekBtn = cueElement.querySelector('.subtitle-cue-seek');
-      seekBtn.addEventListener('click', () => {
-        const seekTime = Math.max(0, cue.startTime - 0.08); // Slightly before cue start for context
-        this.videoElem.currentTime = seekTime;
-        this.videoElem.play();
-      });
+      seekBtn.addEventListener('click', () => this.onCueSelected(cue));
 
       this.sidebarContent.appendChild(cueElement);
     });

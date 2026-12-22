@@ -701,6 +701,25 @@ export class AnnotationPlayer {
     this.skipTo(time);
   }
 
+  playFromCue(cue) {
+    if (this._getClipsOnlyBoundary(cue.startTime) !== null) {
+      this._flashClipRestrictionWarning();
+      return;
+    }
+
+    const clip = this.clips?.[this.activeClipIndex];
+    if (clip && cue.startTime >= clip.end) {
+      this.setActiveClip('off');
+    }
+
+    let time = Math.max(0, cue.startTime - 0.08); // Slightly before cue start for context
+    if (this._getClipsOnlyBoundary(time) !== null) {
+      time = cue.startTime;
+    }
+    this.videoElem.currentTime = time;
+    this.play();
+  }
+
   isPaused() {
     return this.videoElem.paused;
   }
@@ -1501,7 +1520,7 @@ export class AnnotationPlayer {
       }
 
       if (this._enableSubtitleSidebar && !this.subtitleSidebar) {
-        this.subtitleSidebar = new SubtitleSidebar(this.videoElem);
+        this.subtitleSidebar = new SubtitleSidebar(this.videoElem, (cue) => this.playFromCue(cue));
       }
 
       this._conditionallyUpdateControlsIconVisibility();
