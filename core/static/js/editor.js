@@ -31,7 +31,7 @@ const MIN_VIEWPORT_SECONDS = 5;
 const ZOOM_STEP_FACTOR = 1.5;
 const INITIAL_ZOOM_MAX_SECONDS = 120;
 // How far across the visible timeline the playhead gets before playback scrolls it.
-const FOLLOW_POSITION = 0.5;
+export const FOLLOW_POSITION = 0.5;
 // While the playhead is past that point, scroll this many times faster than it moves.
 const FOLLOW_CATCH_UP_RATE = 2;
 // How much of the gap between the smoothed playback time and the video's own is closed each frame.

@@ -27,8 +27,6 @@ ZOOM_CLICKS = 4
 # Far enough in that a drift in either direction is unambiguous, and not so far that the scroll
 # lands against the end stop where clamping would mask it.
 SCROLL_TO_PERCENT = 30
-# Matches FOLLOW_POSITION in editor.js.
-FOLLOW_POSITION = 0.5
 
 WIDE_VIEWPORT = {"width": 1400, "height": 900}
 NARROW_VIEWPORT = {"width": 900, "height": 900}
@@ -365,6 +363,12 @@ def test_picking_an_item_in_the_panel_scrolls_the_timeline_to_it(page, open_edit
     assert offset_from_center == pytest.approx(0, abs=5)
 
 
+def _follow_position(page):
+    return page.evaluate(
+        "async () => (await import('/static/js/editor.js')).FOLLOW_POSITION"
+    )
+
+
 def _play_from(page, position):
     """Play briefly with the playhead starting `position` of the way across the window.
 
@@ -412,13 +416,14 @@ def test_the_playhead_holds_still_at_the_follow_position(page, open_editor):
     for _ in range(ZOOM_CLICKS):
         page.locator("#zoom-in-button").click()
 
-    run = _play_from(page, FOLLOW_POSITION - 0.02)
+    follow_position = _follow_position(page)
+    run = _play_from(page, follow_position - 0.02)
 
     assert run["travelled"] > 0.05, "the video barely played, so this proves nothing"
-    assert run["paused"] == pytest.approx(FOLLOW_POSITION, abs=0.02)
+    assert run["paused"] == pytest.approx(follow_position, abs=0.02)
     # Once there it holds still, without even a fraction of a pixel of shake.
     held = run["positions"][len(run["positions"]) // 2 :]
-    assert held == pytest.approx([FOLLOW_POSITION] * len(held), abs=0.0001)
+    assert held == pytest.approx([follow_position] * len(held), abs=0.0001)
     assert _misalignments(page) == []
 
 
@@ -444,7 +449,7 @@ def test_slow_scrolling_glides_instead_of_ticking(page, open_editor):
     open_editor()
     for _ in range(ZOOM_CLICKS):
         page.locator("#zoom-in-button").click()
-    _play_from(page, FOLLOW_POSITION - 0.02)
+    _play_from(page, _follow_position(page) - 0.02)
 
     # Slow enough that the timeline moves less than a pixel per frame, as it does on a long video.
     steps = page.evaluate(
@@ -530,6 +535,10 @@ def test_the_timeline_comes_to_rest_at_the_end_of_the_video(page, open_editor):
             const landed = new Promise((done) => video.addEventListener('seeked', done, {once: true}));
             player.setCurrentTime(runsOutAt - 0.12);
             await landed;
+            const playheadX = (video.currentTime / video.duration)
+                * contents.getBoundingClientRect().width;
+            view.scrollLeft = playheadX - view.clientWidth * followPosition;
+            await new Promise((done) => setTimeout(done, 200));
 
             const positions = [];
             player.play();
@@ -540,7 +549,7 @@ def test_the_timeline_comes_to_rest_at_the_end_of_the_video(page, open_editor):
             player.pause();
             return {positions, end: view.scrollWidth - view.clientWidth};
         }""",
-        FOLLOW_POSITION,
+        _follow_position(page),
     )
 
     positions = run["positions"]
