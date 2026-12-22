@@ -38,6 +38,7 @@ const FOLLOW_CATCH_UP_RATE = 2;
 const CLOCK_CORRECTION = 0.1;
 // A gap bigger than this is a jump in the video, not unevenness to smooth over.
 const CLOCK_MAX_ERROR_SECONDS = 0.5;
+const TIMELINE_GLIDE_MS = 250;
 // Stricter than parseFloat, which reads "12%" as 12: the form sends the text itself, and the server
 // rejects anything float() cannot read.
 const COMMENT_GEOMETRY_PATTERN = /^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/;
@@ -86,6 +87,7 @@ export class Editor {
         this.preserveTimelineScrollOnSeek = false;
         this.playbackClock = null;
         this.timelineShift = 0;
+        this.timelineGlide = null;
         this.zoomLevel = 1;
         this.timelineScrollRatio = 0;
         this.timelineScrollLeft = 0;
@@ -2342,8 +2344,9 @@ export class Editor {
       }
       const isPlaying = !this.video.paused && !this.video.seeking && !this.isDragging &&
           !this.dragPreview && !this.scrubSeekInFlight;
-      if (!isPlaying) this.stopFollowingPlayhead();
-      const offset = isPlaying ? this.followPlayhead() : this.scrubberOffsetFor(time);
+      const isFollowing = isPlaying && !this.timelineGlide;
+      if (!isFollowing) this.stopFollowingPlayhead();
+      const offset = isFollowing ? this.followPlayhead() : this.scrubberOffsetFor(time);
       this.editorScrubber.style.transform = `translateX(${offset}px)`;
     }
 
@@ -2375,13 +2378,12 @@ export class Editor {
       const currentLeft = scrollLeft - this.timelineShift;
       const pastFollowPosition = playheadX - currentLeft - windowWidth * FOLLOW_POSITION;
       const maxStep = (time - previousTime) * pixelsPerSecond * FOLLOW_CATCH_UP_RATE;
-      const nextLeft = currentLeft + Math.max(0, Math.min(pastFollowPosition, maxStep));
-      // A playhead beyond the right edge is brought into view at once.
-      const targetLeft = Math.min(maxScrollLeft, Math.max(nextLeft, playheadX - windowWidth));
+      const targetLeft = Math.min(maxScrollLeft, currentLeft + Math.max(0, Math.min(pastFollowPosition, maxStep)));
 
       if (targetLeft - scrollLeft >= 1) this.scrollTracksToPoint(targetLeft, this.scrubberBounds);
       this.shiftTimelineContents(this.scrubberBounds.scrollLeft - targetLeft);
-      return Math.max(0, playheadX - targetLeft);
+      if (playheadX - targetLeft > windowWidth && targetLeft < maxScrollLeft) this.glideTimelineToPlayhead();
+      return Math.max(0, Math.min(windowWidth, playheadX - targetLeft));
     }
 
     stopFollowingPlayhead() {
@@ -2502,7 +2504,37 @@ export class Editor {
       this.scrollTracksToPoint((time / this.video.duration) * contentWidth - viewportWidth / 2);
     }
 
+    // Center the timeline on the playhead quickly, but not so quickly that it looks like a jump.
+    glideTimelineToPlayhead() {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        this.centerTimelineOnTime(this.video.currentTime);
+        return;
+      }
+      const startLeft = this.timelineTicksContent.scrollLeft;
+      const startTime = document.timeline.currentTime;
+      const step = (now) => {
+        const { windowWidth, pixelsPerSecond, maxScrollLeft } = this.scrubberBounds;
+        // Worked out every frame, because the playhead moves during playback.
+        const centeredLeft = this.video.currentTime * pixelsPerSecond - windowWidth / 2;
+        const targetLeft = Math.max(0, Math.min(maxScrollLeft, centeredLeft));
+        const progress = Math.min(1, (now - startTime) / TIMELINE_GLIDE_MS);
+        const eased = 1 - (1 - progress) ** 3;
+        this.scrollTracksToPoint(startLeft + (targetLeft - startLeft) * eased, this.scrubberBounds);
+        if (progress < 1) this.timelineGlide = requestAnimationFrame(step);
+        this.paintScrubber();
+      };
+      this.stopTimelineGlide();
+      this.timelineGlide = requestAnimationFrame(step);
+    }
+
+    stopTimelineGlide() {
+      cancelAnimationFrame(this.timelineGlide);
+      this.timelineGlide = null;
+    }
+
     scrollTracksToPoint(scrollValue, bounds) {
+      // Whatever scrolls the timeline next takes over from a glide.
+      this.stopTimelineGlide();
       const tracksToAdjust = document.getElementsByClassName("timeline-track-row-right");
       const tickMarksWrapper = this.timelineTicksContent;
       // Tracks copy the ruler's clamped offset rather than scrollValue, so a track whose item
@@ -2711,6 +2743,7 @@ export class Editor {
         // not the current pointer state, to tell timeline scrubs apart from video player seeks.
         this.video.addEventListener('playerseekrequest', (e) => {
             this.preserveTimelineScrollOnSeek = e.detail.preserveTimelineScroll;
+            if (this.preserveTimelineScrollOnSeek) this.stopTimelineGlide();
         });
         this.video.addEventListener('seeking', () => this.stopFollowingPlayhead());
         this.video.addEventListener('seeked', () => {
@@ -2719,7 +2752,7 @@ export class Editor {
                 const preserveScroll = this.preserveTimelineScrollOnSeek;
                 this.preserveTimelineScrollOnSeek = false;
                 if (!preserveScroll && !this.isDragging && !this.dragPreview) {
-                    this.centerTimelineOnTime(this.video.currentTime);
+                    this.glideTimelineToPlayhead();
                 }
             }
             this.adjustScrubberPosition();

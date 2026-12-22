@@ -547,3 +547,88 @@ def test_the_timeline_comes_to_rest_at_the_end_of_the_video(page, open_editor):
     assert positions[-1] > positions[0], "the timeline never moved"
     assert positions[-1] == pytest.approx(run["end"], abs=1)
     assert positions == sorted(positions), "it moved backward"
+
+
+def _watch_scroll(page, action):
+    """Run `action` and return the timeline's scroll position at each frame of the next second."""
+    return page.evaluate(
+        """async (action) => {
+            const ruler = document.getElementById('timeline-ticks-content');
+            const positions = [ruler.scrollLeft];
+            new Function(action)();
+            const start = performance.now();
+            while (performance.now() - start < 1000) {
+                await new Promise(requestAnimationFrame);
+                positions.push(ruler.scrollLeft);
+            }
+            window.videoPlayer.pause();
+            return positions;
+        }""",
+        action,
+    )
+
+
+def _assert_glided(positions):
+    moves = [abs(b - a) for a, b in zip(positions, positions[1:])]
+    distance = abs(positions[-1] - positions[0])
+    assert distance > 300, "the timeline barely moved, so this proves nothing"
+    assert max(moves) < distance * 0.75, "it jumped"
+
+
+def test_picking_an_item_in_the_panel_glides_to_it(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    _zoom_and_scroll(page)
+    page.locator("#timeline-scroll-input").press("End")
+    page.wait_for_timeout(200)
+
+    positions = _watch_scroll(
+        page, "document.querySelector('[id^=mute-panel-item-]').click()"
+    )
+
+    _assert_glided(positions)
+    assert _misalignments(page) == []
+
+
+def test_playing_with_the_playhead_off_screen_glides_to_it(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+    page.evaluate(
+        "() => window.videoPlayer.setCurrentTime(window.videoPlayer.videoElem.duration * 0.6)"
+    )
+    page.wait_for_timeout(500)
+    page.locator("#timeline-scroll-input").press("Home")
+    page.wait_for_timeout(200)
+
+    positions = _watch_scroll(
+        page,
+        "const p = window.videoPlayer; p.annotations = []; p.videoElem.muted = true; p.play();",
+    )
+
+    _assert_glided(positions)
+    assert _misalignments(page) == []
+
+
+def test_scrolling_by_hand_interrupts_a_glide(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    _zoom_and_scroll(page)
+
+    left = page.evaluate(
+        """async () => {
+            const player = window.videoPlayer;
+            const ruler = document.getElementById('timeline-ticks-content');
+            const landed = new Promise((done) =>
+                player.videoElem.addEventListener('seeked', done, {once: true}));
+            player.setCurrentTime(player.videoElem.duration * 0.8);
+            await landed;
+            await new Promise(requestAnimationFrame);
+            ruler.scrollLeft = 100;
+            await new Promise((done) => setTimeout(done, 500));
+            return ruler.scrollLeft;
+        }"""
+    )
+
+    assert left == pytest.approx(100, abs=1)
