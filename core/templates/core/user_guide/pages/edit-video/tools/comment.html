@@ -25,7 +25,7 @@
                 Click and drag the handles (the large white dots on the left and right sides of the text box) in the
                 Overlay Preview Window.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Text Box with side handles" wide=True %}
+            {% include "core/user_guide/partials/screenshot.html" with image="tools/comment-box" caption="Text Box with side handles" wide=True %}
         </li>
         <li class="guide-step">
             <h3>Move the Text Box</h3>
@@ -33,14 +33,14 @@
                 Click inside the boundary (indicated by the dotted line) and drag it to the desired position. For
                 more precision, use the X and Y fields in the Properties Panel.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Text Box being dragged" wide=True %}
+            {% include "core/user_guide/partials/screenshot.html" with image="tools/comment-move" caption="Moving the Text Box" wide=True %}
         </li>
     </ol>
     <h2 id="comment-properties">Comment properties</h2>
     <div class="guide-panel">
         <h3>Comment Text</h3>
         <p>Any text that appears in the Comment Text section will appear in the Text Box on the Overlay Preview.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Comment Text field" %}
+        {% include "core/user_guide/partials/screenshot.html" with image="tools/comment-text" caption="Comment Text field" %}
     </div>
     <div class="guide-panel">
         <h3>Text Size</h3>
@@ -48,7 +48,7 @@
             Type a number in the Text Size field, or click the up or down arrows that appear on the right side of
             the field when you hover over it.
         </p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Text Size field" %}
+        {% include "core/user_guide/partials/screenshot.html" with image="tools/comment-size" caption="Text Size field" %}
     </div>
     <div class="guide-panel">
         <h3>Text Color (hex code)</h3>
@@ -66,7 +66,7 @@
             <li>Orange – #D35400</li>
             <li>Yellow – #F9A825</li>
         </ul>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Text Color field and preset dropdown" %}
+        {% include "core/user_guide/partials/screenshot.html" with image="tools/comment-color" caption="Text Color field and preset dropdown" %}
     </div>
     <div class="guide-panel">
         <h3>Position &amp; Size</h3>
@@ -75,6 +75,6 @@
             percentages compared to the size of the original video. The height of the text box is adjusted
             automatically to fit the text.
         </p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Position &amp; Size fields: X, Y, W" %}
+        {% include "core/user_guide/partials/screenshot.html" with image="tools/comment-position" caption="Position &amp; Size fields: X, Y, W" %}
     </div>
 {% endblock %}

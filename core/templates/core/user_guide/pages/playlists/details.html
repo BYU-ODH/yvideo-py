@@ -1,22 +1,20 @@
 {% extends "core/user_guide/base.html" %}
 
 {% block guide_content %}
-    {% include "core/user_guide/partials/review_note.html" with note="Placeholder content drafted from the current app designs. Confirm each step against the live app and replace the placeholder screenshots." %}
-
     <h2>Playlist details</h2>
     <div class="guide-panel">
         <h3>Playlist Title</h3>
         <p>Click the pen icon next to the playlist title to rename it.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Playlist title" wide=True %}
+        {% include "core/user_guide/partials/screenshot.html" with image="playlists/title" caption="Playlist title" wide=True %}
     </div>
     <div class="guide-panel">
         <h3>Archive playlist</h3>
         <p>Click <strong>Archive</strong> to mark (or unmark) the playlist as archived. An archived playlist is automatically unpublished and cannot be published until it is unarchived.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="“Archive“ button" %}
+        {% include "core/user_guide/partials/screenshot.html" with image="playlists/archive-button" caption="“Archive“ button" %}
     </div>
     <div class="guide-panel">
         <h3>Change thumbnail</h3>
         <p>Select <strong>Change thumbnail</strong> to adjust the thumbnail image for the playlist. This includes changing the background color, replacing the background color with a custom image, and changing the text, its color, or its size.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="“Change thumbnail” button" %}
+        {% include "core/user_guide/partials/screenshot.html" with image="playlists/thumbnail-button" caption="“Change thumbnail” button" %}
     </div>
 {% endblock %}

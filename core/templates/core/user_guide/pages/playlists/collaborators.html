@@ -1,21 +1,20 @@
 {% extends "core/user_guide/base.html" %}
 
 {% block guide_content %}
-    {% include "core/user_guide/partials/review_note.html" with note="Placeholder content drafted from the current app designs. Confirm each step against the live app and replace the placeholder screenshots." %}
-
     <p>
         Collaborators can be teaching assistants or other faculty members. Adding someone as a collaborator gives them
         permission to edit the playlist and videos in it as if they were the owner, including removing videos, the
-        publishing details, and the Overlay Editor. Only the owner can delete the playlist or manage its collaborators.
+        publishing details, and the Overlay Editor. Only the owner can delete the playlist or its
+        overlays, or manage its collaborators.
     </p>
     <div class="guide-panel">
         <h2>Add a collaborator</h2>
         <p>Under <strong>Collaborators</strong>, search for the person by name or netid and select them.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Add a collaborator" wide=True %}
+        {% include "core/user_guide/partials/screenshot.html" with image="playlists/add-collaborator" caption="Adding a collaborator" %}
     </div>
     <div class="guide-panel">
         <h2>Remove a collaborator</h2>
         <p>Click the trash icon to the right of the collaborator. They will no longer have access to the playlist.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Remove a collaborator" wide=True %}
+        {% include "core/user_guide/partials/screenshot.html" with image="playlists/remove-collaborator" caption="Trash icon next to a collaborator" %}
     </div>
 {% endblock %}

@@ -660,6 +660,27 @@ class OwnerHappyPathTests(TestCase):
         self.content.refresh_from_db()
         self.assertEqual(self.content.overlay_id, copy.pk)
 
+    def test_an_overlay_a_collaborator_creates_belongs_to_the_playlist_owner(self):
+        collaborator = UserFactory(student=True)
+        PlaylistUserAccessFactory(
+            playlist=self.playlist,
+            user=collaborator,
+            playlist_role=PlaylistRole.COLLABORATOR,
+        )
+        login(self.client, collaborator)
+
+        response = self.post_json(
+            reverse("create_overlay", args=[self.content.pk]), {"name": "Made by a TA"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        overlay = Overlay.objects.get(name="Made by a TA")
+        self.assertEqual(overlay.owner_id, self.owner.pk)
+        response = self.post_json(
+            reverse("update_overlay_name", args=[overlay.pk]), {"name": "Renamed"}
+        )
+        self.assertEqual(response.status_code, 200)
+
     def test_copying_an_overlay_the_user_cannot_read_is_refused(self):
         unreadable = OverlayFactory(resource=ResourceFactory())
 

@@ -19,10 +19,6 @@
                {% if node.current %}aria-current="page"{% endif %}>
                 {% if node.page.tool %}<span class="guide-tool-dot guide-tool-{{ node.page.tool }}"></span>{% endif %}
                 <span class="guide-nav-title">{{ node.page.title }}</span>
-                {% if node.page.flagged %}
-                    <span class="guide-review-dot" title="Contains content that needs review"></span>
-                    <span class="visually-hidden">(needs review)</span>
-                {% endif %}
             </a>
         </div>
         {% if node.children %}

@@ -1,10 +1,11 @@
 {% extends "core/user_guide/base.html" %}
 
 {% block guide_content %}
-    {% include "core/user_guide/partials/review_note.html" with note="Placeholder content drafted from the current app designs. Confirm each step against the live app and replace the placeholder screenshots." %}
-
     <h2>Video details</h2>
     <p>To open a video’s details page, click its thumbnail in the playlist.</p>
+    {% include "core/user_guide/partials/screenshot.html" with image="playlists/video-details" caption="Buttons on a video’s details page" wide=True %}
+    {% include "core/user_guide/partials/screenshot.html" with image="playlists/video-settings" caption="Settings on a video’s details page" %}
+
     <div class="guide-panel">
         <h3>Edit Content</h3>
         <p>
@@ -43,6 +44,7 @@
                 <p>Use the scroll bar to change the size of the thumbnail text.</p>
             </div>
         </div>
+        {% include "core/user_guide/partials/screenshot.html" with image="playlists/video-thumbnail-editor" caption="Thumbnail editor" wide=True %}
     </div>
     <div class="guide-panel">
         <h3>Remove from playlist</h3>
@@ -50,6 +52,10 @@
             This removes the video from the playlist. After confirming the action, the video, its overlay,
             and any attached details will no longer appear on the playlist page.
         </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Description</h3>
+        <p>Type a description of the video. It appears under the video’s title in the playlist and saves automatically.</p>
     </div>
     <div class="guide-panel">
         <h3>Default subtitle track</h3>

@@ -25,7 +25,7 @@
             <li>Subtitle Transcript</li>
             <li>Full Screen / Exit Full Screen</li>
         </ol>
-        {% include "core/user_guide/partials/screenshot.html" with caption="Overlay Preview control bar with numbered callouts" wide=True %}
+        {% include "core/user_guide/partials/screenshot.html" with image="edit-video/control-bar" caption="Overlay Preview control bar" wide=True %}
     </div>
     <h2 id="play-a-single-clip">Play a single clip</h2>
     <ol class="guide-steps">
@@ -44,7 +44,7 @@
                 is on the right side of the control bar. It opens a menu with all the sections
                 of the media you have selected using the Clip tool.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Clip Select menu" %}
+            {% include "core/user_guide/partials/screenshot.html" with image="edit-video/clip-menu" caption="Clip Select menu" %}
         </li>
         <li class="guide-step">
             <h3>Select a clip</h3>
@@ -52,7 +52,7 @@
                 That portion of the timeline is highlighted in yellow and the Scrub Head moves to its Start Time.
                 The Overlay Preview plays the section and stops at the End Time set in that clip’s properties.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Timeline with clip highlighted in yellow" wide=True %}
+            {% include "core/user_guide/partials/screenshot.html" with image="edit-video/clip-selected" caption="Selected clip highlighted in yellow" wide=True %}
         </li>
     </ol>
     <h2 id="read-the-subtitle-transcript">Read the subtitle transcript</h2>
@@ -73,7 +73,7 @@
                 just to the left of Full Screen in the control bar. It opens a
                 panel to the right of the Overlay Preview window listing the transcript of all the subtitles.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Subtitle Transcript panel" wide=True %}
+            {% include "core/user_guide/partials/screenshot.html" with image="edit-video/transcript" caption="Subtitle Transcript panel" wide=True %}
         </li>
     </ol>
 {% endblock %}

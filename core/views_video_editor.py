@@ -1042,9 +1042,11 @@ def update_overlay_name(request, overlay):
         overlay.save()
         return HttpResponse()
     except IntegrityError:
-        # Names are unique per (name, resource, owner), so this is the user picking a
-        # name they already used on this resource.
-        return user_error("You already have an overlay with that name.", status=409)
+        # Names are unique per (name, resource, owner), and the user may be the owner's
+        # collaborator rather than the owner.
+        return user_error(
+            "The overlay's owner already has an overlay with that name.", status=409
+        )
     except Exception as e:
         logger.error(f"Failed to update overlay name. Exception: {e}")
         return HttpResponseServerError()
@@ -1080,7 +1082,7 @@ def create_overlay(request, content):
         with transaction.atomic():
             overlay = Overlay.create_for_content(
                 content,
-                request.user,
+                content.playlist.owner,
                 overlay_name=name,
                 overlay_json=overlay_json,
                 overlay_id_to_copy=overlay_id_to_copy,

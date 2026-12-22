@@ -14,7 +14,7 @@
         <li class="guide-step">
             <h3>Select a video</h3>
             <p>In the desired playlist, select the video you want to edit by clicking on the video's thumbnail.</p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Video in a playlist" wide=True %}
+            {% include "core/user_guide/partials/screenshot.html" with image="edit-video/video-in-playlist" caption="Video in a playlist" wide=True %}
         </li>
         <li class="guide-step">
             <h3>Select Edit Content</h3>
@@ -22,7 +22,7 @@
                 Near the top of the page, select <strong>Edit Content</strong>. When you want to return to the Overlay
                 Editor to continue work on this edit, follow the same steps.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="“Edit Content” button" %}
+            {% include "core/user_guide/partials/screenshot.html" with image="edit-video/edit-content-button" caption="“Edit Content” button" %}
         </li>
         <li class="guide-step">
             <h3>Open the overlay selection modal</h3>
@@ -31,13 +31,13 @@
                 If it already has one, click the three dots to the right of the overlay name and select
                 <strong>Change Overlay</strong>. Either way, a modal opens with four options.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="New Overlay modal" %}
+            {% include "core/user_guide/partials/screenshot.html" with image="overlays/options" caption="The four overlay options" wide=True %}
         </li>
         <li class="guide-step">
             <h3>Create a new overlay</h3>
             <p>
-                From the four options, select <strong>Create a new overlay</strong> and name the overlay. You and any users you mark as
-                playlist collaborators can make changes to the new overlay.
+                From the four options, select <strong>Create a new overlay</strong> and name the overlay. The new overlay belongs to
+                the playlist’s owner, and the playlist’s collaborators can edit it too.
             </p>
             <p><strong>Note:</strong> You can learn more about the other three options in the <a href="{% url 'user_guide' 'overlays' %}">Manage overlays</a> section of this guide.</p>
         </li>
@@ -48,12 +48,12 @@
         <li class="guide-step">
             <h3>Click the pen icon next to the name</h3>
             <p>The pen icon is to the right of the overlay name, at the top of the Overlay Tool Selection Panel.</p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Overlay Name with pen and three-dot icons" %}
+            {% include "core/user_guide/partials/screenshot.html" with image="overlays/name" caption="Overlay name with pen and three-dot icons" %}
         </li>
         <li class="guide-step">
             <h3>Type the new name and press Enter</h3>
             <p>Once you have typed in a new name, use the <kbd>Enter</kbd> key to confirm it.</p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Overlay Name field in edit mode" %}
+            {% include "core/user_guide/partials/screenshot.html" with image="overlays/rename" caption="Editing the overlay name" %}
         </li>
     </ol>
 {% endblock %}

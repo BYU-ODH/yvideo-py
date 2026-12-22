@@ -1,16 +1,13 @@
 {% load static %}
 
 {% comment %}
-    A placeholder until the real screenshot is captured. Pass caption, and wide=True for
-    shots that span the step's full width.
+    Pass image (a name in static/img/user_guide/shots), caption, and wide=True for shots that
+    span the step's full width. tests/e2e/capture_user_guide.py takes the shots.
 {% endcomment %}
-<figure class="guide-shot guide-placeholder{% if wide %} guide-shot-wide{% endif %}">
-    <div class="guide-shot-image">
-        <img src="{% static 'img/user_guide/image.svg' %}"
-             alt=""
-             width="60"
-             height="48">
-    </div>
+<figure class="guide-shot{% if wide %} guide-shot-wide{% endif %}">
+    {% with "img/user_guide/shots/"|add:image|add:".jpg" as path %}
+        <img src="{% static path %}" alt="">
+    {% endwith %}
     <figcaption>
         <span class="guide-shot-label">Screenshot</span>
         {{ caption }}
