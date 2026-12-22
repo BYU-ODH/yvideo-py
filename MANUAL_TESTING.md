@@ -389,6 +389,9 @@ playing film alone. None of it proves the picture on the projector is right.
       page: choosing the same file continues where it stopped. After the booth verifies it,
       *Films and masters* shows it as released and its bytes are gone from production.
 
+- [ ] Upload a slideshow on a program's page: within about a minute of it joining the
+      program, the booth has it and plays it.
+
 **Why it cannot be automated.** These depend on two real machines, a real network that can
 be cut, systemd services, and multi-gigabyte files moving between them.
 

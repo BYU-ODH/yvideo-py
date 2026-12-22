@@ -1,0 +1,67 @@
+"""IC editors uploading from the browser, up to the media worker's part."""
+
+from playwright.sync_api import expect
+import pytest
+
+from ic import jobs
+from ic.models import ICUpload
+from ic.testing import FFMPEG_AVAILABLE
+from ic.testing import make_mp4
+from ic.testing import make_video_item
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.django_db(transaction=True),
+    pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="needs ffmpeg to make videos"),
+]
+
+
+def test_an_uploaded_trailer_appears_in_its_program(
+    logged_in_page, live_server, ic_program, tmp_path
+):
+    page = logged_in_page
+    make_video_item(ic_program["program"], "Coming soon")
+    trailer = make_mp4(tmp_path / "trailer.mp4", rate=25)
+    page.goto(f"{live_server.url}/ic/manage/programs/{ic_program['program'].pk}/")
+    page.locator("#ic-upload-title").fill("Next month's trailer")
+    page.locator("#ic-upload-file").set_input_files(trailer)
+    page.get_by_role("button", name="Upload", exact=True).click()
+    expect(page.locator("#ic-uploads")).to_contain_text("being checked")
+    # Polling for the check's outcome leaves a title that's being typed alone.
+    title = page.get_by_label("Title:", exact=True).first
+    title.select_text()
+    title.press_sequentially("Half a ti")
+    with page.expect_response(lambda r: "/ic/manage/programs/" in r.url):
+        pass
+    expect(title).to_have_value("Half a ti")
+    title.blur()
+    expect(page.locator(".ic-item-header", has_text="Half a ti")).to_be_visible()
+    jobs.run(jobs.claim_next())
+    page.get_by_role("link", name="Show the updated program").click(timeout=10000)
+    item = page.locator(".ic-item", has_text="Next month's trailer")
+    # A blank title is explained rather than quietly not saved.
+    item.get_by_label("Title:").fill("")
+    item.get_by_label("Mode:").select_option("loop")
+    expect(page.get_by_text("This field is required.")).to_be_visible()
+
+
+def test_a_film_upload_explains_the_wait(
+    logged_in_page, live_server, ic_program, tmp_path
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/ic/manage/resources/add/?q=No+such+film")
+    page.get_by_label("Title:", exact=True).fill("Late Spring")
+    page.get_by_role("button", name="Continue to upload").click()
+    expect(page.get_by_text("won't be in the playlist right away")).to_be_visible()
+    page.locator("#ic-upload-playlist").select_option(
+        str(ic_program["feature"].playlist_id)
+    )
+    page.locator("#ic-upload-file").set_input_files(make_mp4(tmp_path / "film.mp4"))
+    upload_button = page.get_by_role("button", name="Upload", exact=True)
+    upload_button.click()
+    assert not ICUpload.objects.exists(), "uploading needs the acknowledgements"
+    page.locator("#ic-upload-acknowledged_compliance").check()
+    page.locator("#ic-upload-acknowledged_fair_use_limitation").check()
+    upload_button.click()
+    expect(page.get_by_text("It may take a while")).to_be_visible()
+    expect(page.locator("#ic-films")).to_contain_text("Late Spring")

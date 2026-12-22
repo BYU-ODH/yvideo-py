@@ -28,6 +28,7 @@ from .jobs import release_if_ready
 from .models import ICBoothReport
 from .models import ICProgram
 from .models import ICProgramItem
+from .models import ICVideo
 from .sync.bundle import build_bundle
 
 
@@ -81,6 +82,15 @@ def check(request):
 @require_GET
 @sync_token_required
 def projection_file(request, xxh64):
+    video = ICVideo.objects.filter(checksum=xxh64).first()
+    if video is not None:
+        if not video.items.filter(program__in=ICProgram.syncable()).exists():
+            return HttpResponse(
+                "This video isn't part of any syncable program.", status=403
+            )
+        if not video.bytes_on_this_server:
+            raise Http404("Production no longer holds this video.")
+        return _file_response(request, video)
     master = get_object_or_404(ResourceFile, checksum=xxh64, is_projection_file=True)
     if master.resource_id not in _syncable_resource_ids():
         return HttpResponse(

@@ -66,6 +66,9 @@ OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 43200
 # quadlet mounts it at /app/ic_projection and sets this through the environment.
 # IC_PROJECTION_ROOT = "ic_projection"
 #
+# Production: days to keep slideshow and trailer files after their last program ends.
+# IC_VIDEO_RETENTION_DAYS = 30
+#
 # What the booth's Chrome is verified to decode (set from the booth spike):
 # IC_BOOTH_VIDEO_CODECS = ["h264"]            # add "hevc" once hardware decode is confirmed
 #

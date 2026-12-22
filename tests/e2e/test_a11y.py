@@ -1343,6 +1343,7 @@ AUDITED_TEMPLATES = {
         "/ic/manage/programs/new/",
         "/ic/manage/programs/{program}/",
         "/ic/manage/resources/",
+        "/ic/manage/resources/add/?q=birds",
         "/ic/manage/resources/{resource}/projection-upload/",
     ],
 )

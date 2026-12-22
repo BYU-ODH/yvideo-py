@@ -22,11 +22,20 @@ from django.views.decorators.http import require_POST
 import reversion
 
 from core.models import Content
+from core.models import Playlist
 from core.models import Resource
+from core.utils import normalize_whitespace
+from core.views import _search_resources
 
 from . import readiness
+from .films import add_to_playlist
+from .films import grant_access
+from .forms import ICAddToPlaylistForm
+from .forms import ICFilmForm
+from .forms import ICFilmUploadForm
 from .forms import ICProgramForm
 from .forms import ICProgramItemForm
+from .forms import ICVideoUploadForm
 from .jobs import release_blockers
 from .models import CHECK_INTERVAL_SECONDS
 from .models import ICBoothReport
@@ -35,7 +44,6 @@ from .models import ICProgramItem
 from .models import ICUpload
 from .models import MediaJob
 from .permissions import ic_editor_required
-from .permissions import ic_resource_upload_required
 from .permissions import ic_upload_owner_required
 from .sync.bundle import build_bundle
 
@@ -148,8 +156,12 @@ def _item_row(item, form=None):
     }
 
 
-def _program_edit_context(program, form=None):
-    rows = [_item_row(item) for item in program.ordered_items()]
+def _program_edit_context(program, form=None, item_form=None):
+    rows = [
+        _item_row(item, item_form if item_form and item_form.instance == item else None)
+        for item in program.ordered_items()
+    ]
+    uploads = program.uploads.exclude(status=ICUpload.Status.DONE)
     # An empty program isn't ready (readiness.program_problems).
     status = (
         readiness.rollup([p for row in rows for p in row["problems"]])
@@ -162,6 +174,13 @@ def _program_edit_context(program, form=None):
         "rows": rows,
         "status": status,
         "available_contents": _available_contents(),
+        "uploads": uploads,
+        "uploads_processing": any(
+            upload.status == ICUpload.Status.PROCESSING for upload in uploads
+        ),
+        "upload_form": ICVideoUploadForm(auto_id="ic-upload-%s"),
+        "chunk_bytes": UPLOAD_CHUNK_BYTES,
+        "retention_days": settings.IC_VIDEO_RETENTION_DAYS,
         "breadcrumbs": ic_trail((program.name, None)),
     }
 
@@ -175,7 +194,10 @@ def program_edit(request, program_id):
         return render(
             request,
             "ic/manage/program_edit.html",
-            _program_edit_context(program, form),
+            {
+                **_program_edit_context(program, form),
+                "from_htmx": "HX-Request" in request.headers,
+            },
             status=400 if form.is_bound else 200,
         )
     with transaction.atomic(), reversion.create_revision():
@@ -236,12 +258,17 @@ def item_add(request, program_id):
 def item_update(request, program_id, item_id):
     program = get_object_or_404(ICProgram, pk=program_id)
     item = _program_item(program, item_id)
-    # Every field is a choice or a checkbox, so an invalid post is a forged one.
     form = ICProgramItemForm(request.POST, instance=item, prefix=f"item-{item.pk}")
-    if form.is_valid():
-        with transaction.atomic(), reversion.create_revision():
-            form.save()
-            _record(request, program, "Updated IC program item")
+    if not form.is_valid():
+        # Status 200, because htmx doesn't swap in error responses.
+        return render(
+            request,
+            "ic/manage/program_edit.html",
+            _program_edit_context(program, item_form=form),
+        )
+    with transaction.atomic(), reversion.create_revision():
+        form.save()
+        _record(request, program, "Updated IC program item")
     # The program page posts here as soon as a setting changes (htmx follows the
     # redirect and swaps in the program with fresh readiness); without JavaScript the
     # item form has a Save button.
@@ -284,28 +311,29 @@ def item_move(request, program_id, item_id):
 # ---------------------------------------------------------------------------
 
 
-# How many search results "Find a film" shows.
-RESOURCE_SEARCH_LIMIT = 25
-
-
 def _ic_resources():
-    """Films IC already works with: those with a master or used by an IC content."""
+    """Films IC works with: used by an IC content, with a master, or being uploaded."""
     ic_resource_ids = Content.objects.filter(playlist__is_ic=True).values_list(
         "resource_id", flat=True
     )
     return Resource.objects.filter(
-        Q(pk__in=ic_resource_ids) | Q(resource_files__is_projection_file=True)
+        Q(pk__in=ic_resource_ids)
+        | Q(resource_files__is_projection_file=True)
+        | Q(ic_uploads__isnull=False)
     ).distinct()
 
 
-def _search_resources(query):
-    """Any film by name, so a master can be uploaded before any content uses it."""
-    return Resource.objects.filter(
-        Q(name__icontains=query) | Q(name_disambiguator__icontains=query)
-    ).order_by("name")[:RESOURCE_SEARCH_LIMIT]
+def _playlists_to_join(resource, transcode, processing_upload):
+    """The playlists a film joins once its upload is checked and its SD file is made."""
+    ids = []
+    if transcode and transcode.is_pending:
+        ids += transcode.payload.get("playlist_ids") or []
+    if processing_upload:
+        ids.append(processing_upload.playlist_id)
+    return Playlist.objects.filter(pk__in=ids).exclude(contents__resource=resource)
 
 
-def _resource_rows(user, resources):
+def _resource_rows(resources):
     rows = []
     for resource in resources:
         master = resource.resource_files.filter(is_projection_file=True).first()
@@ -317,6 +345,9 @@ def _resource_rows(user, resources):
             if master
             else None
         )
+        processing_upload = resource.ic_uploads.filter(
+            status=ICUpload.Status.PROCESSING
+        ).first()
         ic_contents = Content.objects.filter(resource=resource, playlist__is_ic=True)
         rows.append(
             {
@@ -332,7 +363,10 @@ def _resource_rows(user, resources):
                     for c in ic_contents
                     if derived and c.resource_file_id != derived.pk
                 ],
-                "can_upload": user.can_access_resource(resource),
+                "processing": bool(
+                    processing_upload or (transcode and transcode.is_pending)
+                ),
+                "joining": _playlists_to_join(resource, transcode, processing_upload),
             }
         )
     return rows
@@ -341,22 +375,55 @@ def _resource_rows(user, resources):
 @require_GET
 @ic_editor_required
 def resources(request):
-    query = request.GET.get("q", "").strip()
-    resources = _search_resources(query) if query else _ic_resources().order_by("name")
+    rows = _resource_rows(_ic_resources().order_by("name"))
     return render(
         request,
         "ic/manage/resources.html",
         {
-            "rows": _resource_rows(request.user, resources),
-            "query": query,
+            "rows": rows,
+            "processing": any(row["processing"] for row in rows),
             "breadcrumbs": ic_trail(("Films and masters", None)),
         },
     )
 
 
+@require_http_methods(["GET", "POST"])
+@ic_editor_required
+def film_add(request):
+    """Find a film in Y-video, or describe a new one. Either way, its upload comes next."""
+    query = normalize_whitespace(request.GET.get("q", ""))
+    form = ICFilmForm(request.POST or None, initial={"name": query})
+    if form.is_valid():
+        film = form.save(commit=False)
+        film.media_type = Resource.MediaType.VIDEO
+        film.requester_username = request.user.username
+        film.save()
+        return redirect("ic_projection_upload", film.pk)
+    results = [
+        resource
+        for resource in (_search_resources(request.user, query) if query else [])
+        if resource.media_type != Resource.MediaType.AUDIO
+    ]
+    return render(
+        request,
+        "ic/manage/film_add.html",
+        {
+            "query": query,
+            "results": results,
+            "form": form,
+            "breadcrumbs": ic_trail(
+                ("Films and masters", reverse("ic_manage_resources")),
+                ("Add a film", None),
+            ),
+        },
+        status=400 if form.is_bound else 200,
+    )
+
+
 @require_POST
-@ic_resource_upload_required
-def resource_use_sd(request, resource):
+@ic_editor_required
+def resource_use_sd(request, resource_id):
+    resource = get_object_or_404(Resource, pk=resource_id)
     master = resource.resource_files.filter(is_projection_file=True).first()
     derived = master.derivatives.first() if master else None
     if derived is None:
@@ -375,23 +442,76 @@ def resource_use_sd(request, resource):
     return redirect("ic_manage_resources")
 
 
-@require_GET
-@ic_resource_upload_required
-def projection_upload_page(request, resource):
+def _in_ic_playlist(resource):
+    return Content.objects.filter(resource=resource, playlist__is_ic=True).exists()
+
+
+def _film_upload_page(request, resource, add_form=None):
     master = resource.resource_files.filter(is_projection_file=True).first()
+    derived = master.derivatives.first() if master else None
+    initial = {}
+    if master:
+        initial = {
+            "audio_language": master.audio_language_id,
+            "burned_in_subtitles_language": master.burned_in_subtitles_language_id,
+        }
+    form = ICFilmUploadForm(
+        user=request.user,
+        in_playlist=_in_ic_playlist(resource),
+        initial=initial,
+        auto_id="ic-upload-%s",
+    )
+    if derived and add_form is None:
+        add_form = ICAddToPlaylistForm(user=request.user, auto_id="ic-add-%s")
     return render(
         request,
         "ic/manage/projection_upload.html",
         {
             "resource": resource,
             "master": master,
+            "form": form,
+            "add_form": add_form,
+            "has_playlists": form.fields["playlist"].queryset.exists(),
             "chunk_bytes": UPLOAD_CHUNK_BYTES,
             "breadcrumbs": ic_trail(
                 ("Films and masters", reverse("ic_manage_resources")),
                 (f"Upload master: {resource.name}", None),
             ),
         },
+        status=400 if add_form is not None and add_form.is_bound else 200,
     )
+
+
+@require_GET
+@ic_editor_required
+def projection_upload_page(request, resource_id):
+    return _film_upload_page(request, get_object_or_404(Resource, pk=resource_id))
+
+
+@require_POST
+@ic_editor_required
+def film_add_to_playlist(request, resource_id):
+    """Put a film that already has its SD file in a playlist; there's nothing to upload."""
+    resource = get_object_or_404(Resource, pk=resource_id)
+    sd_file = get_object_or_404(
+        resource.resource_files, derived_from__is_projection_file=True
+    )
+    form = ICAddToPlaylistForm(request.POST, user=request.user, auto_id="ic-add-%s")
+    if not form.is_valid():
+        return _film_upload_page(request, resource, form)
+    playlist = form.cleaned_data["playlist"]
+    with transaction.atomic():
+        grant_access(resource, request.user, playlist.owner)
+        content = add_to_playlist(sd_file, playlist)
+    if content.resource_file_id == sd_file.pk:
+        messages.success(request, f'"{content.title}" is in {playlist.name}.')
+    else:
+        messages.warning(
+            request,
+            f'"{content.title}" was already in {playlist.name}, but it uses a file that '
+            "wasn't made from the master. You can switch it under Films and masters.",
+        )
+    return redirect("playlist_info", playlist.pk)
 
 
 def _upload_json(upload):
@@ -406,29 +526,84 @@ def _upload_json(upload):
     }
 
 
-@require_POST
-@ic_resource_upload_required
-def upload_create(request, resource):
+def _form_error_text(form):
+    return " ".join(
+        f"{form.fields[name].label or name.replace('_', ' ').capitalize()}: {error}"
+        for name, errors in form.errors.items()
+        for error in errors
+    )
+
+
+def _upload_request(request):
+    """The JSON an upload page posts to start: the file, and the page's form."""
     try:
         data = json.loads(request.body)
-        filename = str(data["filename"])[:255]
-        size = int(data["size"])
+        return str(data["filename"])[:255], int(data["size"]), data["form"]
     except (ValueError, KeyError, TypeError):
-        return HttpResponseBadRequest('Expected {"filename": ..., "size": ...}.')
+        return None
+
+
+@require_POST
+@ic_editor_required
+def upload_create(request, resource_id):
+    resource = get_object_or_404(Resource, pk=resource_id)
+    parsed = _upload_request(request)
+    if parsed is None:
+        return HttpResponseBadRequest("Expected a filename, a size and a form.")
+    filename, size, data = parsed
+    form = ICFilmUploadForm(
+        data, user=request.user, in_playlist=_in_ic_playlist(resource)
+    )
+    if not form.is_valid():
+        return HttpResponseBadRequest(_form_error_text(form))
+    playlist = form.cleaned_data["playlist"]
+    grant_access(resource, request.user, *([playlist.owner] if playlist else []))
+    return _start_upload(
+        request.user,
+        filename,
+        size,
+        {"resource": resource},
+        {
+            name: form.cleaned_data[name]
+            for name in ("playlist", "audio_language", "burned_in_subtitles_language")
+        },
+    )
+
+
+@require_POST
+@ic_editor_required
+def video_upload_create(request, program_id):
+    program = get_object_or_404(ICProgram, pk=program_id)
+    parsed = _upload_request(request)
+    if parsed is None:
+        return HttpResponseBadRequest("Expected a filename, a size and a form.")
+    filename, size, data = parsed
+    form = ICVideoUploadForm(data)
+    if not form.is_valid():
+        return HttpResponseBadRequest(_form_error_text(form))
+    return _start_upload(
+        request.user, filename, size, {"program": program}, form.cleaned_data
+    )
+
+
+def _start_upload(user, filename, size, target, details):
     if size <= 0:
         return HttpResponseBadRequest("The file is empty.")
     if not filename.lower().endswith((".mp4", ".m4v")):
-        return HttpResponseBadRequest("Projection masters must be .mp4 or .m4v files.")
+        return HttpResponseBadRequest("The file must be an .mp4 or .m4v.")
 
     # Resume an unfinished upload of the same file instead of starting over.
     existing = ICUpload.objects.filter(
-        resource=resource,
-        owner=request.user,
+        **target,
+        owner=user,
         filename=filename,
         expected_size=size,
         status=ICUpload.Status.UPLOADING,
     ).first()
     if existing is not None and existing.part_path.exists():
+        for name, value in details.items():
+            setattr(existing, name, value)
+        existing.save()
         return JsonResponse(_upload_json(existing))
 
     root = settings.IC_PROJECTION_ROOT
@@ -443,7 +618,7 @@ def upload_create(request, resource):
             content_type="text/plain",
         )
     upload = ICUpload.objects.create(
-        resource=resource, owner=request.user, filename=filename, expected_size=size
+        **target, **details, owner=user, filename=filename, expected_size=size
     )
     upload.part_path.parent.mkdir(parents=True, exist_ok=True)
     upload.part_path.touch()
@@ -504,10 +679,21 @@ def upload_finalize(request, upload):
     MediaJob.objects.create(
         kind=MediaJob.Kind.INGEST, payload={"upload_id": str(upload.pk)}
     )
-    # The upload page goes to the films page, which shows the check's outcome.
-    messages.success(
-        request,
-        f"{upload.filename} received. The media worker is checking it; if it is "
-        "accepted, the SD editing file is made from it next.",
-    )
+    if upload.program_id:
+        message = (
+            f"{upload.filename} received. It joins the program once it has been "
+            "checked, which may take a while if a film is being processed."
+        )
+    elif upload.playlist:
+        message = (
+            f"{upload.filename} received. It may take a while before the film appears "
+            f"in {upload.playlist.name}: the file is checked, then an SD copy is made "
+            "from it. You can leave this page; the film is added by itself."
+        )
+    else:
+        message = (
+            f"{upload.filename} received. It is checked, then a new SD file is made "
+            "from it, which may take a while."
+        )
+    messages.success(request, message)
     return JsonResponse(_upload_json(upload))

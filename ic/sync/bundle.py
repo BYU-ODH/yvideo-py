@@ -11,6 +11,7 @@ import time
 
 import xxhash
 
+from core.models import ResourceFile
 from ic.models import ICProgram
 
 # Bump when the player data's shape changes, so a booth whose AnnotationPlayer.js
@@ -53,6 +54,8 @@ def file_xxh64(
 
 def player_data(item):
     """The AnnotationPlayer payload for one item, subtitles chosen by its setting."""
+    if item.video_id:
+        return {"annotations": [], "subtitleTracks": []}
     content = item.content
     player_json = content.get_player_json(include_subtitles=True)
     subtitle_tracks = []
@@ -71,7 +74,7 @@ def player_data(item):
 def _item_entry(item, master):
     return {
         "id": item.pk,
-        "title": item.content.title,
+        "title": item.display_title,
         "mode": item.mode,
         "auto_advance": item.auto_advance,
         "subtitles": item.subtitles,
@@ -96,6 +99,12 @@ def program_entry(program):
         program,
         [_item_entry(i, i.projection_file()) for i in program.ordered_items()],
     )
+
+
+def _held_by_production(master):
+    # Only films' masters are released early; a video's bytes are just there or not.
+    released = isinstance(master, ResourceFile) and master.master_released_at
+    return not released and master.bytes_on_this_server
 
 
 def build_bundle(on=None):
@@ -131,8 +140,7 @@ def build_bundle(on=None):
                 "size": master.size_bytes,
                 "first_program_start": first.isoformat(),
                 "last_program_end": last.isoformat(),
-                "available_from_parent": master.master_released_at is None
-                and master.bytes_on_this_server,
+                "available_from_parent": _held_by_production(master),
             }
             for master, first, last in (spans[key] for key in sorted(spans))
         ],

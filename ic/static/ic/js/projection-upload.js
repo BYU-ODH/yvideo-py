@@ -1,4 +1,4 @@
-// Chunked, resumable upload of a projection master.
+// Chunked, resumable upload of a projection master, slideshow or trailer.
 // Each chunk is one PUT, so no single request is long enough to hit a proxy timeout,
 // and an interrupted upload resumes from the server's byte count.
 
@@ -33,7 +33,11 @@ async function createUpload(file) {
   const response = await fetch(root.dataset.createUrl, {
     method: "POST",
     headers: headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ filename: file.name, size: file.size }),
+    body: JSON.stringify({
+      filename: file.name,
+      size: file.size,
+      form: Object.fromEntries(new FormData(root)),
+    }),
   });
   if (!response.ok) throw new Error(await response.text());
   return response.json();
@@ -86,23 +90,22 @@ async function run(file) {
   const response = await fetch(upload.finalize_url, { method: "POST", headers: headers() });
   if (!response.ok) throw new Error((await response.json()).error || "The server did not accept the upload.");
   uploading = false;
-  // The films page shows whether the media worker accepted the master.
+  // The next page shows whether the media worker accepted the file.
   window.location.href = root.dataset.doneUrl;
 }
 
 input.addEventListener("change", () => {
-  startButton.disabled = !input.files.length;
   const file = input.files[0];
   if (file) setStatus(`${file.name}: ${formatBytes(file.size)}`);
 });
 
-startButton.addEventListener("click", () => {
-  const file = input.files[0];
-  if (!file) return;
-  run(file).catch((error) => {
+root.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (uploading) return;
+  run(input.files[0]).catch((error) => {
     uploading = false;
     startButton.disabled = false;
-    setStatus(`Upload stopped: ${error.message}. Choose the same file and press Upload to continue.`, "error");
+    setStatus(`Upload stopped: ${error.message} Choose the same file and press Upload to continue.`, "error");
   });
 });
 

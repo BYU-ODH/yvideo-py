@@ -1,30 +1,49 @@
 {% extends "ic/manage/base.html" %}
 
-{% load static %}
-
 {% block ic_content %}
     <header class="video-title">
-        <h2>Projection master: {{ resource.name }}</h2>
+        <h2>Projection master: {{ resource }}</h2>
     </header>
-    {% if master %}
+    {% if not has_playlists %}
         <p class="ic-warn">
-            ⚠️ This film already has a master. Uploading a different file replaces it, and a new SD editing file is made from the new one.
+            ⚠️ You have no IC playlists to add this film to. Mark a playlist as an International Cinema playlist in its settings first.
         </p>
     {% endif %}
-    <p class="ic-muted">
-        MP4/M4V, at the highest resolution and bitrate available (H.264 plays on the booth). Large uploads continue where they stopped if the connection drops or this page is reopened.
-    </p>
-    <div id="ic-upload"
-         class="ic-manage-form"
-         data-create-url="{% url 'ic_upload_create' resource.pk %}"
-         data-chunk-bytes="{{ chunk_bytes }}"
-         data-resource-id="{{ resource.pk }}"
-         data-done-url="{% url 'ic_manage_resources' %}">
-        <label for="ic-upload-file">Master file</label>
-        <input id="ic-upload-file" type="file" accept=".mp4,.m4v,video/mp4">
-        <button type="button" id="ic-upload-start" class="blue-button" disabled>Upload</button>
-        <progress id="ic-upload-progress" max="100" value="0" hidden></progress>
-        <p id="ic-upload-status" role="status" aria-live="polite"></p>
-    </div>
-    <script type="module" src="{% static 'ic/js/projection-upload.js' %}"></script>
+    {% if add_form %}
+        <section class="ic-manage-section" aria-labelledby="ic-add-heading">
+            <h3 id="ic-add-heading">Add to a playlist</h3>
+            <p class="ic-muted">This film already has a master, so there is nothing to upload.</p>
+            <form method="post"
+                  action="{% url 'ic_film_add_to_playlist' resource.pk %}"
+                  class="ic-film-form">
+                {% csrf_token %}
+                {% include "ic/manage/partials/fields.html" with form=add_form %}
+
+                <button type="submit" class="blue-button">Add to playlist</button>
+            </form>
+        </section>
+    {% endif %}
+    <section class="ic-manage-section" aria-labelledby="ic-upload-heading">
+        <h3 id="ic-upload-heading">
+            {% if master %}
+                Replace the master
+            {% else %}
+                Upload the projection version
+            {% endif %}
+        </h3>
+        {% if master %}
+            <p class="ic-warn">
+                ⚠️ This film already has a master. Uploading a different file replaces it, and a new SD editing file is made from the new one.
+            </p>
+        {% endif %}
+        <p class="ic-muted">
+            Use the highest resolution and bitrate available (H.264 plays on the booth). Large uploads continue where they stopped if the connection drops or this page is reopened.
+        </p>
+        <p>
+            <strong>The film won't be in the playlist right away.</strong> After the upload, Y-video checks the file and makes an SD copy for editing, which may take a while. The film is then added to the playlist by itself.
+        </p>
+        {% url 'ic_upload_create' resource.pk as create_url %}
+        {% url 'ic_manage_resources' as done_url %}
+        {% include "ic/manage/partials/uploader.html" %}
+    </section>
 {% endblock %}

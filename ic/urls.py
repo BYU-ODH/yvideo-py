@@ -72,7 +72,18 @@ urlpatterns = [
         views_manage.item_delete,
         name="ic_item_delete",
     ),
+    path(
+        "manage/programs/<int:program_id>/uploads/",
+        views_manage.video_upload_create,
+        name="ic_video_upload_create",
+    ),
     path("manage/resources/", views_manage.resources, name="ic_manage_resources"),
+    path("manage/resources/add/", views_manage.film_add, name="ic_film_add"),
+    path(
+        "manage/resources/<int:resource_id>/add-to-playlist/",
+        views_manage.film_add_to_playlist,
+        name="ic_film_add_to_playlist",
+    ),
     path(
         "manage/resources/<int:resource_id>/use-sd/",
         views_manage.resource_use_sd,

@@ -114,16 +114,16 @@ def _local_master(entry):
 
 
 def _playable(entry):
-    """The booth plays only verified local masters; the preview needs an SD file.
+    """The booth plays only verified local masters; the preview needs a file on
+    this server.
 
     Readiness (codecs, subtitles, timing, ...) is for IC editors on production; the
     booth's controller shows only whether each item can play.
     """
     if settings.IS_IC_INSTANCE:
         return _local_master(entry) is not None
-    return ICProgramItem.objects.filter(
-        pk=entry["id"], content__resource_file__isnull=False
-    ).exists()
+    preview = ICProgramItem.objects.get(pk=entry["id"]).preview_file()
+    return preview is not None and preview.bytes_on_this_server
 
 
 def item_json(entry):
@@ -246,12 +246,13 @@ def item_player_data(request, item_id):
 @require_GET
 @ic_editor_required
 def item_media(request, item_id):
-    """Production's preview streams the SD editing file, never the master."""
+    """Production's preview streams a film's SD editing file, never its master. A
+    slideshow or trailer has only the one file."""
     item = get_object_or_404(ICProgramItem, pk=item_id)
-    resource_file = item.content.resource_file
-    if resource_file is None or not resource_file.bytes_on_this_server:
-        raise Http404("This content has no playable file on this server.")
-    return _file_response(request, resource_file)
+    preview = item.preview_file()
+    if preview is None or not preview.bytes_on_this_server:
+        raise Http404("This item has no playable file on this server.")
+    return _file_response(request, preview)
 
 
 # ---------------------------------------------------------------------------
