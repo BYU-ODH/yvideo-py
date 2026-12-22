@@ -32,6 +32,7 @@ from ..models import BlurAnnotation
 from ..models import Content
 from ..models import Overlay
 from ..models import PauseAnnotation
+from ..models import Playlist
 from ..models import PlaylistRole
 from ..models import Resource
 from ..models import ResourceFileKey
@@ -1132,6 +1133,7 @@ class UpdateContentSettingsPatchTests(TestCase):
         )
 
     def test_patch_updates_published_status(self):
+        Playlist.objects.update(published=True)
         for published in (True, False):
             with self.subTest(published=published):
                 response = self._patch_content({"published": published})
@@ -1139,6 +1141,47 @@ class UpdateContentSettingsPatchTests(TestCase):
                 self.assertEqual(response.status_code, 204)
                 self.assertEqual(response.content, b"")
                 self._assert_only_supplied_fields_changed(published=published)
+
+    def test_publishing_a_video_publishes_its_playlist(self):
+        response = self._patch_content({"published": True})
+
+        self.assertContains(response, "Unpublish")
+        self.content.playlist.refresh_from_db()
+        self.assertTrue(self.content.playlist.published)
+
+    def test_publishing_a_video_leaves_an_archived_playlist_unpublished(self):
+        Playlist.objects.update(archived=True)
+
+        response = self._patch_content({"published": True})
+
+        self.assertEqual(response.status_code, 204)
+        self._assert_only_supplied_fields_changed(published=True)
+        self.content.playlist.refresh_from_db()
+        self.assertFalse(self.content.playlist.published)
+
+    def test_other_changes_to_a_published_video_leave_its_playlist_unpublished(self):
+        Content.objects.update(published=True)
+
+        for fields in ({"description": "New"}, {"published": False}):
+            with self.subTest(fields=fields):
+                response = self._patch_content(fields)
+
+                self.assertEqual(response.status_code, 204)
+                self.content.playlist.refresh_from_db()
+                self.assertFalse(self.content.playlist.published)
+
+    def test_unpublishing_a_playlist_leaves_its_videos_published(self):
+        Content.objects.update(published=True)
+        playlist = self.content.playlist
+        playlist.published = True
+        playlist.save()
+
+        self.client.post(reverse("update_playlist_settings", args=[playlist.pk]), {})
+
+        playlist.refresh_from_db()
+        self.content.refresh_from_db()
+        self.assertFalse(playlist.published)
+        self.assertTrue(self.content.published)
 
     def test_patch_updates_each_content_toggle_without_changing_other_fields(self):
         for field in self.toggle_fields[1:]:
