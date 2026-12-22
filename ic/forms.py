@@ -1,8 +1,8 @@
 from django import forms
 
 from core.forms import LegalComplianceForm
+from core.intake_approval import BYU_OWNERSHIP_FIELDS
 from core.intake_approval import CONTENT_ADVISORY_FIELDS
-from core.intake_approval import LIBRARY_CHECKOUT_FIELDS
 from core.intake_approval import extract_imdb_id
 from core.models import Language
 from core.models import Playlist
@@ -62,7 +62,7 @@ class ICFilmForm(forms.ModelForm):
             "name_disambiguator",
             "imdb_id",
             *CONTENT_ADVISORY_FIELDS,
-            *LIBRARY_CHECKOUT_FIELDS,
+            *BYU_OWNERSHIP_FIELDS,
         ]
         labels = {
             "name": "Title",
@@ -75,8 +75,8 @@ class ICFilmForm(forms.ModelForm):
     def content_advisory_fields(self):
         return [self[name] for name in CONTENT_ADVISORY_FIELDS]
 
-    def library_checkout_fields(self):
-        return [self[name] for name in LIBRARY_CHECKOUT_FIELDS]
+    def byu_ownership_fields(self):
+        return [self[name] for name in BYU_OWNERSHIP_FIELDS]
 
     def clean_imdb_id(self):
         value = self.cleaned_data["imdb_id"]
