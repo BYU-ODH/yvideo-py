@@ -10,6 +10,7 @@ from django.test import TestCase
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from core.factories import ContentFactory
 from core.factories import PlaylistFactory
@@ -404,14 +405,30 @@ class VideoRetentionTests(ICTempDirsMixin, TestCase):
             end = today - timedelta(days=days_ago)
             return ICProgram.objects.create(name="p", start_date=end, end_date=end)
 
-        kept = make_video_item(program(11), "kept").video
-        ICProgramItem.objects.create(program=program(10), video=kept, title="again")
-        expired = make_video_item(program(11), "expired").video
+        kept = make_video_item(program(10), "kept").video
+        ICProgramItem.objects.create(program=program(9), video=kept, title="again")
+        expired = make_video_item(program(10), "expired").video
         jobs.cleanup_videos()
         self.assertTrue(kept.bytes_on_this_server)
         # The ended program still lists what it showed.
         self.assertFalse(expired.bytes_on_this_server)
         self.assertEqual(readiness.item_problems(expired.items.get()), [])
+
+    @override_settings(IC_VIDEO_RETENTION_DAYS=10)
+    def test_an_ended_program_says_when_its_videos_are_deleted(self):
+        end = timezone.localdate() - timedelta(days=9)
+        program = ICProgram.objects.create(name="p", start_date=end, end_date=end)
+        make_video_item(program, "trailer")
+        self.client.force_login(make_ic_editor())
+        url = reverse("ic_program_edit", args=[program.pk])
+        tomorrow = date_format(end + timedelta(days=10), "F j, Y")
+        self.assertContains(self.client.get(url), f"delete this file on {tomorrow}")
+        jobs.cleanup_videos(timezone.now() + timedelta(days=1))
+        self.assertContains(self.client.get(url), "This file has been deleted")
+        # A current program doesn't mention it.
+        program.end_date = timezone.localdate()
+        program.save()
+        self.assertNotContains(self.client.get(url), "This file has been deleted")
 
     def test_a_removed_video_is_kept_for_four_days(self):
         now = timezone.now()

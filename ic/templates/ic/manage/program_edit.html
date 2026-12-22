@@ -65,6 +65,16 @@
                                     <button type="submit" class="red-button">Remove</button>
                                 </form>
                                 {% include "ic/partials/problems.html" with problems=row.problems %}
+
+                                {% if program.is_past and row.item.video_id %}
+                                    <p class="ic-muted">
+                                        {% if row.item.video.bytes_on_this_server %}
+                                            Y-video will delete this file on {{ row.item.video.deletion_date|date:"F j, Y" }}.
+                                        {% else %}
+                                            This file has been deleted.
+                                        {% endif %}
+                                    </p>
+                                {% endif %}
                             </li>
                         {% endfor %}
                     </ol>

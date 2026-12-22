@@ -116,6 +116,18 @@ class ICVideo(models.Model):
         return self.probe.get("color_transfer") in ResourceFile.HDR_TRANSFERS
 
     @property
+    def deletion_date(self):
+        """The day production deletes the file, or None if no program lists it."""
+        last_day = self.items.aggregate(last=models.Max("program__end_date"))["last"]
+        if last_day is None:
+            return None
+        # Never while the booth may still fetch it (ICProgram.syncable).
+        return last_day + max(
+            timedelta(days=settings.IC_VIDEO_RETENTION_DAYS),
+            LATE_SHOW_GRACE + timedelta(days=1),
+        )
+
+    @property
     def bytes_on_this_server(self):
         return self.file.storage.exists(self.file.name)
 

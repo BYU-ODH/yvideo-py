@@ -20,7 +20,6 @@ from core.models import projection_file_name
 
 from . import media
 from .films import add_to_playlist
-from .models import LATE_SHOW_GRACE
 from .models import ICBoothReport
 from .models import ICProgramItem
 from .models import ICUpload
@@ -383,14 +382,13 @@ def cleanup_videos(now=None):
     """
     now = now or timezone.now()
     ICVideo.objects.filter(items__isnull=False).update(unused_since=None)
-    retention = max(timedelta(days=settings.IC_VIDEO_RETENTION_DAYS), LATE_SHOW_GRACE)
     count = 0
-    for video in ICVideo.objects.exclude(
-        items__program__end_date__gte=timezone.localdate(now) - retention
-    ):
-        if video.items.exists():
-            count += video.bytes_on_this_server
-            video.file.storage.delete(video.file.name)
+    for video in ICVideo.objects.all():
+        deletion_date = video.deletion_date
+        if deletion_date is not None:
+            if timezone.localdate(now) >= deletion_date:
+                count += video.bytes_on_this_server
+                video.file.storage.delete(video.file.name)
         elif video.unused_since is None:
             video.unused_since = now
             video.save(update_fields=["unused_since"])
