@@ -2996,10 +2996,10 @@ export class Editor {
       dialog.id = "overlay-copy-prompt";
       dialog.innerHTML = `
         <h3>This overlay belongs to someone else</h3>
-        <p>You are trying to edit "${overlayName}", which you do not own. Would you like to
-           make your own copy to edit?</p>
+        <p>Only the owner of "${overlayName}" and their collaborators can edit it. Would you
+           like to make a copy to edit? The copy will belong to this playlist's owner.</p>
         <div class="row-flex">
-          <button id="overlay-copy-prompt-confirm" class="blue-button">Make my own copy</button>
+          <button id="overlay-copy-prompt-confirm" class="blue-button">Make a copy</button>
           <button id="overlay-copy-prompt-cancel" class="cancel-button">Cancel</button>
         </div>`;
       document.body.appendChild(dialog);
