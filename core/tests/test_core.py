@@ -455,7 +455,6 @@ class OverlayCreateForContentTests(TestCase):
             start_time=13.0,
             end_time=13.0,
             description="pause for prompt",
-            message="Discuss what you saw",
         )
         self.blur_annotation = BlurAnnotation.objects.create(
             track=full_coverage_track,
@@ -510,7 +509,6 @@ class OverlayCreateForContentTests(TestCase):
             start_time=35.0,
             end_time=35.0,
             description="pause for reflection",
-            message="Reflect before continuing",
         )
         CommentAnnotationFactory(
             track=self.tracks[3],
@@ -599,9 +597,7 @@ class OverlayCreateForContentTests(TestCase):
             self.assertTrue(orig_type == new_annotation["type"])
 
             # check for annotation type specific attributes
-            if orig_type == "pause":
-                self.assertTrue(orig_annotation["message"] == new_annotation["message"])
-            elif orig_type == "comment":
+            if orig_type == "comment":
                 self.assertTrue(orig_annotation["text"] == new_annotation["text"])
                 for field in ("x", "y", "width"):
                     self.assertEqual(orig_annotation[field], new_annotation[field])
@@ -719,6 +715,31 @@ class OverlayCreateForContentTests(TestCase):
 
         self.assertIsNotNone(new_overlay)
         self.assertEqual(len(new_overlay.get_active_annotations_from_tracks()), 1)
+
+    def test_import_accepts_older_exports_with_pause_messages(self):
+        overlay_json = json.dumps(
+            {
+                "tracks": [{"name": "Track 1", "stack_position": 0}],
+                "annotations": [
+                    {
+                        "class_type": "PauseAnnotation",
+                        "track_name": "Track 1",
+                        "start": 5.0,
+                        "end": 5.0,
+                        "message": "Discuss",
+                    }
+                ],
+            }
+        )
+
+        new_overlay = Overlay.create_for_content(
+            content=self.content,
+            user=self.owner,
+            overlay_json=overlay_json,
+        )
+
+        [pause] = new_overlay.get_active_annotations_from_tracks()
+        self.assertEqual(pause.start_time, 5.0)
 
     def test_import_of_repeated_track_names_keeps_every_track(self):
         overlay_json = json.dumps(

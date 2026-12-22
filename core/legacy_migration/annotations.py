@@ -133,7 +133,6 @@ def import_annotations(overlay, content, legacy_annotations, legacy_clips):
         if model_class is PauseAnnotation:
             # Pause is a point marker: its end time equals its start time.
             annotation = model_class.objects.create(
-                message=legacy_event.get("message", ""),
                 **{**common_kwargs, "end_time": start_time},
             )
         elif model_class is CommentAnnotation:

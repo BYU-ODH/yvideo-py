@@ -152,7 +152,6 @@ def content_with_every_annotation_type(seeded_demo_data):
         name="A11y Pause",
         start_time=6.5,
         end_time=6.5,
-        message="Pause and discuss.",
     )
     CommentAnnotationFactory(
         track=third,
@@ -622,26 +621,14 @@ def test_the_player_controls_and_menus_have_no_a11y_violations(
     assert_no_violations(page, "the subtitle sidebar")
 
 
-def test_the_player_messages_over_the_video_have_no_a11y_violations(
-    logged_in_page: Page, live_server, awkward_data, content_with_every_annotation_type
+def test_the_clips_only_notice_has_no_a11y_violations(
+    logged_in_page: Page, live_server, awkward_data
 ):
-    """The text the player draws over the video when it stops for something.
+    """The notice drawn over the video when it is limited to clips but has none.
 
-    A pause annotation's message and the clips-only "nothing to show" notice are both
-    written into the annotation box over the picture, so they are text on top of a video
-    frame - the one place in this app where what is behind the text is not a colour we
-    chose. Neither exists until playback reaches the thing that raises it.
+    It does not exist until the viewer presses play, so no page-level sweep can reach it.
     """
     page = logged_in_page
-
-    page.goto(f"{live_server.url}/player/{content_with_every_annotation_type.pk}/")
-    page.wait_for_function(PLAYER_READY, timeout=READY_TIMEOUT_MS)
-    page.evaluate("() => { window.videoPlayer.videoElem.currentTime = 6.4; }")
-    page.evaluate("() => window.videoPlayer.videoElem.play()")
-    page.wait_for_function(
-        "() => window.videoPlayer.messageIsShowing", timeout=READY_TIMEOUT_MS
-    )
-    assert_no_violations(page, "the player showing a pause annotation's message")
 
     page.goto(
         f"{live_server.url}/player/{awkward_data.clips_only_content_without_clips.id}/"

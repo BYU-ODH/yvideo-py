@@ -220,7 +220,7 @@ class LegacyAnnotationImportTests(TestCase):
     def test_each_supported_legacy_type_is_imported(self):
         overlay = OverlayFactory()
         legacy_annotations = [
-            {"type": "Pause", "layer": 0, "start": 5, "message": "stop here"},
+            {"type": "Pause", "layer": 0, "start": 5},
             {"type": "Skip", "layer": 0, "start": 1, "end": 2},
             {"type": "Mute", "layer": 1, "start": 3, "end": 4},
             {"type": "Blank", "layer": 1, "start": 6, "end": 7},
@@ -240,7 +240,6 @@ class LegacyAnnotationImportTests(TestCase):
         pause = PauseAnnotation.objects.get(track__overlay=overlay)
         self.assertEqual(pause.start_time, 5.0)
         self.assertEqual(pause.end_time, 5.0)
-        self.assertEqual(pause.message, "stop here")
         for model in (SkipAnnotation, MuteAnnotation, BlankAnnotation):
             self.assertEqual(model.objects.filter(track__overlay=overlay).count(), 1)
         comment = CommentAnnotation.objects.get(track__overlay=overlay)
