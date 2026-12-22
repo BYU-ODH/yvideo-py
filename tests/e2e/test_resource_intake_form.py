@@ -157,6 +157,26 @@ def test_each_language_has_its_own_other_field_when_other_is_chosen(
     expect(subtitle_other).not_to_have_attribute("required", "")
 
 
+def test_a_collection_name_is_asked_for_only_when_another_collection_owns_the_copy(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    collection_name = form.get_by_label("Collection name")
+    expect(collection_name).to_be_hidden()
+
+    form.get_by_label("Another BYU collection").check()
+
+    expect(collection_name).to_be_visible()
+    expect(collection_name).to_have_attribute("required", "")
+
+    form.get_by_label("Another BYU collection").uncheck()
+
+    expect(collection_name).to_be_hidden()
+    expect(collection_name).not_to_have_attribute("required", "")
+
+
 def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
     intake_request = ResourceIntakeRequest.objects.create(
         owner=User.objects.get(username=DEMO_ADMIN_USERNAME),
@@ -172,7 +192,7 @@ def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
 
     expect(form.get_by_role("radio")).to_have_count(0)
     expect(form.get_by_label("IMDb ID")).to_have_value("tt0000999")
-    expect(form.get_by_label("BYU call number")).to_be_hidden()
+    expect(form.get_by_label("Call number or collection name")).to_be_hidden()
     form.get_by_role("textbox", name="Name", exact=True).fill(
         "Approval test film, corrected"
     )
@@ -214,7 +234,7 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
         "Draft test film, corrected"
     )
     form.get_by_label("This resource is not listed on IMDb").check()
-    form.get_by_label("Checked out from HBLL").check()
+    form.get_by_label("A BYU library").check()
 
     form.get_by_role("button", name="Save progress").click()
 
@@ -222,7 +242,7 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
     expect(page.locator("#django-messages-container")).to_contain_text(
         "Your progress was saved."
     )
-    expect(form.get_by_label("BYU call number")).to_be_enabled()
+    expect(form.get_by_label("Call number or collection name")).to_be_enabled()
     form.get_by_role("link", name="Cancel").click()
     page.get_by_role("link", name="Continue request for Draft test film").click()
     expect(form.get_by_role("textbox", name="Name", exact=True)).to_have_value(
@@ -230,4 +250,4 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
     )
     expect(form.get_by_label("This resource is not listed on IMDb")).to_be_checked()
     expect(form.get_by_label("IMDb ID")).to_be_hidden()
-    expect(form.get_by_label("BYU call number")).to_be_visible()
+    expect(form.get_by_label("Call number or collection name")).to_be_visible()

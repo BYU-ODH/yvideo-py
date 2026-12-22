@@ -780,7 +780,7 @@ class ResourceIntakeApprovalTests(TestCase):
 
         self.assertContains(response, "Requested: The Grand Budapest Hotel")
         self.assertContains(response, "Requested: Drug use")
-        self.assertContains(response, "checked out from HBLL")
+        self.assertContains(response, "Requested: a BYU library.")
         self.assertContains(response, "Requested: PN1997.2 .G73 2014")
         self.assertContains(response, "Requested: Spanish (es)")
 

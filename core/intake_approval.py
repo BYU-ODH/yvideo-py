@@ -6,6 +6,9 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.core.files import File
 
+from .models import BYU_CALL_NUMBER_LABEL
+from .models import BYU_COLLECTION_LABEL
+from .models import BYU_LIBRARY_LABEL
 from .models import Language
 from .models import Resource
 from .models import ResourceAccess
@@ -155,13 +158,11 @@ class ResourceIntakeApprovalForm(forms.Form):
         required=False, label="Self-harm or suicide"
     )
     drug_use = forms.BooleanField(required=False, label="Drug use")
-    checked_out_from_hbll = forms.BooleanField(
-        required=False, label="Checked out from HBLL"
-    )
+    checked_out_from_hbll = forms.BooleanField(required=False, label=BYU_LIBRARY_LABEL)
     checked_out_from_other_byu_library = forms.BooleanField(
-        required=False, label="Checked out from another BYU library"
+        required=False, label=BYU_COLLECTION_LABEL
     )
-    byu_call_number = forms.CharField(max_length=255, label="BYU call number")
+    byu_call_number = forms.CharField(max_length=255, label=BYU_CALL_NUMBER_LABEL)
     new_resource_imdb_id = forms.CharField(label="IMDb ID")
     new_resource_not_in_imdb = forms.BooleanField(
         required=False, label="This resource is not listed on IMDb"

@@ -234,9 +234,10 @@ class ResourceAccessTests(TestCase):
         self.assertTrue(self.library_resource.belongs_to_byu_library)
         self.assertTrue(self.instructor.can_access_resource(self.library_resource))
 
-    def test_other_byu_library_counts_too(self):
+    def test_another_byu_collection_counts_too(self):
         other = ResourceFactory(
-            checked_out_from_other_byu_library=True, byu_call_number="PN1997 .G73 2014"
+            checked_out_from_other_byu_library=True,
+            byu_call_number="Russian Dept collection",
         )
 
         self.assertTrue(self.instructor.can_access_resource(other))

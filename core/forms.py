@@ -467,6 +467,12 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
                 cleaned_data[name] = Language.objects.get(pk=value) if value else None
                 # Text typed before switching away from "Other" is still posted.
                 cleaned_data[other_name] = ""
+        # Staff look up library call numbers, but only the requester can name another
+        # collection.
+        if not cleaned_data.get("checked_out_from_other_byu_library"):
+            cleaned_data["byu_call_number"] = ""
+        elif not cleaned_data.get("byu_call_number"):
+            self.add_error("byu_call_number", "Name the BYU collection.")
         return cleaned_data
 
     class Meta:

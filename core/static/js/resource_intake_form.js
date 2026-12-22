@@ -22,6 +22,14 @@ if (form) {
     select.addEventListener("change", sync);
     sync();
   }
+  const otherCollection = form.elements.checked_out_from_other_byu_library;
+  const collectionName = form.elements.byu_call_number;
+  const syncCollectionName = () => {
+    collectionName.closest(groupSelector).hidden = !otherCollection.checked;
+    collectionName.required = otherCollection.checked;
+  };
+  otherCollection.addEventListener("change", syncCollectionName);
+  syncCollectionName();
   form.addEventListener("submit", (event) => {
     const fields = [...form.elements].filter((field) => field.willValidate);
     for (const field of fields) {

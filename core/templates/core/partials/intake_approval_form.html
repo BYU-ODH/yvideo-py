@@ -163,7 +163,7 @@
                 <p class="intake-approval-meta">Requested: {{ form.requested_advisories|join:", "|default:"none" }}</p>
             </fieldset>
             <fieldset class="intake-approval-group">
-                <legend>Library copy</legend>
+                <legend>BYU ownership</legend>
                 <label class="intake-approval-choice">
                     {{ form.checked_out_from_hbll }}
                     {{ form.checked_out_from_hbll.label }}
@@ -173,14 +173,8 @@
                     {{ form.checked_out_from_other_byu_library.label }}
                 </label>
                 <p class="intake-approval-meta">
-                    Requested:
-                    {% if intake_request.checked_out_from_hbll %}
-                        checked out from HBLL
-                    {% elif intake_request.checked_out_from_other_byu_library %}
-                        checked out from another BYU library
-                    {% else %}
-                        not a library copy
-                    {% endif %}
+                    Requested: {% if intake_request.checked_out_from_hbll and intake_request.checked_out_from_other_byu_library %}a BYU library and another BYU collection{% elif intake_request.checked_out_from_hbll %}a BYU library{% elif intake_request.checked_out_from_other_byu_library %}another BYU collection{% else %}not BYU-owned{% endif %}.
+                    Every instructor can use a BYU-owned resource, so check that the copy does not belong to an individual.
                 </p>
                 <fieldset id="intake-approval-call-number"
                           class="intake-approval-details intake-approval-nested"
@@ -190,7 +184,7 @@
                     {{ form.byu_call_number.errors }}
                     <p class="intake-approval-meta">
                         Requested: {{ intake_request.byu_call_number|default:"none" }}.
-                        Look it up in the BYU Library catalog:
+                        Look up a call number in the BYU Library catalog:
                         <a href="https://lib.byu.edu/search/byu/search?q={{ intake_request.resource_title|urlencode }}&type=video"
                            target="_blank"
                            rel="noopener">by title</a>

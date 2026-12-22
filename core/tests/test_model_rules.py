@@ -301,6 +301,24 @@ class IntakeRequestTests(TestCase):
 
         self.assertTrue(ResourceIntakeRequest.objects.exists())
 
+    def test_a_request_from_another_byu_collection_must_name_it(self):
+        self.submit(checked_out_from_other_byu_library="on")
+        self.assertFalse(ResourceIntakeRequest.objects.exists())
+
+        self.submit(
+            checked_out_from_other_byu_library="on",
+            byu_call_number="Russian Dept collection",
+        )
+        self.assertEqual(
+            ResourceIntakeRequest.objects.get().byu_call_number,
+            "Russian Dept collection",
+        )
+
+    def test_a_collection_name_left_over_after_unchecking_is_dropped(self):
+        self.submit(byu_call_number="Russian Dept collection")
+
+        self.assertEqual(ResourceIntakeRequest.objects.get().byu_call_number, "")
+
     def test_request_titles_are_saved_with_normalized_whitespace(self):
         self.submit(
             resource_title="Le \t Fabuleux ", resource_name_disambiguator=" 2001  film"

@@ -92,10 +92,10 @@
                         {% csrf_token %}
                         <div>
                             <p>
-                                You are responsible for ensuring that your use of Y-video is lawful. The Office of Digital Humanities and its Humanities Learning Commons seek to conform to all applicable copyright laws, and we reserve the right to refuse service if we judge your use to be unlawful.
+                                You are responsible for ensuring that your use of Y-video is lawful. The Office of Digital Humanities and its Humanities Learning Commons seek to conform to all applicable copyright laws and university policies, and we reserve the right to refuse service if we judge your use to violate either.
                             </p>
                             <p>
-                                After submitting this request form, please bring your VHS, DVD, Blu-ray, or other physical copy of this resource to the Humanities Learning Commons (HLC) in 1141 JFSB so we can begin processing it. If the physical copy is from a BYU library, please bring us the library copy.
+                                After submitting this request form, please bring your VHS, DVD, Blu-ray, or other physical copy of this resource to the Humanities Learning Commons (HLC) in 1141 JFSB so we can begin processing it. If BYU owns the copy, please bring us that copy.
                             </p>
                         </div>
                         <div>
@@ -193,15 +193,21 @@
                                 </div>
                                 <div>
                                     <div>
-                                        <h4>Library ownership:</h4>
+                                        <h4>Who owns this copy?</h4>
+                                        <p>Leave both unchecked if it belongs to you or another individual.</p>
                                         <div class="resource-intake-choice-set">
                                             <div class="resource-intake-choice-group">
                                                 {{ form.checked_out_from_hbll }}
-                                                <label for="{{ form.checked_out_from_hbll.id_for_label }}">Checked out from HBLL</label>
+                                                <label for="{{ form.checked_out_from_hbll.id_for_label }}">{{ form.checked_out_from_hbll.label }}</label>
                                             </div>
                                             <div class="resource-intake-choice-group">
                                                 {{ form.checked_out_from_other_byu_library }}
-                                                <label for="{{ form.checked_out_from_other_byu_library.id_for_label }}">Checked out from another BYU library</label>
+                                                <label for="{{ form.checked_out_from_other_byu_library.id_for_label }}">{{ form.checked_out_from_other_byu_library.label }}</label>
+                                            </div>
+                                            <div class="resource-intake-form-group{% if form.byu_call_number.errors %} resource-intake-field-error{% endif %}"
+                                                 {% if not form.checked_out_from_other_byu_library.value %}hidden{% endif %}>
+                                                <label for="{{ form.byu_call_number.id_for_label }}">Collection name, e.g. "Russian Dept collection" <span class="resource-intake-required-marker">*</span></label>
+                                                {{ form.byu_call_number }}
                                             </div>
                                         </div>
                                     </div>
@@ -221,8 +227,8 @@
                     <h3 id="my-requests-heading">Your requests</h3>
                     <p>
                         Please bring your VHS, DVD, Blu-ray, or other physical copy of each resource you request to
-                        the Humanities Learning Commons (HLC) in 1141 JFSB as proof of ownership. If the physical copy
-                        is from the library, please bring us the library copy.
+                        the Humanities Learning Commons (HLC) in 1141 JFSB as proof of ownership. If BYU owns the
+                        copy, please bring us that copy.
                     </p>
                     <p>
                         Once a request is approved, add the resource to a playlist from the playlist's
@@ -273,8 +279,8 @@
                          popover>
                         <p>
                             Staff approve a request once they have seen your physical copy (VHS, DVD, Blu-ray, etc.).
-                            Please bring it to the Humanities Learning Commons (HLC) in 1141 JFSB. If it is from a
-                            BYU library, bring the library copy.
+                            Please bring it to the Humanities Learning Commons (HLC) in 1141 JFSB. If BYU owns the
+                            copy, bring that copy.
                         </p>
                     </div>
                 </section>

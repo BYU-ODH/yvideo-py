@@ -131,6 +131,14 @@ class ReviewedRequest(models.Model):
         self.record_review(self.Status.DENIED, reason)
 
 
+BYU_LIBRARY_LABEL = "A BYU library (has a call number)"
+BYU_COLLECTION_LABEL = (
+    "Another BYU collection (owned by a department, college, center, or other BYU "
+    "unit, not by an individual)"
+)
+BYU_CALL_NUMBER_LABEL = "Call number or collection name"
+
+
 class Resource(models.Model):
     class MediaType(models.TextChoices):
         TEXT = ("txt", "Text")
@@ -152,8 +160,8 @@ class Resource(models.Model):
                 | ~models.Q(byu_call_number=""),
                 name="resource_call_number_required",
                 violation_error_message=(
-                    "A BYU call number is required when checked out from HBLL or "
-                    "another BYU library."
+                    "A call number or collection name is required when BYU owns "
+                    "the copy."
                 ),
             ),
         ]
@@ -179,20 +187,21 @@ class Resource(models.Model):
     self_harm_or_suicide = models.BooleanField(default=False)
     drug_use = models.BooleanField(default=False)
 
-    # Library ownership
+    # BYU ownership
     checked_out_from_hbll = models.BooleanField(
-        default=False, verbose_name="Checked out from HBLL"
+        default=False, verbose_name=BYU_LIBRARY_LABEL
     )
     checked_out_from_other_byu_library = models.BooleanField(
-        default=False, verbose_name="Checked out from other BYU Library"
+        default=False, verbose_name=BYU_COLLECTION_LABEL
     )
     byu_call_number = models.CharField(
         max_length=255,
         blank=True,
-        verbose_name="BYU call number",
+        verbose_name=BYU_CALL_NUMBER_LABEL,
         help_text=(
-            "BYU library call number. Required when checked out from HBLL or "
-            "another BYU library."
+            "The call number of a BYU library copy, or the name of another BYU "
+            'collection, e.g. "Russian Dept collection". Required when BYU owns '
+            "the copy."
         ),
     )
 
@@ -2579,17 +2588,22 @@ class ResourceIntakeRequest(ReviewedRequest):
         help_text="Subtitle language that isn't in the list.",
     )
 
-    # Checkout information
-    checked_out_from_hbll = models.BooleanField(default=False)
-    checked_out_from_other_byu_library = models.BooleanField(default=False)
+    # BYU ownership
+    checked_out_from_hbll = models.BooleanField(
+        default=False, verbose_name=BYU_LIBRARY_LABEL
+    )
+    checked_out_from_other_byu_library = models.BooleanField(
+        default=False, verbose_name=BYU_COLLECTION_LABEL
+    )
     byu_call_number = models.CharField(
         max_length=255,
         blank=True,
         default="",
-        verbose_name="BYU call number",
+        verbose_name=BYU_CALL_NUMBER_LABEL,
         help_text=(
-            "BYU library call number. Required when checked out from HBLL or "
-            "another BYU library."
+            "The call number of a BYU library copy, or the name of another BYU "
+            'collection, e.g. "Russian Dept collection". Required when BYU owns '
+            "the copy."
         ),
     )
 
