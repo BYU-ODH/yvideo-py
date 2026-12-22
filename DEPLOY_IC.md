@@ -44,6 +44,7 @@ In `yvideo/secret_settings.py`:
 ```python
 IC_SYNC_TOKEN = "<shared secret>"  # the booth sets the same value (step 3)
 IC_BOOTH_VIDEO_CODECS = ["h264"]  # from the booth spike; add "hevc" only if verified
+IC_VIDEO_RETENTION_DAYS = 30  # optional; see "Slideshows and trailers" under Operating
 ```
 
 Plan disk space for masters: about 10 GB each, rarely over 20 GB, plus about 1.2× that
@@ -228,8 +229,8 @@ controller; it shows live progress and ends in one of:
 
 - **Start a showing.** Open **IC Booth Player** and choose a program on the controller
   tab. Drag the output tab into its own window on the projector screen and click the
-  output to go fullscreen. The controller should say *Output connected*. Use *Open
-  output* if the output tab or window has been closed.
+  output to go fullscreen. The controller should say *Projection window connected*. Use
+  *Open projection window* if the output tab or window has been closed.
 - **What and when.** Programs that are showing or upcoming (and yesterday's), within
   about 30 seconds of a change on production, when the projectionist presses *Sync now*,
   and when the agent starts. A sync that didn't finish cleanly is retried 15 minutes later.
@@ -239,6 +240,10 @@ controller; it shows live progress and ends in one of:
 - **Never mid-film.** A sync can apply during a showing: the playing film keeps the
   annotations it loaded and a URL naming one verified file. New data takes effect when the
   next item loads.
+- **Slideshows and trailers.** Editors upload these on a program's page. They aren't
+  films, so they have no SD file or playlist. Production keeps the file until
+  `IC_VIDEO_RETENTION_DAYS` (default 30) after the last program that shows it ends,
+  or for 4 days after it is removed from every program.
 - **Only copies.** After the booth verifies a master and its SD file exists, production
   deletes its copy (*Films and masters* says so). The booth keeps such files until 30 days
   after their last program, warns in the last 7 days, and re-hashes them weekly in the morning,

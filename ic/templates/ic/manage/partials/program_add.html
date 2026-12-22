@@ -1,0 +1,97 @@
+{% extends "core/partials/modals/user_view_modal.html" %}
+
+{% block modal_title %}Add to program{% endblock %}
+{% block modal_body_classes %}add-video-modal-columns{% endblock %}
+{% block modal_body %}
+    <div class="add-video-modal-column column-flex">
+        <div>
+            <h4 class="add-video-modal-column-title">Feature film</h4>
+            <p class="ic-muted">What the audience comes to see.</p>
+        </div>
+        <form method="post"
+              action="{% url 'ic_item_add' program.pk %}"
+              class="column-flex ic-stacked-form">
+            {% csrf_token %}
+            <h5>Film from Y-Video</h5>
+            {% if available_contents %}
+                <div class="resource-intake-form-group">
+                    <label for="ic-add-content">Film</label>
+                    <select id="ic-add-content" name="content_id" required>
+                        <option value="">Choose a film…</option>
+                        {% for content in available_contents %}
+                            <option value="{{ content.pk }}">{{ content.playlist.name }} — {{ content.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="resource-intake-form-group">
+                    <label for="ic-add-mode">Playback</label>
+                    <select id="ic-add-mode" name="mode">
+                        <option value="once">Play once</option>
+                        <option value="loop">Loop until advanced</option>
+                    </select>
+                </div>
+                <button type="submit" class="blue-button">Add film</button>
+            {% else %}
+                <p class="ic-muted">No films are in an IC playlist yet.</p>
+            {% endif %}
+            <a href="{% url 'ic_film_add' %}">Film not listed? Add it to an IC playlist.</a>
+        </form>
+        <form method="post"
+              action="{% url 'ic_disc_item_add' program.pk %}"
+              class="column-flex ic-stacked-form">
+            {% csrf_token %}
+            <h5>DVD/Blu-ray</h5>
+            <p class="ic-muted">Y-Video shows the IC logo while the projectionist plays the disc, until they click Next.</p>
+            <div class="resource-intake-form-group">
+                <label for="ic-add-disc-title">Film title</label>
+                <input id="ic-add-disc-title"
+                       type="text"
+                       name="title"
+                       maxlength="255"
+                       required>
+            </div>
+            <button type="submit" class="blue-button">Add DVD/Blu-ray</button>
+        </form>
+    </div>
+    <div class="add-video-modal-divider"></div>
+    <div class="add-video-modal-column column-flex">
+        <div>
+            <h4 class="add-video-modal-column-title">Slideshows/Trailers</h4>
+            <p class="ic-muted">Extras shown around the film.</p>
+        </div>
+        {% if available_videos %}
+            <form method="post"
+                  action="{% url 'ic_video_item_add' program.pk %}"
+                  class="column-flex ic-stacked-form">
+                {% csrf_token %}
+                <h5>Use an earlier one</h5>
+                <div class="resource-intake-form-group">
+                    <label for="ic-add-video">Slideshow or trailer</label>
+                    <select id="ic-add-video" name="item_id" required>
+                        <option value="">Choose a slideshow or trailer…</option>
+                        {% for item in available_videos %}
+                            <option value="{{ item.pk }}">{{ item.title }} — {{ item.program.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="resource-intake-form-group">
+                    <label for="ic-add-video-mode">Playback</label>
+                    <select id="ic-add-video-mode" name="mode">
+                        <option value="once">Play once</option>
+                        <option value="loop">Loop until advanced</option>
+                    </select>
+                </div>
+                <button type="submit" class="blue-button">Add slideshow/trailer</button>
+            </form>
+        {% endif %}
+        <div class="column-flex">
+            <h5>Upload a new one</h5>
+            <p class="ic-muted">
+                Y-Video deletes the file {{ retention_days }} days after the last program that shows it ends, or {{ unused_days }} days after it is removed from every program.
+            </p>
+            {% url 'ic_video_upload_create' program.pk as create_url %}
+            {% url 'ic_program_edit' program.pk as done_url %}
+            {% include "ic/manage/partials/uploader.html" with form=upload_form %}
+        </div>
+    </div>
+{% endblock %}

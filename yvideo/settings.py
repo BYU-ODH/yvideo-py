@@ -246,6 +246,9 @@ IC_PROJECTION_ROOT = _resolve_repo_path(
     or getattr(secret_settings, "IC_PROJECTION_ROOT", "ic_projection")
 )
 
+# How long production keeps a slideshow's or trailer's file after its last program ends.
+IC_VIDEO_RETENTION_DAYS = getattr(secret_settings, "IC_VIDEO_RETENTION_DAYS", 30)
+
 # With XSENDFILE=1, views authorize a media request and Apache's mod_xsendfile sends the
 # file. Apache sees these directories at different paths than the container does, so
 # each root maps to its host path. Empty means views stream the bytes themselves. The

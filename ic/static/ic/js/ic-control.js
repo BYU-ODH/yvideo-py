@@ -100,7 +100,7 @@ async function openOutput() {
   // the output stops answering (the "Reopen" banner), it may be replaced.
   if (state.connected) {
     outputWindow?.focus();
-    showMessage("The output is already open.");
+    showMessage("The projection window is already open.");
     return false;
   }
   const screen = await otherScreen();
@@ -109,13 +109,13 @@ async function openOutput() {
     : "popup,width=1280,height=720";
   outputWindow = window.open(data.output_url, "ic-output", features);
   if (!outputWindow) {
-    showMessage("The browser blocked the output window. Allow pop-ups for this page.", "error");
+    showMessage("The browser blocked the projection window. Allow pop-ups for this page.", "error");
     return false;
   }
   showMessage(
     screen
-      ? "Output opened on the second screen. If it isn't fullscreen, click it once."
-      : "Output opened. Drag it to the projector screen and click it once to fill the screen.",
+      ? "Projection window opened on the second screen. If it isn't fullscreen, click it once."
+      : "Projection window opened. Drag it to the projector screen and click it once to fill the screen.",
   );
   outputWindow.addEventListener("load", () => {
     if (screen) {
@@ -195,6 +195,13 @@ function isPlaying() {
   return Boolean(state.output && state.output.itemId !== null && !state.output.paused);
 }
 
+function describeMode(item) {
+  if (!item) return "";
+  if (item.disc) return "DVD/Blu-ray: play the disc, then click Next when it ends";
+  if (item.mode === "loop") return "Looping until advanced";
+  return item.auto_advance ? "Plays once, then the next item" : "Plays once";
+}
+
 function render() {
   const output = state.output;
   const item = items[state.index];
@@ -204,8 +211,8 @@ function render() {
     button.setAttribute("aria-current", isCurrent ? "true" : "false");
   });
   ui.nowTitle.textContent = item ? item.title : "Nothing loaded";
-  ui.nowMode.textContent = item ? (item.mode === "loop" ? "Looping until advanced" : item.auto_advance ? "Plays once, then the next item" : "Plays once") : "";
-  const current = Boolean(output && item && output.itemId === item.id);
+  ui.nowMode.textContent = describeMode(item);
+  const current = Boolean(output && item && !item.disc && output.itemId === item.id);
   const time = current ? output.time : 0;
   const duration = current ? output.duration : null;
   ui.time.textContent = formatClock(time);
@@ -214,7 +221,7 @@ function render() {
   if (!state.scrubbing) ui.scrubber.value = time;
   ui.scrubber.disabled = !duration;
   ui.playPause.textContent = isPlaying() ? "Pause" : "Play";
-  ui.playPause.disabled = !item;
+  ui.playPause.disabled = !item || item.disc;
   ui.blank.setAttribute("aria-pressed", String(state.blanked));
   ui.blank.textContent = state.blanked ? "UNBLANK" : "BLANK";
   ui.mute.setAttribute("aria-pressed", String(state.muted));
@@ -225,9 +232,9 @@ function render() {
   ui.upcoming.textContent = output?.next ? `${output.next.label} at ${formatClock(output.next.at)}` : "None";
   ui.outputStatus.textContent = state.connected
     ? output?.fullscreen
-      ? "Output connected (fullscreen)"
-      : "Output connected (not fullscreen: click the output once)"
-    : "Output not open";
+      ? "Projection window connected (fullscreen)"
+      : "Projection window connected (not fullscreen: click it once)"
+    : "Projection window not open";
   ui.outputStatus.dataset.connected = String(state.connected);
 }
 
@@ -237,6 +244,8 @@ function togglePlay() {
     if (first !== null) loadItem(first, { autoplay: true });
     return;
   }
+  // Playing would resume the previous video over the IC logo.
+  if (items[state.index].disc) return;
   if (!state.output || state.output.itemId !== items[state.index].id) {
     loadItem(state.index, { autoplay: true });
     return;
@@ -345,7 +354,7 @@ setInterval(() => {
   if (lost) {
     state.connected = false;
     ui.lost.hidden = false;
-    ui.lostText.textContent = `Output lost${state.output ? ` at ${formatClock(state.output.time)}` : ""}.`;
+    ui.lostText.textContent = `Projection window lost${state.output ? ` at ${formatClock(state.output.time)}` : ""}.`;
     render();
   }
 }, LOST_CHECK_MS);

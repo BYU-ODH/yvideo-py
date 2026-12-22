@@ -15,7 +15,10 @@ class ICProgramItemInline(admin.TabularInline):
     model = ICProgramItem
     extra = 0
     ordering = ("position", "id")
-    autocomplete_fields = ("content",)
+    readonly_fields = ("content", "video")
+
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(ICProgram)

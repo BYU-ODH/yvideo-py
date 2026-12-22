@@ -1,6 +1,6 @@
 """International Cinema (#246): programs, the media pipeline, and booth sync.
 
-Production-side tables: ICProgram, ICProgramItem, ICUpload, MediaJob, ICBoothReport.
+Production-side tables: ICProgram, ICVideo, ICProgramItem, ICUpload, MediaJob, ICBoothReport.
 
 Booth-side tables: ICSyncRun, ICLocalFile, ICBoothState (which holds the bundle the
 booth plays, ic.sync.bundle). The booth has no program rows.
@@ -11,11 +11,16 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.utils import timezone
 
 from core.models import Content
+from core.models import Language
+from core.models import Playlist
 from core.models import Resource
 from core.models import ResourceFile
+from core.models import resource_file_storage
 
 # A program stays on the booth, and playable, through the night after its last day.
 LATE_SHOW_GRACE = timedelta(days=1)
@@ -75,6 +80,7 @@ class ICProgram(models.Model):
             "content__resource_file",
             "content__playlist",
             "content__default_subtitle_track",
+            "video",
         ).order_by("position", "id")
 
     def renumber_items(self):
@@ -84,8 +90,54 @@ class ICProgram(models.Model):
                 item.save(update_fields=["position"])
 
 
+class ICVideo(models.Model):
+    """A slideshow or trailer: a file for the booth, with no Resource or Content.
+
+    Production keeps the bytes, for the booth to fetch and for the preview, until
+    settings.IC_VIDEO_RETENTION_DAYS after its last program ends, or UNUSED_VIDEO_GRACE
+    after it's removed from every program (jobs.cleanup_videos).
+    """
+
+    file = models.FileField(storage=resource_file_storage, max_length=255)
+    checksum = models.CharField(max_length=16, unique=True, editable=False)
+    size_bytes = models.PositiveBigIntegerField(editable=False)
+    probe = models.JSONField(default=dict, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    # When the media worker first found that no program lists this video.
+    unused_since = models.DateTimeField(null=True, blank=True, editable=False)
+    # Only films' masters are released early (ResourceFile.master_released_at).
+    master_released_at = None
+
+    class Meta:
+        verbose_name = "IC video"
+
+    def __str__(self):
+        return self.file.name
+
+    @property
+    def is_hdr(self):
+        return self.probe.get("color_transfer") in ResourceFile.HDR_TRANSFERS
+
+    @property
+    def deletion_date(self):
+        """The day production deletes the file, or None if no program lists it."""
+        last_day = self.items.aggregate(last=models.Max("program__end_date"))["last"]
+        if last_day is None:
+            return None
+        # Never while the booth may still fetch it (ICProgram.syncable).
+        return last_day + max(
+            timedelta(days=settings.IC_VIDEO_RETENTION_DAYS),
+            LATE_SHOW_GRACE + timedelta(days=1),
+        )
+
+    @property
+    def bytes_on_this_server(self):
+        return self.file.storage.exists(self.file.name)
+
+
 class ICProgramItem(models.Model):
-    """One thing the projector shows: an announcement loop, a short, a feature."""
+    """One thing the audience sees: a film (content), a slideshow or trailer (video), or a
+    DVD or Blu-ray that the projectionist plays on the booth's disc player (neither)."""
 
     class Mode(models.TextChoices):
         ONCE = "once", "Play once"
@@ -102,8 +154,18 @@ class ICProgramItem(models.Model):
     content = models.ForeignKey(
         Content,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="ic_program_items",
         limit_choices_to={"playlist__is_ic": True},
+    )
+    video = models.ForeignKey(
+        ICVideo, on_delete=models.PROTECT, null=True, blank=True, related_name="items"
+    )
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="For slideshows, trailers and discs. A film shows its content's title.",
     )
     position = models.PositiveIntegerField(default=0)
     mode = models.CharField(max_length=4, choices=Mode.choices, default=Mode.ONCE)
@@ -124,21 +186,44 @@ class ICProgramItem(models.Model):
     class Meta:
         ordering = ["position", "id"]
         verbose_name = "IC program item"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(content__isnull=False, video__isnull=True)
+                | (models.Q(content__isnull=True) & ~models.Q(title="")),
+                name="ic_program_item_content_or_title",
+                violation_error_message="An item needs either a content or a title.",
+            )
+        ]
 
     def __str__(self):
-        return f"{self.program.name} #{self.position + 1}: {self.content.title}"
+        return f"{self.program.name} #{self.position + 1}: {self.display_title}"
+
+    @property
+    def is_disc(self):
+        return self.content_id is None and self.video_id is None
+
+    @property
+    def display_title(self):
+        return self.content.title if self.content_id else self.title
 
     def projection_file(self):
+        """What the booth plays: the film's master, or the video itself. A disc has none."""
+        if not self.content_id:
+            return self.video
         return ResourceFile.objects.filter(
             resource_id=self.content.resource_id, is_projection_file=True
         ).first()
+
+    def preview_file(self):
+        """What production's preview plays: the film's SD file, or the video itself."""
+        return self.content.resource_file if self.content_id else self.video
 
 
 class MediaJob(models.Model):
     """Background work on production, run by `manage.py process_media_jobs`."""
 
     class Kind(models.TextChoices):
-        INGEST = "ingest", "Ingest uploaded master"
+        INGEST = "ingest", "Check uploaded file"
         TRANSCODE = "transcode", "Transcode SD editing file"
 
     class Status(models.TextChoices):
@@ -178,7 +263,8 @@ class MediaJob(models.Model):
 
 
 class ICUpload(models.Model):
-    """A chunked, resumable upload of a projection master."""
+    """A chunked, resumable upload: a film's projection master (resource), or a slideshow
+    or trailer (program)."""
 
     class Status(models.TextChoices):
         UPLOADING = "uploading"
@@ -188,7 +274,28 @@ class ICUpload(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     resource = models.ForeignKey(
-        Resource, on_delete=models.CASCADE, related_name="ic_uploads"
+        Resource, on_delete=models.CASCADE, null=True, related_name="ic_uploads"
+    )
+    # Films: the playlist to add the film to once its SD file exists, and the
+    # languages to record on the master.
+    playlist = models.ForeignKey(
+        Playlist, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    audio_language = models.ForeignKey(
+        Language, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    burned_in_subtitles_language = models.ForeignKey(
+        Language, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    # Slideshows and trailers: the program item to make from the file.
+    program = models.ForeignKey(
+        ICProgram, on_delete=models.CASCADE, null=True, related_name="uploads"
+    )
+    title = models.CharField(max_length=255, blank=True)
+    mode = models.CharField(
+        max_length=4,
+        choices=ICProgramItem.Mode.choices,
+        default=ICProgramItem.Mode.ONCE,
     )
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -207,9 +314,16 @@ class ICUpload(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(resource__isnull=False, program__isnull=True)
+                | models.Q(resource__isnull=True, program__isnull=False),
+                name="ic_upload_resource_or_program",
+            )
+        ]
 
     def __str__(self):
-        return f"{self.filename} → {self.resource.name} ({self.status})"
+        return f"{self.filename} → {self.resource or self.program} ({self.status})"
 
     @property
     def part_path(self):
@@ -222,6 +336,12 @@ class ICUpload(models.Model):
             return self.part_path.stat().st_size
         except FileNotFoundError:
             return 0
+
+
+@receiver(post_delete, sender=ICUpload)
+def delete_partial_data(sender, instance, **kwargs):
+    """Uploads also go when their program or film is deleted, which skips delete()."""
+    instance.part_path.unlink(missing_ok=True)
 
 
 # How often a booth asks production whether anything changed (a cheap request).

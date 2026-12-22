@@ -46,6 +46,7 @@ FORM_VIEWS = {
     "approve_resource_intake_request",
     "ic_program_new",
     "ic_program_edit",
+    "ic_film_add",
 }
 
 

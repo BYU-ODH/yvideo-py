@@ -1,4 +1,5 @@
-/* IC management pages: standard Y-video pages, using core's tokens from style.css. */
+/* IC management pages: standard Y-video pages, using core's classes and tokens from
+   style.css. Only what core has no class for is here. */
 
 .ic-manage {
   --ic-ok: var(--green);
@@ -7,18 +8,71 @@
   --ic-muted: var(--dark-grey);
   --ic-border: var(--selectable-grey);
 
-  padding: 1rem 2rem;
+  width: 100%;
+  padding-block: 1rem 3rem;
 }
 
 .ic-manage-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 1.5rem;
+  gap: 0.5rem 1.5rem;
   margin-bottom: 1rem;
 }
 
+.ic-manage-nav a {
+  color: black;
+  text-decoration: none;
+}
+
+.ic-manage-nav a:hover {
+  text-decoration: underline;
+}
+
+.ic-manage-nav [aria-current="page"] {
+  font-weight: 600;
+  color: var(--dark-primary-blue);
+}
+
+/* Links are inline, so without this a wrapped label breaks the button in two. */
+.ic-manage a:is(.blue-button, .white-button-with-border) {
+  display: inline-block;
+  text-align: center;
+}
+
+.ic-manage .request-table :is(.blue-button, .white-button-with-border) {
+  white-space: nowrap;
+}
+
+.ic-manage button:disabled,
+.ic-manage input:disabled,
+.ic-manage input:disabled + label {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.ic-manage progress {
+  max-width: 100%;
+}
+
 .ic-manage-section {
-  margin: 1.5rem 0;
+  margin: 2rem 0;
+}
+
+.ic-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  align-items: center;
+}
+
+.ic-lineup {
+  padding: 1rem 1.5rem 1.5rem;
+  border-radius: var(--basic-border-radius);
+  background: var(--selectable-grey);
+}
+
+.ic-lineup > h3 {
+  margin-top: 0;
 }
 
 .ic-items {
@@ -27,37 +81,105 @@
 }
 
 .ic-item {
-  margin-bottom: 0.75rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--ic-border);
+  margin-bottom: 1rem;
+  padding: 1rem;
   border-radius: var(--basic-border-radius);
+
+  background: white;
+  box-shadow: 0 0 5px var(--box-shadow-color);
 }
 
 .ic-item-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-}
-
-.ic-item-form,
-.ic-manage-form {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   align-items: center;
 }
 
-.ic-item-form p,
-.ic-manage-form p {
-  margin: 0.25rem 0;
-}
-
+.ic-item-actions,
 .ic-inline-form {
-  display: inline-flex;
+  display: flex;
   gap: 0.25rem;
 }
 
-.ic-add-item {
-  margin-top: 1rem;
+.ic-item-form,
+.ic-manage-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+
+  margin-top: 0.75rem;
+}
+
+.ic-manage-form .resource-intake-form-group {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+
+.ic-item-form .resource-intake-form-group {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ic-item-form .resource-intake-form-group select {
+  max-width: 100%;
+}
+
+.ic-item-form .resource-intake-form-group input {
+  width: 320px;
+  max-width: 100%;
+}
+
+.ic-item-form .resource-intake-choice-group {
+  padding-block: 0.5rem;
+}
+
+#ic-program-add-dialog {
+  width: min(90vw, 56rem);
+}
+
+#ic-program-add-dialog h4 {
+  font-size: 1.25rem;
+}
+
+#ic-program-add-dialog h5 {
+  margin: 0.75rem 0 0;
+  font-size: 1rem;
+}
+
+#ic-program-add-dialog p {
+  margin: 0;
+}
+
+.ic-stacked-form {
+  max-width: 45rem;
+}
+
+.ic-stacked-form > button {
+  align-self: flex-start;
+}
+
+#ic-upload-file {
+  height: auto;
+  padding: 0;
+  border: none;
+}
+
+#ic-films,
+#ic-film-results,
+#ic-jobs {
+  overflow-x: auto;
+}
+
+#ic-upload-status {
+  margin: 0;
+}
+
+.ic-manage summary {
+  margin-bottom: 1rem;
+}
+
+.ic-summary-heading {
+  display: inline;
 }

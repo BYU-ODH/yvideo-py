@@ -25,6 +25,7 @@ from core.factories import SubtitleFactory
 from core.factories import TrackFactory
 from core.factories import UserFactory
 from core.models import IC_EDITOR_GROUP_NAME
+from core.models import PROJECTION_FILE_PREFIX
 from core.models import ResourceAccess
 from core.models import ResourceFile
 from core.models import SkipAnnotation
@@ -32,6 +33,7 @@ from core.models import projection_file_name
 
 from .models import ICProgram
 from .models import ICProgramItem
+from .models import ICVideo
 
 FFMPEG_AVAILABLE = bool(shutil.which("ffmpeg") and shutil.which("ffprobe"))
 
@@ -142,6 +144,28 @@ def make_sd_file(master, payload=None):
     sd.file.name = relative
     sd.save()
     return sd
+
+
+def make_video_item(program, title, payload=None):
+    """A slideshow or trailer in a program, with real bytes on disk."""
+    payload = payload or f"video bytes for {title}".encode()
+    checksum = xxhash.xxh64(payload).hexdigest()
+    video = ICVideo.objects.create(
+        checksum=checksum,
+        size_bytes=len(payload),
+        file=f"{PROJECTION_FILE_PREFIX}videos/{checksum}.mp4",
+        probe={"video_codec": "h264"},
+    )
+    path = Path(video.file.path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    return ICProgramItem.objects.create(
+        program=program,
+        video=video,
+        title=title,
+        position=program.items.count(),
+        subtitles=ICProgramItem.Subtitles.NONE,
+    )
 
 
 def make_film(editor, playlist, title, *, with_annotations=True, with_subtitles=True):

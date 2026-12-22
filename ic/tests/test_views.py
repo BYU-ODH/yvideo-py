@@ -15,7 +15,9 @@ from core.factories import PlaylistUserAccessFactory
 from core.factories import ResourceFactory
 from core.factories import UserFactory
 from core.models import PlaylistRole
+from core.models import Resource
 from core.models import ResourceFile
+from ic import readiness
 from ic.models import ICBoothReport
 from ic.models import ICProgram
 from ic.models import ICProgramItem
@@ -24,6 +26,8 @@ from ic.testing import ICTempDirsMixin
 from ic.testing import make_ic_editor
 from ic.testing import make_master
 from ic.testing import make_program_scenario
+from ic.testing import make_sd_file
+from ic.testing import make_video_item
 
 
 class ManagementAccessTests(ICTempDirsMixin, TestCase):
@@ -40,6 +44,8 @@ class ManagementAccessTests(ICTempDirsMixin, TestCase):
             ("get", reverse("ic_manage_dashboard")),
             ("post", reverse("ic_program_delete", args=[p])),
             ("get", reverse("ic_control", args=[p])),
+            ("get", reverse("ic_film_add")),
+            ("post", reverse("ic_video_upload_create", args=[p])),
             ("get", reverse("ic_item_media", args=[i])),
         ):
             with self.subTest(url=url):
@@ -73,6 +79,17 @@ class ProgramEditingTests(ICTempDirsMixin, TestCase):
         self.client.post(reverse("ic_program_delete", args=[self.program.pk]))
         self.assertEqual(Version.objects.get_deleted(ICProgram).count(), 1)
 
+    def test_rejected_details_say_why_and_are_not_saved(self):
+        response = self.client.post(
+            reverse("ic_program_edit", args=[self.program.pk]),
+            {"name": "Renamed", "start_date": "2020-01-02", "end_date": "2020-01-01"},
+        )
+        self.assertContains(
+            response, "The program can't end before it starts.", status_code=400
+        )
+        self.program.refresh_from_db()
+        self.assertNotEqual(self.program.name, "Renamed")
+
     def test_add_move_and_remove_items(self):
         extra = self.scenario["feature"]
         self.client.post(
@@ -105,6 +122,22 @@ class ProgramEditingTests(ICTempDirsMixin, TestCase):
         )
         self.assertEqual(response.status_code, 404)
 
+    def test_a_disc_needs_only_a_title(self):
+        add_url = reverse("ic_disc_item_add", args=[self.program.pk])
+        self.assertEqual(self.client.post(add_url, {"title": " "}).status_code, 400)
+        self.client.post(add_url, {"title": "Late Spring"})
+        item = self.program.items.last()
+        self.assertEqual(item.display_title, "Late Spring")
+        self.assertEqual(readiness.item_problems(item), [])
+        page_url = reverse("ic_program_edit", args=[self.program.pk])
+        self.assertContains(self.client.get(page_url), "DVD/Blu-ray")
+        self.client.post(
+            reverse("ic_item_update", args=[self.program.pk, item.pk]),
+            {f"item-{item.pk}-title": "Early Summer"},
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Early Summer")
+
     def test_item_settings_save_as_they_change(self):
         """The program page posts each change at once; nothing waits for a Save button."""
         item = self.scenario["film_item"]
@@ -128,41 +161,120 @@ class ProgramEditingTests(ICTempDirsMixin, TestCase):
         item.refresh_from_db()
         self.assertTrue(item.auto_advance)
         self.assertEqual(item.subtitles, ICProgramItem.Subtitles.BURNED_IN)
+        # A looping item never ends, so it can't start the next one.
+        self.client.post(
+            update_url,
+            {
+                f"{prefix}-mode": "loop",
+                f"{prefix}-auto_advance": "on",
+                f"{prefix}-subtitles": "burned_in",
+            },
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.mode, ICProgramItem.Mode.LOOP)
+        self.assertFalse(item.auto_advance)
 
 
-class MasterUploadPathTests(ICTempDirsMixin, TestCase):
-    """A master can be uploaded before any IC content uses the film."""
+class TrailerTitleTests(ICTempDirsMixin, TestCase):
+    def test_a_blank_title_is_explained_and_not_saved(self):
+        program = make_program_scenario()["program"]
+        item = make_video_item(program, "Trailer")
+        self.client.force_login(make_ic_editor())
+        url = reverse("ic_item_update", args=[program.pk, item.pk])
+        prefix = f"item-{item.pk}"
+        page = self.client.post(url, {f"{prefix}-title": " ", f"{prefix}-mode": "loop"})
+        self.assertContains(page, "This field is required.")
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Trailer")
+
+
+class ReuseTrailerTests(ICTempDirsMixin, TestCase):
+    def test_a_trailer_is_added_to_a_second_program_without_an_upload(self):
+        today = timezone.localdate()
+        first, second = (
+            ICProgram.objects.create(name=name, start_date=today, end_date=today)
+            for name in ("This week", "Next week")
+        )
+        item = make_video_item(first, "Trailer")
+        self.client.force_login(make_ic_editor())
+        page_url = reverse("ic_program_edit", args=[second.pk])
+        self.assertContains(self.client.get(page_url), "Trailer — This week")
+        data = {"item_id": item.pk, "mode": "loop"}
+        add_url = reverse("ic_video_item_add", args=[second.pk])
+        self.assertRedirects(self.client.post(add_url, data), page_url)
+        added = second.items.get()
+        self.assertEqual(added.video, item.video)
+        self.assertEqual((added.title, added.mode), ("Trailer", "loop"))
+
+        # Its file is deleted while the page is open.
+        Path(item.video.file.path).unlink()
+        page = self.client.post(add_url, data, follow=True)
+        self.assertContains(page, "has been deleted")
+        self.assertNotContains(page, "Trailer — ")
+        self.assertEqual(second.items.count(), 1)
+
+
+class AddFilmTests(ICTempDirsMixin, TestCase):
+    """An IC editor adds films without an admin or lab assistant."""
 
     def setUp(self):
         super().setUp()
-        self.admin = UserFactory(admin=True)
-        self.client.force_login(self.admin)
-        self.new_film = ResourceFactory(name="Tokyo Story")
+        self.editor = make_ic_editor()
+        self.playlist = PlaylistFactory(owner=self.editor, is_ic=True)
+        self.client.force_login(self.editor)
+        self.film = ResourceFactory(name="Tokyo Story")
 
-    def test_find_a_film_without_ic_content_and_list_it_once_it_has_a_master(self):
-        listing = self.client.get(reverse("ic_manage_resources"))
-        self.assertNotContains(listing, "Tokyo Story")
-        found = self.client.get(reverse("ic_manage_resources"), {"q": "tokyo"})
-        self.assertContains(found, "Tokyo Story")
-        self.assertContains(
-            found, reverse("ic_projection_upload", args=[self.new_film.pk])
-        )
-        make_master(self.new_film)
-        listing = self.client.get(reverse("ic_manage_resources"))
-        self.assertContains(listing, "Tokyo Story")
+    def test_a_film_already_in_y_video_is_found_and_can_be_uploaded_for(self):
+        found = self.client.get(reverse("ic_film_add"), {"q": "tokyo"})
+        upload_url = reverse("ic_projection_upload", args=[self.film.pk])
+        self.assertContains(found, upload_url)
+        self.assertContains(self.client.get(upload_url), self.playlist.name)
 
-    def test_an_ic_editor_without_access_cannot_upload(self):
-        editor = make_ic_editor()
-        self.client.force_login(editor)
-        found = self.client.get(reverse("ic_manage_resources"), {"q": "tokyo"})
-        self.assertContains(found, "Tokyo Story")
-        self.assertContains(found, "You don't have access to this resource.")
-        self.assertEqual(
-            self.client.get(
-                reverse("ic_projection_upload", args=[self.new_film.pk])
-            ).status_code,
-            403,
+    def test_a_new_film_is_described_then_uploaded(self):
+        response = self.client.post(
+            reverse("ic_film_add"),
+            {
+                "name": "Late Spring",
+                "name_disambiguator": "1949",
+                "imdb_id": "https://www.imdb.com/title/tt0041154/",
+            },
         )
+        film = Resource.objects.get(name="Late Spring")
+        self.assertRedirects(response, reverse("ic_projection_upload", args=[film.pk]))
+        self.assertEqual(film.imdb_id, "tt0041154")
+        self.assertEqual(film.requester_username, self.editor.username)
+        self.assertTrue(film.physical_copy_exists)
+
+    def test_describing_a_film_that_exists_points_to_it(self):
+        self.film.imdb_id = "tt0046438"
+        self.film.save()
+        response = self.client.post(
+            reverse("ic_film_add"), {"name": "Tokyo monogatari", "imdb_id": "tt0046438"}
+        )
+        self.assertContains(response, "already has this IMDb ID", status_code=400)
+        self.assertEqual(Resource.objects.count(), 1)
+
+    def test_a_film_with_a_master_joins_a_playlist_without_an_upload(self):
+        sd = make_sd_file(make_master(self.film))
+        url = reverse("ic_film_add_to_playlist", args=[self.film.pk])
+        data = {"playlist": self.playlist.pk, "acknowledged_compliance": "on"}
+        self.assertEqual(self.client.post(url, data).status_code, 400)
+        self.assertFalse(self.playlist.contents.exists())
+        data["acknowledged_fair_use_limitation"] = "on"
+        for _ in range(2):
+            self.assertRedirects(
+                self.client.post(url, data),
+                reverse("playlist_info", args=[self.playlist.pk]),
+            )
+        content = self.playlist.contents.get()
+        self.assertEqual(content.resource_file, sd)
+        self.assertTrue(self.editor.can_access_resource(self.film))
+        content.resource_file = ResourceFile.objects.create(
+            resource=self.film, version="dvd rip", file="x/dvd.mp4", checksum="1"
+        )
+        content.save()
+        page = self.client.post(url, data, follow=True)
+        self.assertContains(page, "made from the master")
 
 
 class PreviewPlayerTests(ICTempDirsMixin, TestCase):
@@ -196,6 +308,13 @@ class PreviewPlayerTests(ICTempDirsMixin, TestCase):
         self.assertNotEqual(
             body, Path(film.projection_file().file.path).read_bytes()[:4]
         )
+
+    def test_a_trailer_previews_from_its_only_file(self):
+        item = make_video_item(self.scenario["program"], "Trailer", b"trailer")
+        data = self.client.get(reverse("ic_item_player_data", args=[item.pk])).json()
+        self.assertEqual((data["annotations"], data["subtitleTracks"]), ([], []))
+        response = self.client.get(data["media_url"])
+        self.assertEqual(b"".join(response.streaming_content), b"trailer")
 
     def test_output_page_loads_nothing_from_the_network(self):
         program = self.scenario["program"]
@@ -315,6 +434,19 @@ class SyncAPITests(ICTempDirsMixin, TestCase):
             self.get("ic_sync_projection_file", master.checksum).status_code, 403
         )
 
+    def test_the_booth_gets_a_trailer_only_while_a_program_needs_it(self):
+        item = make_video_item(self.scenario["program"], "Trailer", b"trailer")
+        manifest = self.get("ic_sync_manifest").json()
+        entry = manifest["programs"][0]["items"][-1]
+        self.assertEqual(entry["title"], "Trailer")
+        self.assertIn(entry["master"], [f["xxh64"] for f in manifest["files"]])
+        response = self.get("ic_sync_projection_file", entry["master"])
+        self.assertEqual(b"".join(response.streaming_content), b"trailer")
+        item.delete()
+        self.assertEqual(
+            self.get("ic_sync_projection_file", entry["master"]).status_code, 403
+        )
+
     def report(self, xxh64):
         master = self.scenario["film_item"].projection_file()
         return master, {
@@ -353,7 +485,7 @@ class DashboardTests(ICTempDirsMixin, TestCase):
         )
         page = self.client.get(reverse("ic_manage_dashboard"))
         self.assertContains(page, "Disk full")
-        self.assertContains(page, "have a verified copy of this master yet")
+        self.assertContains(page, "have a verified copy of this file yet")
 
         booth.report = {
             "applied_manifest_hash": build_bundle()[1],

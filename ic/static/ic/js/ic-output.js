@@ -89,6 +89,11 @@ async function load({ item, autoplay = false, startAt = 0 }) {
   state.item = item;
   showIdle(true);
   video.pause();
+  if (item.disc) {
+    // The lockup stays up while the booth's disc player has the projector.
+    state.annotations = [];
+    return;
+  }
   try {
     const response = await fetch(item.player_data_url, { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error(`player data: HTTP ${response.status}`);
