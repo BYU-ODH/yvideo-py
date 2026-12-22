@@ -22,7 +22,7 @@
                 {% endif %}
             </div>
             {% if overlay %}
-                <span id="overlay-owner">Owner: {{ overlay.owner_label }}</span>
+                <span id="overlay-owner">Overlay owner: {{ overlay.owner_label }}</span>
             {% endif %}
             {% if can_edit %}
                 {% include "core/partials/save_status.html" with status_id="annotation-save-status" %}
