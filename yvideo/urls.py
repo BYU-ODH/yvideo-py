@@ -22,10 +22,10 @@ from django.urls import include
 from django.urls import path
 from mozilla_django_oidc.views import OIDCAuthenticationCallbackView
 from mozilla_django_oidc.views import OIDCAuthenticationRequestView
-from mozilla_django_oidc.views import OIDCLogoutView
 
 from core.urls import urlpatterns as core_urlpatterns
 from yvideo.views import dev_quick_login
+from yvideo.views import log_out
 
 # The login + callback views run while the user is still unauthenticated, so
 # they must be exempt from LoginRequiredMiddleware; otherwise it redirects
@@ -44,7 +44,11 @@ oidc_urlpatterns = [
         login_not_required(OIDCAuthenticationRequestView.as_view()),
         name="oidc_authentication_init",
     ),
-    path("logout/", OIDCLogoutView.as_view(), name="oidc_logout"),
+    path(
+        "logout/",
+        log_out,
+        name="oidc_logout",
+    ),
 ]
 
 urlpatterns = core_urlpatterns

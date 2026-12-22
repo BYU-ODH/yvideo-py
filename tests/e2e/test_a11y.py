@@ -272,6 +272,7 @@ FULL_PAGE_VIEWS = {
         f"/video-editor/{d.content_without_overlay.pk}/"
     ),
     "invalid_login": lambda d, everything: "/invalid-login",
+    "logged_out": lambda d, everything: "/logged-out/",
     "request_resource": lambda d, everything: "/resource-intake-request/?q=Grid",
     "resource_access_requests": lambda d, everything: "/resource-access-requests/",
     "approve_resource_intake_request": lambda d, everything: (
@@ -396,6 +397,11 @@ def test_the_playlists_page_states_have_no_a11y_violations(
     page.locator(".sidebar [commandfor='help-and-feedback-dialog']").click()
     page.wait_for_selector("#help-and-feedback-dialog", state="visible")
     assert_no_violations(page, "the help-and-feedback dialog", include=["dialog[open]"])
+    page.keyboard.press("Escape")
+
+    page.locator(".sidebar [commandfor='log-out-dialog']").click()
+    page.wait_for_selector("#log-out-dialog", state="visible")
+    assert_no_violations(page, "the log-out dialog", include=["dialog[open]"])
     page.keyboard.press("Escape")
     page.locator("#sidebar-close").click()
 
@@ -1183,6 +1189,9 @@ UNAUDITED_TEMPLATES = {
         "unreferenced: the subtitle editor renders partials/subtitle_cues.html"
     ),
     "core/partials/search_wrapper.html": "Used as a component, it is already tested",
+    "core/logout_failed.html": (
+        "only shown in reply to a logout POST; same layout as the audited logged_out.html"
+    ),
 }
 
 
@@ -1229,6 +1238,7 @@ AUDITED_TEMPLATES = {
     "core/about.html",
     "core/content_info.html",
     "core/invalid_login.html",
+    "core/logged_out.html",
     "core/player.html",
     "core/playlist_info.html",
     "core/playlists.html",
@@ -1271,6 +1281,7 @@ AUDITED_TEMPLATES = {
     "core/partials/modals/content_delete.html",
     "core/partials/modals/create_from_resource.html",
     "core/partials/modals/help_and_feedback.html",
+    "core/partials/modals/log_out.html",
     "core/partials/modals/playlist_delete.html",
     "core/partials/assign_member_to_playlist_form.html",
     "core/partials/playlist_member_search_results.html",
