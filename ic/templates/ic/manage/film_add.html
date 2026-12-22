@@ -63,8 +63,24 @@
             </summary>
             <form method="post" class="column-flex ic-stacked-form">
                 {% csrf_token %}
-                {% include "ic/manage/partials/fields.html" %}
-
+                {% if form.non_field_errors %}
+                    <div class="intake-approval-alert" role="alert">{{ form.non_field_errors|join:" " }}</div>
+                {% endif %}
+                {% for field in form.film_fields %}
+                    {% include "ic/manage/partials/field.html" %}
+                {% endfor %}
+                <fieldset class="intake-approval-group">
+                    <legend>Content Advisories</legend>
+                    {% for field in form.content_advisory_fields %}
+                        {% include "ic/manage/partials/field.html" %}
+                    {% endfor %}
+                </fieldset>
+                <fieldset class="intake-approval-group">
+                    <legend>Library ownership</legend>
+                    {% for field in form.library_checkout_fields %}
+                        {% include "ic/manage/partials/field.html" %}
+                    {% endfor %}
+                </fieldset>
                 <button type="submit" class="blue-button">Continue to upload</button>
             </form>
         </details>

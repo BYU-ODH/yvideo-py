@@ -4,6 +4,7 @@ from playwright.sync_api import expect
 import pytest
 
 from ic import jobs
+from ic.models import ICProgram
 from ic.models import ICUpload
 from ic.testing import FFMPEG_AVAILABLE
 from ic.testing import make_mp4
@@ -65,3 +66,17 @@ def test_a_film_upload_explains_the_wait(
     upload_button.click()
     expect(page.get_by_text("It may take a while")).to_be_visible()
     expect(page.locator("#ic-films")).to_contain_text("Late Spring")
+
+
+def test_deleting_a_program_asks_first(logged_in_page, live_server, ic_program):
+    page = logged_in_page
+    program = ic_program["program"]
+    page.goto(f"{live_server.url}/ic/manage/programs/{program.pk}/")
+    dialog = page.get_by_role("dialog", name="Delete this program?")
+    page.get_by_role("button", name="Delete program").click()
+    dialog.get_by_role("button", name="No").click()
+    expect(dialog).to_be_hidden()
+    page.get_by_role("button", name="Delete program").click()
+    dialog.get_by_role("button", name="Delete", exact=True).click()
+    page.wait_for_url("**/ic/manage/")
+    assert not ICProgram.objects.filter(pk=program.pk).exists()

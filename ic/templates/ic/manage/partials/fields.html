@@ -3,21 +3,7 @@
 {% endif %}
 {% for field in form %}
     {% if field.name != "acknowledged_compliance" and field.name != "acknowledged_fair_use_limitation" %}
-        <div class="{% if field.widget_type == 'checkbox' %}resource-intake-choice-group{% else %}resource-intake-form-group{% endif %}{% if field.errors %} resource-intake-field-error{% endif %}">
-            {% if field.widget_type == "checkbox" %}
-                {{ field }}
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {% else %}
-                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-                {{ field }}
-            {% endif %}
-            {% if field.help_text %}
-                <span id="{{ field.auto_id }}_helptext" class="ic-muted">{{ field.help_text }}</span>
-            {% endif %}
-            {% if field.errors %}
-                <p id="{{ field.auto_id }}_error" class="resource-intake-error-message">{{ field.errors|join:" " }}</p>
-            {% endif %}
-        </div>
+        {% include "ic/manage/partials/field.html" %}
     {% endif %}
 {% endfor %}
 {% if form.acknowledged_compliance %}

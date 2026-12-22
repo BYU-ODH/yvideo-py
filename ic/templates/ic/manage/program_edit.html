@@ -46,7 +46,7 @@
                                               class="ic-inline-form"
                                               onsubmit="return confirm('Remove {{ row.item.display_title|escapejs }} from this program?');">
                                             {% csrf_token %}
-                                            <button type="submit" class="red-button">Remove</button>
+                                            <button type="submit" class="white-button-with-border">Remove</button>
                                         </form>
                                     </div>
                                 </div>
@@ -180,12 +180,12 @@
 
             <button type="submit" class="blue-button">Save details</button>
         </form>
-        <form method="post"
-              action="{% url 'ic_program_delete' program.pk %}"
-              class="ic-manage-section"
-              onsubmit="return confirm('Delete this program?');">
-            {% csrf_token %}
-            <button type="submit" class="red-button">Delete program</button>
-        </form>
+        <div class="ic-manage-section">
+            <button type="button"
+                    class="red-button"
+                    command="show-modal"
+                    commandfor="ic-program-delete-dialog">Delete program</button>
+        </div>
+        {% include "ic/manage/partials/program_delete.html" with dialog_id="ic-program-delete-dialog" %}
     </section>
 {% endblock %}

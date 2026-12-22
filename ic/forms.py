@@ -45,7 +45,7 @@ class ICProgramItemForm(forms.ModelForm):
 
 
 class ICFilmForm(forms.ModelForm):
-    """A film that isn't in Y-video yet."""
+    """A film that isn't in Y-Video yet."""
 
     imdb_id = forms.CharField(required=False, label="IMDb link or ID (optional)")
 
@@ -62,6 +62,15 @@ class ICFilmForm(forms.ModelForm):
             "name": "Title",
             "name_disambiguator": "Title disambiguator, such as the year or director (optional)",
         }
+
+    def film_fields(self):
+        return [self[name] for name in ("name", "name_disambiguator", "imdb_id")]
+
+    def content_advisory_fields(self):
+        return [self[name] for name in CONTENT_ADVISORY_FIELDS]
+
+    def library_checkout_fields(self):
+        return [self[name] for name in LIBRARY_CHECKOUT_FIELDS]
 
     def clean_imdb_id(self):
         value = self.cleaned_data["imdb_id"]
