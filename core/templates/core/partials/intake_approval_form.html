@@ -165,15 +165,16 @@
             <fieldset class="intake-approval-group">
                 <legend>BYU ownership</legend>
                 <label class="intake-approval-choice">
-                    {{ form.checked_out_from_hbll }}
-                    {{ form.checked_out_from_hbll.label }}
+                    {{ form.owned_by_byu_library }}
+                    {{ form.owned_by_byu_library.label }}
                 </label>
                 <label class="intake-approval-choice">
-                    {{ form.checked_out_from_other_byu_library }}
-                    {{ form.checked_out_from_other_byu_library.label }}
+                    {{ form.owned_by_byu_collection }}
+                    {{ form.owned_by_byu_collection.label }}
                 </label>
+                {{ form.owned_by_byu_collection.errors }}
                 <p class="intake-approval-meta">
-                    Requested: {% if intake_request.checked_out_from_hbll and intake_request.checked_out_from_other_byu_library %}a BYU library and another BYU collection{% elif intake_request.checked_out_from_hbll %}a BYU library{% elif intake_request.checked_out_from_other_byu_library %}another BYU collection{% else %}not BYU-owned{% endif %}.
+                    Requested: {% if intake_request.owned_by_byu_library %}a BYU library{% elif intake_request.owned_by_byu_collection %}another BYU collection{% else %}not BYU-owned{% endif %}.
                     Every instructor can use a BYU-owned resource, so check that the copy does not belong to an individual.
                 </p>
                 <fieldset id="intake-approval-call-number"

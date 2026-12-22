@@ -282,8 +282,8 @@ class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
     )
     list_filter = (
         "status",
-        "checked_out_from_hbll",
-        "checked_out_from_other_byu_library",
+        "owned_by_byu_library",
+        "owned_by_byu_collection",
     )
     search_fields = ("resource_title", "owner__username", "owner__netid")
     autocomplete_fields = ("owner",)
@@ -303,8 +303,8 @@ class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
                     ("audio_language", "audio_language_other"),
                     ("subtitle_language", "subtitle_language_other"),
                     (
-                        "checked_out_from_hbll",
-                        "checked_out_from_other_byu_library",
+                        "owned_by_byu_library",
+                        "owned_by_byu_collection",
                     ),
                     "byu_call_number",
                     (

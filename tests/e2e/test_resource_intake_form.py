@@ -171,8 +171,9 @@ def test_a_collection_name_is_asked_for_only_when_another_collection_owns_the_co
     expect(collection_name).to_be_visible()
     expect(collection_name).to_have_attribute("required", "")
 
-    form.get_by_label("Another BYU collection").uncheck()
+    form.get_by_label("A BYU library").check()
 
+    expect(form.get_by_label("Another BYU collection")).not_to_be_checked()
     expect(collection_name).to_be_hidden()
     expect(collection_name).not_to_have_attribute("required", "")
 
@@ -234,7 +235,9 @@ def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server
         "Draft test film, corrected"
     )
     form.get_by_label("This resource is not listed on IMDb").check()
+    form.get_by_label("Another BYU collection").check()
     form.get_by_label("A BYU library").check()
+    expect(form.get_by_label("Another BYU collection")).not_to_be_checked()
 
     form.get_by_role("button", name="Save progress").click()
 

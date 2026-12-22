@@ -9,6 +9,7 @@ from django.core.files import File
 from .models import BYU_CALL_NUMBER_LABEL
 from .models import BYU_COLLECTION_LABEL
 from .models import BYU_LIBRARY_LABEL
+from .models import ONE_BYU_OWNER_MESSAGE
 from .models import Language
 from .models import Resource
 from .models import ResourceAccess
@@ -107,9 +108,9 @@ CONTENT_ADVISORY_FIELDS = (
     "self_harm_or_suicide",
     "drug_use",
 )
-LIBRARY_CHECKOUT_FIELDS = (
-    "checked_out_from_hbll",
-    "checked_out_from_other_byu_library",
+BYU_OWNERSHIP_FIELDS = (
+    "owned_by_byu_library",
+    "owned_by_byu_collection",
     "byu_call_number",
 )
 # The fields inside each section the approval form can hide.
@@ -120,7 +121,7 @@ SECTION_FIELDS = {
         "new_resource_imdb_id",
         "new_resource_not_in_imdb",
         *CONTENT_ADVISORY_FIELDS,
-        *LIBRARY_CHECKOUT_FIELDS,
+        *BYU_OWNERSHIP_FIELDS,
     ),
     "imdb_id": ("new_resource_imdb_id",),
     "call_number": ("byu_call_number",),
@@ -158,8 +159,8 @@ class ResourceIntakeApprovalForm(forms.Form):
         required=False, label="Self-harm or suicide"
     )
     drug_use = forms.BooleanField(required=False, label="Drug use")
-    checked_out_from_hbll = forms.BooleanField(required=False, label=BYU_LIBRARY_LABEL)
-    checked_out_from_other_byu_library = forms.BooleanField(
+    owned_by_byu_library = forms.BooleanField(required=False, label=BYU_LIBRARY_LABEL)
+    owned_by_byu_collection = forms.BooleanField(
         required=False, label=BYU_COLLECTION_LABEL
     )
     byu_call_number = forms.CharField(max_length=255, label=BYU_CALL_NUMBER_LABEL)
@@ -247,7 +248,7 @@ class ResourceIntakeApprovalForm(forms.Form):
         self.fields[
             "new_resource_name_disambiguator"
         ].initial = intake_request.resource_name_disambiguator
-        for name in (*CONTENT_ADVISORY_FIELDS, *LIBRARY_CHECKOUT_FIELDS):
+        for name in (*CONTENT_ADVISORY_FIELDS, *BYU_OWNERSHIP_FIELDS):
             self.fields[name].initial = getattr(intake_request, name)
         self.content_advisory_fields = [self[name] for name in CONTENT_ADVISORY_FIELDS]
         self.requested_advisories = [
@@ -279,8 +280,8 @@ class ResourceIntakeApprovalForm(forms.Form):
             "new_resource": creating,
             "imdb_id": creating and not self["new_resource_not_in_imdb"].value(),
             "call_number": bool(
-                self["checked_out_from_hbll"].value()
-                or self["checked_out_from_other_byu_library"].value()
+                self["owned_by_byu_library"].value()
+                or self["owned_by_byu_collection"].value()
             ),
             "barcode": not self["new_resource_file_has_no_barcode"].value(),
         }
@@ -369,6 +370,11 @@ class ResourceIntakeApprovalForm(forms.Form):
                 "A resource with this exact name already exists. Add a disambiguator "
                 "such as the release year or director.",
             )
+        if (
+            cleaned_data["owned_by_byu_library"]
+            and cleaned_data["owned_by_byu_collection"]
+        ):
+            self.add_error("owned_by_byu_collection", ONE_BYU_OWNER_MESSAGE)
         if cleaned_data.get("new_resource_not_in_imdb"):
             cleaned_data["resolved_new_resource_imdb_id"] = ""
             return
@@ -491,7 +497,7 @@ class ResourceIntakeApprovalForm(forms.Form):
                 imdb_id=self.cleaned_data["resolved_new_resource_imdb_id"],
                 **{
                     name: self.cleaned_data[name]
-                    for name in (*CONTENT_ADVISORY_FIELDS, *LIBRARY_CHECKOUT_FIELDS)
+                    for name in (*CONTENT_ADVISORY_FIELDS, *BYU_OWNERSHIP_FIELDS)
                 },
             )
 

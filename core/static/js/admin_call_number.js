@@ -1,7 +1,7 @@
 document.addEventListener("DOMContentLoaded", function () {
-  var checkedOutFromHbll = document.querySelector("#id_checked_out_from_hbll");
-  var checkedOutFromOtherByu = document.querySelector(
-    "#id_checked_out_from_other_byu_library"
+  var ownedByLibrary = document.querySelector("#id_owned_by_byu_library");
+  var ownedByCollection = document.querySelector(
+    "#id_owned_by_byu_collection"
   );
   var callNumberRow = document.querySelector(".form-row.field-byu_call_number");
 
@@ -10,17 +10,17 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function syncCallNumberRow() {
-    var isCheckedOut =
-      (checkedOutFromHbll && checkedOutFromHbll.checked) ||
-      (checkedOutFromOtherByu && checkedOutFromOtherByu.checked);
-    callNumberRow.classList.toggle("hidden", !isCheckedOut);
+    var isOwnedByByu =
+      (ownedByLibrary && ownedByLibrary.checked) ||
+      (ownedByCollection && ownedByCollection.checked);
+    callNumberRow.classList.toggle("hidden", !isOwnedByByu);
   }
 
-  if (checkedOutFromHbll) {
-    checkedOutFromHbll.addEventListener("change", syncCallNumberRow);
+  if (ownedByLibrary) {
+    ownedByLibrary.addEventListener("change", syncCallNumberRow);
   }
-  if (checkedOutFromOtherByu) {
-    checkedOutFromOtherByu.addEventListener("change", syncCallNumberRow);
+  if (ownedByCollection) {
+    ownedByCollection.addEventListener("change", syncCallNumberRow);
   }
   syncCallNumberRow();
 });

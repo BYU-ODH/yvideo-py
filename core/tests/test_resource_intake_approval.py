@@ -10,8 +10,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from core.factories import UserFactory
+from core.intake_approval import BYU_OWNERSHIP_FIELDS
 from core.intake_approval import CONTENT_ADVISORY_FIELDS
-from core.intake_approval import LIBRARY_CHECKOUT_FIELDS
 from core.intake_approval import RequestAlreadyProcessed
 from core.intake_approval import ResourceIntakeApprovalForm
 from core.intake_approval import extract_imdb_id
@@ -109,7 +109,7 @@ class ResourceIntakeApprovalTests(TestCase):
             "byu_call_number": intake_request.byu_call_number,
             **{
                 name: "on"
-                for name in (*CONTENT_ADVISORY_FIELDS, *LIBRARY_CHECKOUT_FIELDS[:2])
+                for name in (*CONTENT_ADVISORY_FIELDS, *BYU_OWNERSHIP_FIELDS[:2])
                 if getattr(intake_request, name)
             },
             "new_resource_imdb_id": extract_imdb_id(intake_request.imdb_link),
@@ -699,7 +699,7 @@ class ResourceIntakeApprovalTests(TestCase):
         intake_request = self.create_request(
             resource_title="Library Checkout Film",
             imdb_link="https://www.imdb.com/title/tt1111111/",
-            checked_out_from_hbll=True,
+            owned_by_byu_library=True,
             byu_call_number="PN1997.2 .L53 2010",
         )
 
@@ -710,7 +710,7 @@ class ResourceIntakeApprovalTests(TestCase):
                 resource_to_use="create-resource",
                 new_resource_imdb_id="tt1111111",
                 new_resource_file=self.upload("library-film.mp4"),
-                checked_out_from_hbll="on",
+                owned_by_byu_library="on",
                 byu_call_number="PN1997.2 .L53 2010",
             ),
             follow=True,
@@ -718,9 +718,9 @@ class ResourceIntakeApprovalTests(TestCase):
 
         resource = Resource.objects.get()
         self.assertEqual(resource.byu_call_number, "PN1997.2 .L53 2010")
-        self.assertTrue(resource.checked_out_from_hbll)
+        self.assertTrue(resource.owned_by_byu_library)
 
-    def test_checked_out_from_hbll_requires_byu_call_number(self):
+    def test_owned_by_byu_library_requires_byu_call_number(self):
         intake_request = self.create_request(
             resource_title="Library Checkout Film",
             imdb_link="https://www.imdb.com/title/tt1111111/",
@@ -733,11 +733,31 @@ class ResourceIntakeApprovalTests(TestCase):
                 resource_to_use="create-resource",
                 new_resource_imdb_id="tt1111111",
                 new_resource_file=self.upload("library-film.mp4"),
-                checked_out_from_hbll="on",
+                owned_by_byu_library="on",
             ),
         )
 
         self.assertContains(response, "This field is required.")
+        self.assertFalse(Resource.objects.exists())
+
+    def test_a_resource_cannot_have_two_byu_owners(self):
+        intake_request = self.create_request()
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                new_resource_file=self.upload("new.mp4"),
+                owned_by_byu_library="on",
+                owned_by_byu_collection="on",
+                byu_call_number="Russian Dept collection",
+            ),
+        )
+
+        self.assertContains(
+            response, "Choose either a BYU library or another BYU collection."
+        )
         self.assertFalse(Resource.objects.exists())
 
     def test_staff_corrections_go_to_the_resource_not_the_request(self):
@@ -771,7 +791,7 @@ class ResourceIntakeApprovalTests(TestCase):
 
     def test_page_shows_what_the_instructor_requested(self):
         intake_request = self.create_request(
-            checked_out_from_hbll=True,
+            owned_by_byu_library=True,
             byu_call_number="PN1997.2 .G73 2014",
             drug_use=True,
         )

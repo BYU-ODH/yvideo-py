@@ -128,7 +128,7 @@ class ContentAdminTests(TestCase):
         content = ContentFactory(playlist=self.playlist)
         library_file = ResourceFileFactory(
             resource=ResourceFactory(
-                checked_out_from_hbll=True, byu_call_number="PN1997 .A1"
+                owned_by_byu_library=True, byu_call_number="PN1997 .A1"
             )
         )
 
@@ -297,22 +297,35 @@ class IntakeRequestTests(TestCase):
         )
 
     def test_a_library_copy_can_be_requested_before_staff_add_its_call_number(self):
-        self.submit(checked_out_from_hbll="on")
+        self.submit(owned_by_byu_library="on")
 
         self.assertTrue(ResourceIntakeRequest.objects.exists())
 
     def test_a_request_from_another_byu_collection_must_name_it(self):
-        self.submit(checked_out_from_other_byu_library="on")
+        response = self.submit(owned_by_byu_collection="on")
+        self.assertContains(response, "Name the BYU collection.")
         self.assertFalse(ResourceIntakeRequest.objects.exists())
 
         self.submit(
-            checked_out_from_other_byu_library="on",
+            owned_by_byu_collection="on",
             byu_call_number="Russian Dept collection",
         )
         self.assertEqual(
             ResourceIntakeRequest.objects.get().byu_call_number,
             "Russian Dept collection",
         )
+
+    def test_a_request_cannot_claim_two_byu_owners(self):
+        response = self.submit(
+            owned_by_byu_library="on",
+            owned_by_byu_collection="on",
+            byu_call_number="Russian Dept collection",
+        )
+
+        self.assertContains(
+            response, "Choose either a BYU library or another BYU collection."
+        )
+        self.assertFalse(ResourceIntakeRequest.objects.exists())
 
     def test_a_collection_name_left_over_after_unchecking_is_dropped(self):
         self.submit(byu_call_number="Russian Dept collection")

@@ -1,3 +1,5 @@
+import { keepOneByuOwner } from "./utils.js";
+
 // Catch missing required answers before submitting, so a rejected form does not
 // reload the page and lose the user's place.
 const form = document.getElementById("resource-intake-form");
@@ -22,13 +24,16 @@ if (form) {
     select.addEventListener("change", sync);
     sync();
   }
-  const otherCollection = form.elements.checked_out_from_other_byu_library;
+  const otherCollection = form.elements.owned_by_byu_collection;
   const collectionName = form.elements.byu_call_number;
   const syncCollectionName = () => {
     collectionName.closest(groupSelector).hidden = !otherCollection.checked;
     collectionName.required = otherCollection.checked;
   };
-  otherCollection.addEventListener("change", syncCollectionName);
+  form.addEventListener("change", (event) => {
+    keepOneByuOwner(event);
+    syncCollectionName();
+  });
   syncCollectionName();
   form.addEventListener("submit", (event) => {
     const fields = [...form.elements].filter((field) => field.willValidate);

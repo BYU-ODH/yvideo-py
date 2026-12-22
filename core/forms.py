@@ -10,6 +10,7 @@ import requests
 
 from .api import Api
 from .model_utils import apply_byu_records
+from .models import ONE_BYU_OWNER_MESSAGE
 from .models import YEARTERM_VALIDATOR
 from .models import Clip
 from .models import Content
@@ -469,10 +470,14 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
                 cleaned_data[other_name] = ""
         # Staff look up library call numbers, but only the requester can name another
         # collection.
-        if not cleaned_data.get("checked_out_from_other_byu_library"):
+        if not cleaned_data.get("owned_by_byu_collection"):
             cleaned_data["byu_call_number"] = ""
         elif not cleaned_data.get("byu_call_number"):
             self.add_error("byu_call_number", "Name the BYU collection.")
+        if cleaned_data.get("owned_by_byu_library") and cleaned_data.get(
+            "owned_by_byu_collection"
+        ):
+            self.add_error("owned_by_byu_collection", ONE_BYU_OWNER_MESSAGE)
         return cleaned_data
 
     class Meta:

@@ -194,20 +194,22 @@
                                 <div>
                                     <div>
                                         <h4>Who owns this copy?</h4>
-                                        <p>Leave both unchecked if it belongs to you or another individual.</p>
+                                        <p>Choose one, or leave both unchecked if it belongs to you or another individual.</p>
                                         <div class="resource-intake-choice-set">
                                             <div class="resource-intake-choice-group">
-                                                {{ form.checked_out_from_hbll }}
-                                                <label for="{{ form.checked_out_from_hbll.id_for_label }}">{{ form.checked_out_from_hbll.label }}</label>
+                                                {{ form.owned_by_byu_library }}
+                                                <label for="{{ form.owned_by_byu_library.id_for_label }}">{{ form.owned_by_byu_library.label }}</label>
                                             </div>
                                             <div class="resource-intake-choice-group">
-                                                {{ form.checked_out_from_other_byu_library }}
-                                                <label for="{{ form.checked_out_from_other_byu_library.id_for_label }}">{{ form.checked_out_from_other_byu_library.label }}</label>
+                                                {{ form.owned_by_byu_collection }}
+                                                <label for="{{ form.owned_by_byu_collection.id_for_label }}">{{ form.owned_by_byu_collection.label }}</label>
+                                                {{ form.owned_by_byu_collection.errors }}
                                             </div>
                                             <div class="resource-intake-form-group{% if form.byu_call_number.errors %} resource-intake-field-error{% endif %}"
-                                                 {% if not form.checked_out_from_other_byu_library.value %}hidden{% endif %}>
+                                                 {% if not form.owned_by_byu_collection.value %}hidden{% endif %}>
                                                 <label for="{{ form.byu_call_number.id_for_label }}">Collection name, e.g. "Russian Dept collection" <span class="resource-intake-required-marker">*</span></label>
                                                 {{ form.byu_call_number }}
+                                                {{ form.byu_call_number.errors }}
                                             </div>
                                         </div>
                                     </div>

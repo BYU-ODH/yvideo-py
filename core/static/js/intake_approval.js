@@ -1,4 +1,4 @@
-import { displayUserMessage } from "./utils.js";
+import { displayUserMessage, keepOneByuOwner } from "./utils.js";
 
 // Keeps the approval form showing only the parts that apply as the choices change.
 // The server renders the starting state, but the browser may restore earlier answers
@@ -24,7 +24,7 @@ const sync = (form) => {
   const { elements } = form;
   show(
     form.querySelector("#intake-approval-call-number"),
-    elements.checked_out_from_hbll.checked || elements.checked_out_from_other_byu_library.checked,
+    elements.owned_by_byu_library.checked || elements.owned_by_byu_collection.checked,
   );
 
   // A lone "create" choice is sent as a hidden input instead of a radio button.
@@ -37,6 +37,7 @@ const sync = (form) => {
 };
 
 content.addEventListener("change", (event) => {
+  keepOneByuOwner(event);
   sync(event.target.form);
   // An old "Progress saved" would suggest this change was saved too.
   content.querySelector("#intake-approval-save-status").textContent = "";
