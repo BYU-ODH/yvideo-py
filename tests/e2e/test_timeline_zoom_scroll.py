@@ -504,3 +504,46 @@ def test_narrowing_the_window_during_playback_keeps_the_timeline_in_view(
     )
     assert state["playing"], "the video stopped, so this proves nothing"
     assert state["offset"] == pytest.approx(0, abs=1)
+
+
+def test_the_timeline_comes_to_rest_at_the_end_of_the_video(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(2):
+        page.locator("#zoom-in-button").click()
+
+    # Slowly, from just before the timeline runs out, so that it settles while still playing.
+    run = page.evaluate(
+        """async (followPosition) => {
+            const player = window.videoPlayer;
+            const video = player.videoElem;
+            const contents = document.getElementById('tick-marks-container');
+            const view = document.getElementById('timeline-ticks-content');
+            const position = () => view.getBoundingClientRect().left - contents.getBoundingClientRect().left;
+            const nextFrame = () => new Promise(requestAnimationFrame);
+            video.muted = true;
+            player.annotations = [];
+            video.playbackRate = 0.2;
+            const visibleSeconds = video.duration * view.clientWidth
+                / contents.getBoundingClientRect().width;
+            const runsOutAt = video.duration - visibleSeconds * (1 - followPosition);
+            const landed = new Promise((done) => video.addEventListener('seeked', done, {once: true}));
+            player.setCurrentTime(runsOutAt - 0.12);
+            await landed;
+
+            const positions = [];
+            player.play();
+            while (video.currentTime < runsOutAt + 0.6) {
+                await nextFrame();
+                positions.push(position());
+            }
+            player.pause();
+            return {positions, end: view.scrollWidth - view.clientWidth};
+        }""",
+        FOLLOW_POSITION,
+    )
+
+    positions = run["positions"]
+    assert positions[-1] > positions[0], "the timeline never moved"
+    assert positions[-1] == pytest.approx(run["end"], abs=1)
+    assert positions == sorted(positions), "it moved backward"

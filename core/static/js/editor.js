@@ -2318,13 +2318,15 @@ export class Editor {
       if (!totalTimeline || !visibleTimeline) return;
 
       const contentWidth = totalTimeline.getBoundingClientRect().width;
+      const windowWidth = visibleTimeline.getBoundingClientRect().width;
       const duration = this.video.duration;
       this.scrubberBounds = {
         contentWidth,
         pixelsPerSecond: duration > 0 ? contentWidth / duration : 0,
-        windowWidth: visibleTimeline.getBoundingClientRect().width,
+        windowWidth,
         scrollLeft: visibleTimeline.scrollLeft,
-        maxScrollLeft: Math.max(0, visibleTimeline.scrollWidth - visibleTimeline.clientWidth),
+        // Not from scrollWidth, which changes when shiftTimelineContents moves the contents.
+        maxScrollLeft: Math.max(0, Math.floor(contentWidth - windowWidth)),
       };
     }
 
