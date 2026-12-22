@@ -14,7 +14,7 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
     const timestamp = this._formatTime(this.cue.startTime);
 
     cueElement.innerHTML = `
-      <button class="subtitle-cue-seek" aria-label="Seek to ${timestamp}">
+      <button class="subtitle-cue-seek" aria-label="Play from ${timestamp}">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <path d="M4 3l8 5-8 5V3z"/>
         </svg>
@@ -51,8 +51,9 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
 
 
 export class SubtitleSidebar {
-  constructor(videoElem) {
+  constructor(videoElem, onCueSelected) {
     this.videoElem = videoElem;
+    this.onCueSelected = onCueSelected;
     this.visible = false;
     this.cueInstances = [];
     this.isResizing = false;
@@ -277,10 +278,7 @@ export class SubtitleSidebar {
       const cueElement = cueObj.render();
 
       const seekBtn = cueElement.querySelector('.subtitle-cue-seek');
-      seekBtn.addEventListener('click', () => {
-        const seekTime = Math.max(0, cue.startTime - 0.08); // Slightly before cue start for context
-        this.videoElem.currentTime = seekTime;
-      });
+      seekBtn.addEventListener('click', () => this.onCueSelected(cue));
 
       this.sidebarContent.appendChild(cueElement);
     });

@@ -628,18 +628,14 @@ export class AnnotationPlayer {
     this.state.started = true;
   }
 
-  toggleAnnotationBoxMessageAppearance() {
-    this.annotationBox.classList.toggle("annotation-box-showing-message");
-  }
-
   presentMessage(message) {
-    this.toggleAnnotationBoxMessageAppearance();
+    this.annotationBox.classList.add("annotation-box-showing-message");
     this.annotationBox.innerText = message;
     this.messageIsShowing = true;
   }
 
   removeMessage() {
-    this.toggleAnnotationBoxMessageAppearance();
+    this.annotationBox.classList.remove("annotation-box-showing-message");
     this.annotationBox.innerText = "";
     this.messageIsShowing = false;
   }
@@ -658,9 +654,6 @@ export class AnnotationPlayer {
 
   togglePlayPause() {
     if (this.videoElem.paused) {
-      if (this.messageIsShowing) {
-        this.removeMessage();
-      }
       this.play();
     } else {
       this.pause();
@@ -707,6 +700,25 @@ export class AnnotationPlayer {
 
   setCurrentTime(time) {
     this.skipTo(time);
+  }
+
+  playFromCue(cue) {
+    if (this._getClipsOnlyBoundary(cue.startTime) !== null) {
+      this._flashClipRestrictionWarning();
+      return;
+    }
+
+    const clip = this.clips?.[this.activeClipIndex];
+    if (clip && cue.startTime >= clip.end) {
+      this.setActiveClip('off');
+    }
+
+    let time = Math.max(0, cue.startTime - 0.08); // Slightly before cue start for context
+    if (this._getClipsOnlyBoundary(time) !== null) {
+      time = cue.startTime;
+    }
+    this.videoElem.currentTime = time;
+    this.play();
   }
 
   isPaused() {
@@ -1200,7 +1212,8 @@ export class AnnotationPlayer {
 
     const ranges = this.clips.map(clip => [parseFloat(clip.start), parseFloat(clip.end)]);
 
-    if (ranges.some(([start, end]) => time >= start && time < end)) return null; // already inside a clip
+    // Browsers can report a time very slightly before the one they were asked to seek to.
+    if (ranges.some(([start, end]) => time >= start - 0.001 && time < end)) return null; // already inside a clip
 
     // A clip's end is exclusive, so landing exactly on one wouldn't count as
     // "inside" it - nudge just inside instead.
@@ -1515,7 +1528,7 @@ export class AnnotationPlayer {
       }
 
       if (this._enableSubtitleSidebar && !this.subtitleSidebar) {
-        this.subtitleSidebar = new SubtitleSidebar(this.videoElem);
+        this.subtitleSidebar = new SubtitleSidebar(this.videoElem, (cue) => this.playFromCue(cue));
       }
 
       this._conditionallyUpdateControlsIconVisibility();
@@ -1796,6 +1809,10 @@ export class AnnotationPlayer {
       this.paused = false;
       this.state.playing = true;
       this.state.started = true;
+
+      if (this.messageIsShowing) {
+        this.removeMessage();
+      }
 
       if (this.controls.playPauseBtn) {
         this.controls.playPauseBtn.classList.add('playing');
