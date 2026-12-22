@@ -159,3 +159,34 @@ def test_video_can_be_played_by_a_spoofed_non_admin_user(
     )
 
     _assert_video_plays(page, console_errors)
+
+
+def test_subtitle_sidebar_button_plays_from_its_cue(page, open_player):
+    open_player()
+    page.wait_for_function("() => window.videoPlayer.subtitleTracksReady === true")
+    page.evaluate(
+        """() => {
+            const player = window.videoPlayer;
+            player.videoElem.muted = true;
+            player.loadData({
+                annotations: [
+                    { id: 1, type: 'pause', start: 1, end: 1, message: 'Think about this' },
+                ],
+                subtitles: [{
+                    id: 1, name: 'English', srclang: 'en', default: true,
+                    vtt: 'WEBVTT\\n\\n00:00:03.000 --> 00:00:05.000\\nThird second\\n',
+                }],
+            });
+            player.setCurrentTime(1);
+        }"""
+    )
+    message = page.get_by_text("Think about this")
+    expect(message).to_be_visible()
+
+    page.locator(".subtitle-sidebar-btn").click()
+    page.get_by_role("button", name="Play from 0:03").click()
+
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 3.3", timeout=5000
+    )
+    expect(message).to_be_hidden()

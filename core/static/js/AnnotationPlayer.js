@@ -657,9 +657,6 @@ export class AnnotationPlayer {
 
   togglePlayPause() {
     if (this.videoElem.paused) {
-      if (this.messageIsShowing) {
-        this.removeMessage();
-      }
       this.play();
     } else {
       this.pause();
@@ -1788,6 +1785,10 @@ export class AnnotationPlayer {
       this.paused = false;
       this.state.playing = true;
       this.state.started = true;
+
+      if (this.messageIsShowing) {
+        this.removeMessage();
+      }
 
       if (this.controls.playPauseBtn) {
         this.controls.playPauseBtn.classList.add('playing');
