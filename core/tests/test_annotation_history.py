@@ -32,9 +32,7 @@ class AnnotationHistoryModelTests(TestCase):
             SkipAnnotation.objects.create(track=self.track, description="skip"),
             MuteAnnotation.objects.create(track=self.track, description="mute"),
             BlankAnnotation.objects.create(track=self.track, description="blank"),
-            PauseAnnotation.objects.create(
-                track=self.track, description="pause", message="Consider this"
-            ),
+            PauseAnnotation.objects.create(track=self.track, description="pause"),
             CommentAnnotation.objects.create(
                 track=self.track,
                 description="comment",

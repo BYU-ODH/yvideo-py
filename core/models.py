@@ -1804,22 +1804,9 @@ class PauseAnnotation(BaseAnnotation):
     class Meta(BaseAnnotation.Meta):
         verbose_name = "pause item"
 
-    message = models.CharField(max_length=255, blank=True, default="")
-
     def save(self, *args, **kwargs):
         self.end_time = self.start_time
         super().save(*args, **kwargs)
-
-    def to_player_json(self):
-        data = super().to_player_json()
-        data["message"] = self.message
-        return data
-
-    @classmethod
-    def from_import(cls, imported_data, track):
-        return super().from_import(
-            imported_data, track, message=imported_data.get("message", "")
-        )
 
 
 FONT_COLOR_PRESETS = [

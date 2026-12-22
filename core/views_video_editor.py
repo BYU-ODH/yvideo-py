@@ -905,9 +905,6 @@ def update_annotation(request, content, annotation_type, annotation_id):
                 return HttpResponseBadRequest("end_time cannot precede start_time")
             fields_to_update["end_time"] = end_time
 
-        if (annotation_type == "pause") and "message" in json_data:
-            fields_to_update["message"] = json_data["message"]
-
         if annotation_type == "comment":
             if "text" in json_data:
                 fields_to_update["text"] = json_data["text"]

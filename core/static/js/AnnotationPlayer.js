@@ -432,7 +432,6 @@ export class AnnotationPlayer {
         start: anno.start,
         end: anno.end,
         type: anno.type,
-        message: anno.message || "",
         details: anno.details || {},
         positions: anno.positions || [],
         id: anno.id,
@@ -801,12 +800,7 @@ export class AnnotationPlayer {
             } else if (!this.currently.pausing.has(i)) {
               // Once per visit, so that pressing play here resumes the video.
               this.currently.pausing.add(i);
-              if (a["message"]) {
-                this.pause(a["message"]);
-              }
-              else {
-                this.pause();
-              }
+              this.pause();
             }
           }
           break;

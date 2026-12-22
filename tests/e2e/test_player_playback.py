@@ -116,7 +116,7 @@ def _play_past_a_pause_with_slow_frames(page, start_time, extra_annotations=()):
             video.muted = true;
             player.annotations = [
                 ...extraAnnotations,
-                { id: 1, type: 'pause', start: 2, end: 2, message: 'Discuss.' },
+                { id: 1, type: 'pause', start: 2, end: 2 },
             ];
             const seeked = new Promise((resolve) =>
                 video.addEventListener('seeked', resolve, { once: true }));
@@ -134,7 +134,7 @@ def test_a_pause_stops_the_video_when_frames_are_slow(page, open_player):
     for start_time in (1.5, 1.53, 1.56, 1.59):
         _play_past_a_pause_with_slow_frames(page, start_time)
         page.wait_for_function(
-            "() => window.videoPlayer.messageIsShowing", timeout=3000
+            "() => window.videoPlayer.videoElem.paused", timeout=3000
         )
         assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") < 2.5
 
@@ -153,7 +153,7 @@ def test_skipping_over_a_pause_does_not_stop_the_video(page, open_player):
     page.wait_for_function(
         "() => window.videoPlayer.videoElem.currentTime > 2.8", timeout=5000
     )
-    assert not page.evaluate("() => window.videoPlayer.messageIsShowing")
+    assert not page.evaluate("() => window.videoPlayer.videoElem.paused")
 
 
 def test_player_time_indicator_includes_hundredths(page, open_player):
@@ -221,54 +221,17 @@ def test_subtitle_sidebar_button_plays_from_its_cue(page, open_player):
             const player = window.videoPlayer;
             player.videoElem.muted = true;
             player.loadData({
-                annotations: [
-                    { id: 1, type: 'pause', start: 1, end: 1, message: 'Think about this' },
-                ],
+                annotations: [],
                 subtitles: [{
                     id: 1, name: 'English', srclang: 'en', default: true,
                     vtt: 'WEBVTT\\n\\n00:00:03.000 --> 00:00:05.000\\nThird second\\n',
                 }],
             });
-            player.setCurrentTime(1);
         }"""
     )
-    message = page.get_by_text("Think about this")
-    expect(message).to_be_visible()
-
     page.locator(".subtitle-sidebar-btn").click()
     page.get_by_role("button", name="Play from 0:03").click()
 
     page.wait_for_function(
         "() => window.videoPlayer.videoElem.currentTime > 3.3", timeout=5000
     )
-    expect(message).to_be_hidden()
-
-
-def test_pause_message_shown_twice_does_not_cover_the_playing_video(page, open_player):
-    open_player()
-    page.evaluate(
-        """() => {
-            const player = window.videoPlayer;
-            player.videoElem.muted = true;
-            player.loadData({
-                annotations: [
-                    { id: 1, type: 'pause', start: 1, end: 1, message: 'Think about this' },
-                ],
-            });
-            player.setCurrentTime(1);
-        }"""
-    )
-    message = page.get_by_text("Think about this")
-    expect(message).to_be_visible()
-    message_box = page.locator(".annotation-box-showing-message")
-    expect(message_box).to_have_count(1)
-
-    page.keyboard.press("ArrowRight")
-    page.wait_for_function("() => window.videoPlayer.state.currentTime > 1.05")
-    page.keyboard.press("ArrowLeft")
-    page.wait_for_function("() => window.videoPlayer.state.currentTime < 1.05")
-    expect(message_box).to_have_text("Think about this")
-
-    page.locator(".play-pause-btn").click()
-    page.wait_for_function("() => window.videoPlayer.videoElem.currentTime > 1.3")
-    expect(message_box).to_have_count(0)
