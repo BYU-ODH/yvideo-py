@@ -112,7 +112,7 @@ class SubtitleSharingTests(TestCase):
 
     def test_an_instructor_without_resource_access_cannot_add_a_track(self):
         private_resource = ResourceFactory(
-            checked_out_from_hbll=False, checked_out_from_other_byu_library=False
+            owned_by_byu_library=False, owned_by_byu_collection=False
         )
         ResourceAccessFactory(user=self.owner, resource=private_resource)
         private_track = SubtitleFactory(resource=private_resource, owner=self.owner)
