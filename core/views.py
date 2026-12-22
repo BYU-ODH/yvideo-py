@@ -1775,8 +1775,7 @@ def request_resource(request):
                 "Your resource request has been submitted. Please bring your VHS, "
                 "DVD, Blu-ray, or other physical copy of this resource to the "
                 "Humanities Learning Commons (HLC) in 1141 JFSB so we can begin "
-                "processing it. If the physical copy is from the library, please "
-                "bring us the library copy.",
+                "processing it. If BYU owns the copy, please bring us that copy.",
             )
             params = {"playlist_id": playlist_id} if playlist_id else None
             return redirect(reverse("request_resource", query=params))

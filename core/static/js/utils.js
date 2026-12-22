@@ -385,3 +385,12 @@ export function setupMultiOptionMenu(menuOptionComponentWrapper) {
     menuOpenButtonEl.setAttribute("aria-expanded", "true");
   });
 }
+
+// BYU owns a copy either through a library or through another collection, so
+// checking one box unchecks the other.
+export function keepOneByuOwner({ target }) {
+  const { owned_by_byu_library: library, owned_by_byu_collection: collection } = target.form.elements;
+  if (target.checked && (target === library || target === collection)) {
+    (target === library ? collection : library).checked = false;
+  }
+}

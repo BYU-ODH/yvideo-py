@@ -1,3 +1,5 @@
+import re
+
 from playwright.sync_api import expect
 import pytest
 
@@ -198,3 +200,67 @@ def test_no_clips_notice_stays_readable_when_the_viewer_seeks(page, open_player)
             notice.evaluate("(el) => getComputedStyle(el).backgroundColor")
             == "rgb(0, 0, 0)"
         )
+
+
+def _open_sidebar_with_cue_at(page, seconds):
+    page.wait_for_function("() => window.videoPlayer.subtitleTracksReady === true")
+    page.evaluate(
+        """(seconds) => {
+            const player = window.videoPlayer;
+            player.videoElem.muted = true;
+            const time = (s) => `00:00:${s.toFixed(3).padStart(6, '0')}`;
+            player.loadData({
+                annotations: [],
+                subtitles: [{
+                    id: 1, name: 'English', srclang: 'en', default: true,
+                    vtt: `WEBVTT\n\n${time(seconds)} --> ${time(seconds + 1)}\nA line\n`,
+                }],
+            });
+        }""",
+        seconds,
+    )
+    page.locator(".subtitle-sidebar-btn").click()
+
+
+def test_sidebar_cue_at_the_end_of_the_selected_clip_deselects_it_and_plays(
+    page, open_player
+):
+    open_player()
+    _open_sidebar_with_cue_at(page, 18)
+    page.locator(".clips-btn").click()
+    page.locator('.clip-option[data-clip="0"]').click()
+    selected_clip = page.locator(".clip-on-scrubber.active")
+    expect(selected_clip).to_have_count(1)
+
+    page.get_by_role("button", name="Play from 0:18").click()
+
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 18.3", timeout=5000
+    )
+    expect(selected_clip).to_have_count(0)
+
+
+def test_clips_only_sidebar_cue_at_the_start_of_a_clip_plays(page, open_player):
+    open_player(_enable_clips_only_on_birds_overview())
+    _open_sidebar_with_cue_at(page, 2.5)
+
+    page.get_by_role("button", name="Play from 0:02").click()
+
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 2.8", timeout=5000
+    )
+
+
+def test_clips_only_sidebar_cue_outside_every_clip_flashes_without_moving(
+    page, open_player
+):
+    open_player(_enable_clips_only_on_birds_overview())
+    _open_sidebar_with_cue_at(page, 1)
+    page.evaluate("() => window.videoPlayer.setCurrentTime(10)")
+
+    page.get_by_role("button", name="Play from 0:01").click()
+
+    expect(page.locator(".clips-btn")).to_have_class(
+        re.compile("clip-restriction-flash")
+    )
+    assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") == 10

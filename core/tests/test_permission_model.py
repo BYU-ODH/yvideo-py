@@ -220,7 +220,7 @@ class ResourceAccessTests(TestCase):
         ResourceAccessFactory(user=self.instructor, resource=self.granted_resource)
         self.ungranted_resource = ResourceFactory()
         self.library_resource = ResourceFactory(
-            checked_out_from_hbll=True, byu_call_number="PN1997 .G73 2014"
+            owned_by_byu_library=True, byu_call_number="PN1997 .G73 2014"
         )
         self.youtube_resource = get_or_create_youtube_resource("abcdefghijk", "other")
 
@@ -231,12 +231,13 @@ class ResourceAccessTests(TestCase):
         self.assertFalse(self.instructor.can_access_resource(self.ungranted_resource))
 
     def test_every_instructor_reaches_a_byu_library_resource(self):
-        self.assertTrue(self.library_resource.belongs_to_byu_library)
+        self.assertTrue(self.library_resource.is_owned_by_byu)
         self.assertTrue(self.instructor.can_access_resource(self.library_resource))
 
-    def test_other_byu_library_counts_too(self):
+    def test_another_byu_collection_counts_too(self):
         other = ResourceFactory(
-            checked_out_from_other_byu_library=True, byu_call_number="PN1997 .G73 2014"
+            owned_by_byu_collection=True,
+            byu_call_number="Russian Dept collection",
         )
 
         self.assertTrue(self.instructor.can_access_resource(other))

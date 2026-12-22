@@ -117,6 +117,7 @@ export class AnnotationPlayer {
     this.mouseTimer = null;
     this.controlsTimeout = null;
     this.timeCache = 0;
+    this.lastFrameTime = null; // Null after a seek, when no playback led up to the current time
     this.isDragging = false;
     this.wasPlayingBeforeDrag = false;
     this.draggingRAF = null; // Track requestAnimationFrame for dragging
@@ -652,9 +653,6 @@ export class AnnotationPlayer {
 
   togglePlayPause() {
     if (this.videoElem.paused) {
-      if (this.messageIsShowing) {
-        this.removeMessage();
-      }
       this.play();
     } else {
       this.pause();
@@ -703,6 +701,25 @@ export class AnnotationPlayer {
     this.skipTo(time);
   }
 
+  playFromCue(cue) {
+    if (this._getClipsOnlyBoundary(cue.startTime) !== null) {
+      this._flashClipRestrictionWarning();
+      return;
+    }
+
+    const clip = this.clips?.[this.activeClipIndex];
+    if (clip && cue.startTime >= clip.end) {
+      this.setActiveClip('off');
+    }
+
+    let time = Math.max(0, cue.startTime - 0.08); // Slightly before cue start for context
+    if (this._getClipsOnlyBoundary(time) !== null) {
+      time = cue.startTime;
+    }
+    this.videoElem.currentTime = time;
+    this.play();
+  }
+
   isPaused() {
     return this.videoElem.paused;
   }
@@ -716,6 +733,8 @@ export class AnnotationPlayer {
   applyAnnotations() {
     if (!this.annotations) return;
     let time = this.videoElem.currentTime;
+    const previousTime = this.lastFrameTime;
+    this.lastFrameTime = this.videoElem.seeking ? null : time;
     this.timeCache = time;
     this.state.currentTime = time;
 
@@ -772,7 +791,11 @@ export class AnnotationPlayer {
               startRange = 0;
             }
             let endRange = aStart + pauseRange;
-            if (time < startRange || time > endRange) {
+            // Slow frames can step right over the range. The one-second limit ignores the
+            // jump after a background tab, where frames stop but the video plays on.
+            const steppedOver = previousTime !== null && previousTime < aStart
+              && time > endRange && time - previousTime < 1;
+            if ((time < startRange || time > endRange) && !steppedOver) {
               this.currently.pausing.delete(i);
             } else if (!this.currently.pausing.has(i)) {
               // Once per visit, so that pressing play here resumes the video.
@@ -1183,7 +1206,8 @@ export class AnnotationPlayer {
 
     const ranges = this.clips.map(clip => [parseFloat(clip.start), parseFloat(clip.end)]);
 
-    if (ranges.some(([start, end]) => time >= start && time < end)) return null; // already inside a clip
+    // Browsers can report a time very slightly before the one they were asked to seek to.
+    if (ranges.some(([start, end]) => time >= start - 0.001 && time < end)) return null; // already inside a clip
 
     // A clip's end is exclusive, so landing exactly on one wouldn't count as
     // "inside" it - nudge just inside instead.
@@ -1498,7 +1522,7 @@ export class AnnotationPlayer {
       }
 
       if (this._enableSubtitleSidebar && !this.subtitleSidebar) {
-        this.subtitleSidebar = new SubtitleSidebar(this.videoElem);
+        this.subtitleSidebar = new SubtitleSidebar(this.videoElem, (cue) => this.playFromCue(cue));
       }
 
       this._conditionallyUpdateControlsIconVisibility();
@@ -1769,6 +1793,7 @@ export class AnnotationPlayer {
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
+    this.videoElem.addEventListener('seeking', () => { this.lastFrameTime = null; });
     this.videoElem.addEventListener('seeked', () => {
       if (this.videoElem.paused) this.applyAnnotations();
     });
@@ -1778,6 +1803,10 @@ export class AnnotationPlayer {
       this.paused = false;
       this.state.playing = true;
       this.state.started = true;
+
+      if (this.messageIsShowing) {
+        this.removeMessage();
+      }
 
       if (this.controls.playPauseBtn) {
         this.controls.playPauseBtn.classList.add('playing');

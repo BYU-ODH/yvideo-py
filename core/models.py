@@ -99,6 +99,24 @@ def acknowledgements_constraint(model_name):
     )
 
 
+BYU_LIBRARY_LABEL = "A BYU library (has a call number)"
+BYU_COLLECTION_LABEL = (
+    "Another BYU collection (owned by a department, college, center, or other BYU "
+    "unit, not by an individual)"
+)
+BYU_CALL_NUMBER_LABEL = "Call number or collection name"
+ONE_BYU_OWNER_MESSAGE = "Choose either a BYU library or another BYU collection."
+
+
+def one_byu_owner_constraint(model_name):
+    return models.CheckConstraint(
+        condition=models.Q(owned_by_byu_library=False)
+        | models.Q(owned_by_byu_collection=False),
+        name=f"{model_name}_one_byu_owner",
+        violation_error_message=ONE_BYU_OWNER_MESSAGE,
+    )
+
+
 class ReviewedRequest(models.Model):
     """A request that HLC staff approve or deny.
 
@@ -146,16 +164,17 @@ class Resource(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(
-                    checked_out_from_hbll=False,
-                    checked_out_from_other_byu_library=False,
+                    owned_by_byu_library=False,
+                    owned_by_byu_collection=False,
                 )
                 | ~models.Q(byu_call_number=""),
                 name="resource_call_number_required",
                 violation_error_message=(
-                    "A BYU call number is required when checked out from HBLL or "
-                    "another BYU library."
+                    "A call number or collection name is required when BYU owns "
+                    "the copy."
                 ),
             ),
+            one_byu_owner_constraint("resource"),
         ]
 
     name = models.CharField(max_length=255)
@@ -179,20 +198,21 @@ class Resource(models.Model):
     self_harm_or_suicide = models.BooleanField(default=False)
     drug_use = models.BooleanField(default=False)
 
-    # Library ownership
-    checked_out_from_hbll = models.BooleanField(
-        default=False, verbose_name="Checked out from HBLL"
+    # BYU ownership
+    owned_by_byu_library = models.BooleanField(
+        default=False, verbose_name=BYU_LIBRARY_LABEL
     )
-    checked_out_from_other_byu_library = models.BooleanField(
-        default=False, verbose_name="Checked out from other BYU Library"
+    owned_by_byu_collection = models.BooleanField(
+        default=False, verbose_name=BYU_COLLECTION_LABEL
     )
     byu_call_number = models.CharField(
         max_length=255,
         blank=True,
-        verbose_name="BYU call number",
+        verbose_name=BYU_CALL_NUMBER_LABEL,
         help_text=(
-            "BYU library call number. Required when checked out from HBLL or "
-            "another BYU library."
+            "The call number of a BYU library copy, or the name of another BYU "
+            'collection, e.g. "Russian Dept collection". Required when BYU owns '
+            "the copy."
         ),
     )
 
@@ -209,14 +229,14 @@ class Resource(models.Model):
         return None
 
     @property
-    def belongs_to_byu_library(self):
+    def is_owned_by_byu(self):
         """Every instructor may reach a resource BYU itself holds a copy of."""
-        return self.checked_out_from_hbll or self.checked_out_from_other_byu_library
+        return self.owned_by_byu_library or self.owned_by_byu_collection
 
     @property
     def is_open_to_instructors(self):
         """Library copies, and YouTube videos so instructors can share overlays on them."""
-        return self.belongs_to_byu_library or bool(youtube_video_id_for_resource(self))
+        return self.is_owned_by_byu or bool(youtube_video_id_for_resource(self))
 
     def normalize_text_fields(self):
         for field in self._meta.fields:
@@ -422,8 +442,8 @@ class User(AbstractUser):
         visible = granted | inherited
         if self.is_instructor:
             visible |= (
-                models.Q(checked_out_from_hbll=True)
-                | models.Q(checked_out_from_other_byu_library=True)
+                models.Q(owned_by_byu_library=True)
+                | models.Q(owned_by_byu_collection=True)
                 | models.Q(imdb_id__startswith=YOUTUBE_RESOURCE_ID_PREFIX)
             )
         return Resource.objects.filter(visible).distinct()
@@ -2515,6 +2535,7 @@ class ResourceIntakeRequest(ReviewedRequest):
                 ),
             ),
             acknowledgements_constraint("resource_intake_request"),
+            one_byu_owner_constraint("resource_intake_request"),
         ]
 
     owner = models.ForeignKey(
@@ -2566,17 +2587,22 @@ class ResourceIntakeRequest(ReviewedRequest):
         help_text="Subtitle language that isn't in the list.",
     )
 
-    # Checkout information
-    checked_out_from_hbll = models.BooleanField(default=False)
-    checked_out_from_other_byu_library = models.BooleanField(default=False)
+    # BYU ownership
+    owned_by_byu_library = models.BooleanField(
+        default=False, verbose_name=BYU_LIBRARY_LABEL
+    )
+    owned_by_byu_collection = models.BooleanField(
+        default=False, verbose_name=BYU_COLLECTION_LABEL
+    )
     byu_call_number = models.CharField(
         max_length=255,
         blank=True,
         default="",
-        verbose_name="BYU call number",
+        verbose_name=BYU_CALL_NUMBER_LABEL,
         help_text=(
-            "BYU library call number. Required when checked out from HBLL or "
-            "another BYU library."
+            "The call number of a BYU library copy, or the name of another BYU "
+            'collection, e.g. "Russian Dept collection". Required when BYU owns '
+            "the copy."
         ),
     )
 

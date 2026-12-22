@@ -104,6 +104,58 @@ def test_play_resumes_from_the_exact_start_of_a_pause(page, open_player):
     assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") < 2.3
 
 
+def _play_past_a_pause_with_slow_frames(page, start_time, extra_annotations=()):
+    """Play over a pause at 2 seconds while the browser paints every 100 ms."""
+    page.evaluate(
+        """async ([startTime, extraAnnotations]) => {
+            window.requestAnimationFrame = (callback) =>
+                setTimeout(() => callback(performance.now()), 100);
+            window.cancelAnimationFrame = clearTimeout;
+            const player = window.videoPlayer;
+            const video = player.videoElem;
+            video.muted = true;
+            player.annotations = [
+                ...extraAnnotations,
+                { id: 1, type: 'pause', start: 2, end: 2 },
+            ];
+            const seeked = new Promise((resolve) =>
+                video.addEventListener('seeked', resolve, { once: true }));
+            video.currentTime = startTime;
+            await seeked;
+            await video.play();
+        }""",
+        [start_time, list(extra_annotations)],
+    )
+
+
+def test_a_pause_stops_the_video_when_frames_are_slow(page, open_player):
+    open_player()
+    # Several approaches, because a slow frame can land on the pause by luck.
+    for start_time in (1.5, 1.53, 1.56, 1.59):
+        _play_past_a_pause_with_slow_frames(page, start_time)
+        page.wait_for_function(
+            "() => window.videoPlayer.videoElem.paused", timeout=3000
+        )
+        assert page.evaluate("() => window.videoPlayer.videoElem.currentTime") < 2.5
+
+        page.locator(".play-pause-btn").click()
+        page.wait_for_function(
+            "() => window.videoPlayer.videoElem.currentTime > 2.7", timeout=5000
+        )
+        page.evaluate("() => window.videoPlayer.pause()")
+
+
+def test_skipping_over_a_pause_does_not_stop_the_video(page, open_player):
+    open_player()
+    _play_past_a_pause_with_slow_frames(
+        page, 1.3, [{"id": 2, "type": "skip", "start": 1.6, "end": 2.4}]
+    )
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 2.8", timeout=5000
+    )
+    assert not page.evaluate("() => window.videoPlayer.videoElem.paused")
+
+
 def test_player_time_indicator_includes_hundredths(page, open_player):
     open_player()
 
@@ -159,3 +211,27 @@ def test_video_can_be_played_by_a_spoofed_non_admin_user(
     )
 
     _assert_video_plays(page, console_errors)
+
+
+def test_subtitle_sidebar_button_plays_from_its_cue(page, open_player):
+    open_player()
+    page.wait_for_function("() => window.videoPlayer.subtitleTracksReady === true")
+    page.evaluate(
+        """() => {
+            const player = window.videoPlayer;
+            player.videoElem.muted = true;
+            player.loadData({
+                annotations: [],
+                subtitles: [{
+                    id: 1, name: 'English', srclang: 'en', default: true,
+                    vtt: 'WEBVTT\\n\\n00:00:03.000 --> 00:00:05.000\\nThird second\\n',
+                }],
+            });
+        }"""
+    )
+    page.locator(".subtitle-sidebar-btn").click()
+    page.get_by_role("button", name="Play from 0:03").click()
+
+    page.wait_for_function(
+        "() => window.videoPlayer.videoElem.currentTime > 3.3", timeout=5000
+    )
