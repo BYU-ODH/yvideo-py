@@ -22,19 +22,24 @@ class ICProgramForm(forms.ModelForm):
             "end_date": forms.DateInput(attrs={"type": "date"}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
+        labels = {"notes": "Notes (optional)"}
 
 
 class ICProgramItemForm(forms.ModelForm):
     class Meta:
         model = ICProgramItem
         fields = ["title", "mode", "auto_advance", "subtitles", "timing_verified"]
+        labels = {
+            "mode": "Playback",
+            "auto_advance": "Start the next item when this one ends",
+        }
+        help_texts = {"title": "", "auto_advance": ""}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.video_id:
             del self.fields["subtitles"], self.fields["timing_verified"]
             self.fields["title"].required = True
-            self.fields["title"].help_text = ""
         else:
             del self.fields["title"]
 
@@ -93,12 +98,14 @@ class ICAddToPlaylistForm(LegalComplianceForm):
 
 class ICFilmUploadForm(ICAddToPlaylistForm):
     audio_language = forms.ModelChoiceField(
-        queryset=Language.objects.all(), required=False
+        queryset=Language.objects.all(),
+        required=False,
+        label="Audio language (optional)",
     )
     burned_in_subtitles_language = forms.ModelChoiceField(
         queryset=Language.objects.all(),
         required=False,
-        label="Burned-in subtitle language",
+        label="Burned-in subtitle language (optional)",
     )
 
     field_order = ["playlist", "audio_language", "burned_in_subtitles_language"]

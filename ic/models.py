@@ -93,8 +93,9 @@ class ICProgram(models.Model):
 class ICVideo(models.Model):
     """A slideshow or trailer: a file for the booth, with no Resource or Content.
 
-    Production keeps the bytes until settings.IC_VIDEO_RETENTION_DAYS after its last
-    program ends (jobs.cleanup_videos), both for the booth to fetch and for the preview.
+    Production keeps the bytes, for the booth to fetch and for the preview, until
+    settings.IC_VIDEO_RETENTION_DAYS after its last program ends, or UNUSED_VIDEO_GRACE
+    after it's removed from every program (jobs.cleanup_videos).
     """
 
     file = models.FileField(storage=resource_file_storage, max_length=255)

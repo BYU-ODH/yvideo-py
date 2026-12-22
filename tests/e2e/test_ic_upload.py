@@ -28,7 +28,7 @@ def test_an_uploaded_trailer_appears_in_its_program(
     page.get_by_role("button", name="Upload", exact=True).click()
     expect(page.locator("#ic-uploads")).to_contain_text("being checked")
     # Polling for the check's outcome leaves a title that's being typed alone.
-    title = page.get_by_label("Title:", exact=True).first
+    title = page.get_by_label("Title", exact=True).first
     title.select_text()
     title.press_sequentially("Half a ti")
     with page.expect_response(lambda r: "/ic/manage/programs/" in r.url):
@@ -40,8 +40,8 @@ def test_an_uploaded_trailer_appears_in_its_program(
     page.get_by_role("link", name="Show the updated program").click(timeout=10000)
     item = page.locator(".ic-item", has_text="Next month's trailer")
     # A blank title is explained rather than quietly not saved.
-    item.get_by_label("Title:").fill("")
-    item.get_by_label("Mode:").select_option("loop")
+    item.get_by_label("Title", exact=True).fill("")
+    item.get_by_label("Playback").select_option("loop")
     expect(page.get_by_text("This field is required.")).to_be_visible()
 
 
@@ -50,7 +50,7 @@ def test_a_film_upload_explains_the_wait(
 ):
     page = logged_in_page
     page.goto(f"{live_server.url}/ic/manage/resources/add/?q=No+such+film")
-    page.get_by_label("Title:", exact=True).fill("Late Spring")
+    page.get_by_label("Title", exact=True).fill("Late Spring")
     page.get_by_role("button", name="Continue to upload").click()
     expect(page.get_by_text("won't be in the playlist right away")).to_be_visible()
     page.locator("#ic-upload-playlist").select_option(

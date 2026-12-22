@@ -6,9 +6,10 @@
     </header>
     <form method="post"
           action="{% url 'ic_program_new' %}"
-          class="ic-manage-form">
+          class="column-flex ic-stacked-form">
         {% csrf_token %}
-        {{ form.as_p }}
+        {% include "ic/manage/partials/fields.html" %}
+
         <button type="submit" class="blue-button">Create program</button>
     </form>
 {% endblock %}

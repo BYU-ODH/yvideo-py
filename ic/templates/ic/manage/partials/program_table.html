@@ -1,10 +1,10 @@
 {% if rows %}
-    <table class="ic-table">
+    <table class="request-table">
         <thead>
             <tr>
                 <th scope="col">Program</th>
                 <th scope="col">Dates</th>
-                <th scope="col">Readiness</th>
+                {% if not ended %}<th scope="col">Readiness</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -14,14 +14,16 @@
                         <a href="{% url 'ic_program_edit' row.program.pk %}">{{ row.program.name }}</a>
                     </td>
                     <td>{{ row.program.start_date|date:"M j" }} – {{ row.program.end_date|date:"M j, Y" }}</td>
-                    <td>
-                        {% include "ic/partials/status_label.html" with status=row.status %}
-                        {% include "ic/partials/problems.html" with problems=row.problems %}
-                    </td>
+                    {% if not ended %}
+                        <td>
+                            {% include "ic/partials/status_label.html" with status=row.status %}
+                            {% include "ic/partials/problems.html" with problems=row.problems %}
+                        </td>
+                    {% endif %}
                 </tr>
             {% endfor %}
         </tbody>
     </table>
 {% else %}
-    <p>None.</p>
+    <p>{{ empty }}</p>
 {% endif %}

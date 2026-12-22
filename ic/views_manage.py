@@ -1,4 +1,4 @@
-"""IC management on production: standard Y-video pages."""
+"""IC management on production: standard Y-Video pages."""
 
 from datetime import timedelta
 import json
@@ -36,13 +36,13 @@ from .forms import ICFilmUploadForm
 from .forms import ICProgramForm
 from .forms import ICProgramItemForm
 from .forms import ICVideoUploadForm
+from .jobs import UNUSED_VIDEO_GRACE
 from .jobs import release_blockers
 from .models import CHECK_INTERVAL_SECONDS
 from .models import ICBoothReport
 from .models import ICProgram
 from .models import ICProgramItem
 from .models import ICUpload
-from .models import ICVideo
 from .models import MediaJob
 from .permissions import ic_editor_required
 from .permissions import ic_upload_owner_required
@@ -149,12 +149,16 @@ def _available_contents():
 
 def _available_videos():
     """Slideshows and trailers production still has, each as its newest program item."""
-    items = [
-        video.items.select_related("program", "video").order_by("-pk").first()
-        for video in ICVideo.objects.filter(items__isnull=False).distinct()
-        if video.bytes_on_this_server
-    ]
-    return sorted(items, key=lambda item: item.title.casefold())
+    items = (
+        ICProgramItem.objects.filter(video__isnull=False)
+        .select_related("program", "video")
+        .order_by("pk")
+    )
+    newest = {item.video_id: item for item in items}.values()
+    return sorted(
+        (item for item in newest if item.video.bytes_on_this_server),
+        key=lambda item: item.title.casefold(),
+    )
 
 
 def _item_row(item, form=None):
@@ -193,6 +197,7 @@ def _program_edit_context(program, form=None, item_form=None):
         "upload_form": ICVideoUploadForm(auto_id="ic-upload-%s"),
         "chunk_bytes": UPLOAD_CHUNK_BYTES,
         "retention_days": settings.IC_VIDEO_RETENTION_DAYS,
+        "unused_days": UNUSED_VIDEO_GRACE.days,
         "breadcrumbs": ic_trail((program.name, None)),
     }
 
@@ -429,7 +434,7 @@ def resources(request):
 @require_http_methods(["GET", "POST"])
 @ic_editor_required
 def film_add(request):
-    """Find a film in Y-video, or describe a new one. Either way, its upload comes next."""
+    """Find a film in Y-Video, or describe a new one. Either way, its upload comes next."""
     query = normalize_whitespace(request.GET.get("q", ""))
     form = ICFilmForm(request.POST or None, initial={"name": query})
     if form.is_valid():
@@ -476,7 +481,8 @@ def resource_use_sd(request, resource_id):
     )
     messages.success(
         request,
-        f"{count} IC content(s) now use the SD file made from the master. Check that "
+        f"{count} IC playlist video{' now uses' if count == 1 else 's now use'} the "
+        "SD file made from the master. Check that "
         "existing overlays still line up if the old file came from a different source.",
     )
     return redirect("ic_manage_resources")
@@ -503,10 +509,12 @@ def _film_upload_page(request, resource, add_form=None):
     )
     if derived and add_form is None:
         add_form = ICAddToPlaylistForm(user=request.user, auto_id="ic-add-%s")
+    page_title = f"{'Manage film' if master else 'Upload master'}: {resource}"
     return render(
         request,
         "ic/manage/projection_upload.html",
         {
+            "page_title": page_title,
             "resource": resource,
             "master": master,
             "form": form,
@@ -515,7 +523,7 @@ def _film_upload_page(request, resource, add_form=None):
             "chunk_bytes": UPLOAD_CHUNK_BYTES,
             "breadcrumbs": ic_trail(
                 ("Films and masters", reverse("ic_manage_resources")),
-                (f"Upload master: {resource.name}", None),
+                (page_title, None),
             ),
         },
         status=400 if add_form is not None and add_form.is_bound else 200,

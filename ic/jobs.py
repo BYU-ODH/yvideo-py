@@ -212,7 +212,7 @@ def _ingest_video(upload, probe, checksum):
     part = upload.part_path
     if ResourceFile.objects.filter(checksum=checksum).exists():
         raise JobFailed(
-            "This file is already in Y-video as a film. Add it from an IC playlist."
+            "This file is already in Y-Video as a film. Add it from an IC playlist."
         )
     # The same trailer can be in several programs.
     video = ICVideo.objects.filter(checksum=checksum).first()

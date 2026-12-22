@@ -2,20 +2,20 @@
 
 {% block ic_content %}
     <header class="video-title">
-        <h2>Films and projection masters</h2>
+        <h2>Films and masters</h2>
     </header>
     <p>
         <a class="blue-button" href="{% url 'ic_film_add' %}">+ Add a film</a>
     </p>
     <p class="ic-muted">
-        Each film's projection master is what the booth plays. Y-video makes an SD file from it for editing and adds the film to its IC playlist once that is ready, which may take a while.
+        Each film's projection master is what the booth plays. Y-Video makes an SD file from it for editing and adds the film to its IC playlist once that is ready, which may take a while.
     </p>
     <p class="ic-muted">
         Once the booth holds a verified copy, production deletes its copy of the master. Keep the original disc or file until the film's last showing.
     </p>
     <div id="ic-films"
          {% if processing %}hx-get="{% url 'ic_manage_resources' %}" hx-select="#ic-films" hx-trigger="every 30s" hx-swap="outerHTML"{% endif %}>
-        <table class="ic-table">
+        <table class="request-table">
             <thead>
                 <tr>
                     <th scope="col">Film</th>
@@ -67,14 +67,14 @@
                             {% endfor %}
                             {% if row.contents_not_on_sd %}
                                 <br>
-                                <span class="ic-warn">⚠️ {{ row.contents_not_on_sd|length }} IC content(s) still use another file.</span>
+                                <span class="ic-warn">⚠️ {{ row.contents_not_on_sd|length }} IC playlist video{{ row.contents_not_on_sd|pluralize:" still uses,s still use" }} another file.</span>
                             {% endif %}
                         </td>
                         <td>
-                            <a class="blue-button"
+                            <a class="{% if row.master %}white-button-with-border{% else %}blue-button{% endif %}"
                                href="{% url 'ic_projection_upload' row.resource.pk %}">
                                 {% if row.master %}
-                                    Replace master or add to a playlist
+                                    Manage film
                                 {% else %}
                                     Upload master
                                 {% endif %}
@@ -82,7 +82,7 @@
                             {% if row.contents_not_on_sd %}
                                 <form method="post" action="{% url 'ic_resource_use_sd' row.resource.pk %}">
                                     {% csrf_token %}
-                                    <button type="submit" class="white-button-with-border">Use the SD file for IC contents</button>
+                                    <button type="submit" class="white-button-with-border">Use the SD file</button>
                                 </form>
                             {% endif %}
                         </td>

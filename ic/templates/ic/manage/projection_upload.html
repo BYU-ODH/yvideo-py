@@ -2,7 +2,7 @@
 
 {% block ic_content %}
     <header class="video-title">
-        <h2>Projection master: {{ resource }}</h2>
+        <h2>{{ page_title }}</h2>
     </header>
     {% if not has_playlists %}
         <p class="ic-warn">
@@ -15,7 +15,7 @@
             <p class="ic-muted">This film already has a master, so there is nothing to upload.</p>
             <form method="post"
                   action="{% url 'ic_film_add_to_playlist' resource.pk %}"
-                  class="ic-film-form">
+                  class="column-flex ic-stacked-form">
                 {% csrf_token %}
                 {% include "ic/manage/partials/fields.html" with form=add_form %}
 
@@ -28,7 +28,7 @@
             {% if master %}
                 Replace the master
             {% else %}
-                Upload the projection version
+                Upload the master
             {% endif %}
         </h3>
         {% if master %}
@@ -40,7 +40,7 @@
             Use the highest resolution and bitrate available (H.264 plays on the booth). Large uploads continue where they stopped if the connection drops or this page is reopened.
         </p>
         <p>
-            <strong>The film won't be in the playlist right away.</strong> After the upload, Y-video checks the file and makes an SD copy for editing, which may take a while. The film is then added to the playlist by itself.
+            <strong>The film won't be in the playlist right away.</strong> After the upload, Y-Video checks the file and makes an SD copy for editing, which may take a while. The film is then added to the playlist by itself.
         </p>
         {% url 'ic_upload_create' resource.pk as create_url %}
         {% url 'ic_manage_resources' as done_url %}

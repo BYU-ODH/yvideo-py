@@ -27,7 +27,7 @@
                 </dd>
                 <dt>Last sync</dt>
                 <dd>
-                    {{ booth.report.status|default:"–" }}
+                    {{ booth.report.status|capfirst|default:"–" }}
                     {% if booth.report.error %}<span class="ic-error">{{ booth.report.error }}</span>{% endif %}
                 </dd>
                 {% if booth.report.disk %}
@@ -50,11 +50,11 @@
     </section>
     <section class="ic-manage-section" aria-labelledby="ic-active-heading">
         <h3 id="ic-active-heading">Showing now</h3>
-        {% include "ic/manage/partials/program_table.html" with rows=active %}
+        {% include "ic/manage/partials/program_table.html" with rows=active empty="No programs are showing now." %}
     </section>
     <section class="ic-manage-section" aria-labelledby="ic-upcoming-heading">
         <h3 id="ic-upcoming-heading">Upcoming</h3>
-        {% include "ic/manage/partials/program_table.html" with rows=upcoming %}
+        {% include "ic/manage/partials/program_table.html" with rows=upcoming empty="No programs are coming up." %}
 
         <a class="blue-button" href="{% url 'ic_program_new' %}">+ New program</a>
     </section>
@@ -68,7 +68,7 @@
     {% if past %}
         <section class="ic-manage-section" aria-labelledby="ic-past-heading">
             <h3 id="ic-past-heading">Recently ended</h3>
-            {% include "ic/manage/partials/program_table.html" with rows=past %}
+            {% include "ic/manage/partials/program_table.html" with rows=past ended=True %}
         </section>
     {% endif %}
 {% endblock %}

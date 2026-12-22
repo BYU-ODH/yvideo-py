@@ -1,5 +1,5 @@
 {% if jobs %}
-    <table class="ic-table">
+    <table class="request-table">
         <thead>
             <tr>
                 <th scope="col">Job</th>
@@ -14,7 +14,7 @@
                     <td>{{ job.get_kind_display }}</td>
                     <td>{{ job.resource_file.resource.name|default:"–" }}</td>
                     <td>
-                        {{ job.status }}
+                        {{ job.get_status_display }}
                         {% if job.status == "running" and job.progress is not None %}{% widthratio job.progress 1 100 %}%{% endif %}
                     </td>
                     <td>

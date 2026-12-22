@@ -2,15 +2,16 @@
 
 {# form: the fields sent with the file. create_url, done_url. #}
 <form id="ic-upload"
+      class="column-flex ic-stacked-form"
       data-create-url="{{ create_url }}"
       data-chunk-bytes="{{ chunk_bytes }}"
       data-done-url="{{ done_url }}">
     {% include "ic/manage/partials/fields.html" %}
 
-    <p>
+    <div class="resource-intake-form-group">
         <label for="ic-upload-file">File (MP4 or M4V)</label>
         <input id="ic-upload-file" type="file" accept=".mp4,.m4v,video/mp4" required>
-    </p>
+    </div>
     <button type="submit" id="ic-upload-start" class="blue-button">Upload</button>
     <progress id="ic-upload-progress"
               max="100"

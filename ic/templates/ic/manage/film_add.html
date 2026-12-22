@@ -5,49 +5,53 @@
         <h2>Add a film</h2>
     </header>
     <section class="ic-manage-section" aria-labelledby="ic-search-heading">
-        <h3 id="ic-search-heading">Step 1: Check whether the film is already in Y-video</h3>
+        <h3 id="ic-search-heading">Step 1: Check whether the film is already in Y-Video</h3>
         <form method="get" class="ic-manage-form" role="search">
-            <label for="ic-film-search">Title or barcode</label>
-            <input id="ic-film-search"
-                   type="search"
-                   name="q"
-                   value="{{ query }}"
-                   {% if not query %}autofocus{% endif %}
-                   required>
+            <div class="resource-intake-form-group">
+                <label for="ic-film-search">Title or barcode</label>
+                <input id="ic-film-search"
+                       type="search"
+                       name="q"
+                       value="{{ query }}"
+                       {% if not query %}autofocus{% endif %}
+                       required>
+            </div>
             <button type="submit" class="blue-button">Search</button>
         </form>
         {% if query %}
             {% if results %}
-                <table class="ic-table" id="ic-film-results">
-                    <thead>
-                        <tr>
-                            <th scope="col">Film</th>
-                            <th scope="col">IMDb</th>
-                            <th scope="col">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for resource in results %}
+                <div id="ic-film-results">
+                    <table class="request-table">
+                        <thead>
                             <tr>
-                                <td>{{ resource }}</td>
-                                <td>
-                                    {% if resource.imdb_url %}
-                                        <a href="{{ resource.imdb_url }}"
-                                           target="_blank"
-                                           aria-label="{{ resource }} on IMDb">IMDb</a>
-                                    {% endif %}
-                                </td>
-                                <td>
-                                    <a class="blue-button"
-                                       href="{% url 'ic_projection_upload' resource.pk %}"
-                                       aria-label="Use {{ resource }}">Use this film</a>
-                                </td>
+                                <th scope="col">Film</th>
+                                <th scope="col">IMDb</th>
+                                <th scope="col">Action</th>
                             </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            {% for resource in results %}
+                                <tr>
+                                    <td>{{ resource }}</td>
+                                    <td>
+                                        {% if resource.imdb_url %}
+                                            <a href="{{ resource.imdb_url }}"
+                                               target="_blank"
+                                               aria-label="{{ resource }} on IMDb">IMDb</a>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a class="blue-button"
+                                           href="{% url 'ic_projection_upload' resource.pk %}"
+                                           aria-label="Use {{ resource }}">Use this film</a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
             {% else %}
-                <p>No films in Y-video match “{{ query }}”.</p>
+                <p>No films in Y-Video match “{{ query }}”.</p>
             {% endif %}
         {% endif %}
     </section>
@@ -57,9 +61,8 @@
             <summary>
                 <h3 class="ic-summary-heading">Step 2: Not listed? Describe the new film</h3>
             </summary>
-            <form method="post" class="ic-film-form">
+            <form method="post" class="column-flex ic-stacked-form">
                 {% csrf_token %}
-                {{ form.non_field_errors }}
                 {% include "ic/manage/partials/fields.html" %}
 
                 <button type="submit" class="blue-button">Continue to upload</button>

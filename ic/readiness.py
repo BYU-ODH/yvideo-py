@@ -5,6 +5,7 @@ Errors block "ready"; warnings are shown but do not.
 """
 
 from dataclasses import dataclass
+from dataclasses import replace
 
 from django.conf import settings
 
@@ -158,7 +159,10 @@ def program_problems(program):
         return [Problem(ERROR, "empty", "The program has nothing in it yet.")]
     problems = []
     for item in items:
-        problems.extend(item_problems(item))
+        problems.extend(
+            replace(problem, message=f"{item.display_title}: {problem.message}")
+            for problem in item_problems(item)
+        )
     return problems
 
 

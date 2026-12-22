@@ -2,16 +2,14 @@
 
 {% block ic_content %}
     <div id="ic-program">
-        <header class="video-title">
+        <header class="ic-page-header">
             <h2>{{ program.name }}</h2>
-            <span id="ic-program-status">
+            {% if not program.is_past %}
                 {% include "ic/partials/status_label.html" with status=status %}
-            </span>
-        </header>
-        <p>
+            {% endif %}
             <a class="white-button-with-border"
                href="{% url 'ic_control' program.pk %}">Preview in the player</a>
-        </p>
+        </header>
         <section class="ic-manage-section" aria-labelledby="ic-items-heading">
             <h3 id="ic-items-heading">What it shows, in order</h3>
             <div>
@@ -22,26 +20,39 @@
                                 <div class="ic-item-header">
                                     <strong>{{ forloop.counter }}. {{ row.item.display_title }}</strong>
                                     <span class="ic-muted">{% if row.item.video_id %}Slideshow or trailer{% else %}{{ row.item.content.playlist.name }}{% endif %}</span>
-                                    {% include "ic/partials/status_label.html" with status=row.status %}
-
-                                    <form method="post"
-                                          action="{% url 'ic_item_move' program.pk row.item.pk %}"
-                                          class="ic-inline-form">
-                                        {% csrf_token %}
-                                        <button type="submit"
-                                                name="direction"
-                                                value="up"
-                                                class="white-button-with-border"
-                                                aria-label="Move {{ row.item.display_title }} up"
-                                                {% if forloop.first %}disabled{% endif %}>↑</button>
-                                        <button type="submit"
-                                                name="direction"
-                                                value="down"
-                                                class="white-button-with-border"
-                                                aria-label="Move {{ row.item.display_title }} down"
-                                                {% if forloop.last %}disabled{% endif %}>↓</button>
-                                    </form>
+                                    {% if not program.is_past %}
+                                        {% include "ic/partials/status_label.html" with status=row.status %}
+                                    {% endif %}
+                                    <div class="ic-item-actions push-right">
+                                        <form method="post"
+                                              action="{% url 'ic_item_move' program.pk row.item.pk %}"
+                                              class="ic-inline-form">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    name="direction"
+                                                    value="up"
+                                                    class="white-button-with-border"
+                                                    aria-label="Move {{ row.item.display_title }} up"
+                                                    {% if forloop.first %}disabled{% endif %}>↑</button>
+                                            <button type="submit"
+                                                    name="direction"
+                                                    value="down"
+                                                    class="white-button-with-border"
+                                                    aria-label="Move {{ row.item.display_title }} down"
+                                                    {% if forloop.last %}disabled{% endif %}>↓</button>
+                                        </form>
+                                        <form method="post"
+                                              action="{% url 'ic_item_delete' program.pk row.item.pk %}"
+                                              class="ic-inline-form"
+                                              onsubmit="return confirm('Remove {{ row.item.display_title|escapejs }} from this program?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="red-button">Remove</button>
+                                        </form>
+                                    </div>
                                 </div>
+                                {% if not program.is_past %}
+                                    {% include "ic/partials/problems.html" with problems=row.problems %}
+                                {% endif %}
                                 <form method="post"
                                       action="{% url 'ic_item_update' program.pk row.item.pk %}"
                                       class="ic-item-form"
@@ -52,24 +63,16 @@
                                       hx-select="#ic-program"
                                       hx-swap="outerHTML">
                                     {% csrf_token %}
-                                    {{ row.form.as_p }}
+                                    {% include "ic/manage/partials/fields.html" with form=row.form %}
+
                                     <noscript>
                                         <button type="submit" class="blue-button">Save</button>
                                     </noscript>
                                 </form>
-                                <form method="post"
-                                      action="{% url 'ic_item_delete' program.pk row.item.pk %}"
-                                      class="ic-inline-form"
-                                      onsubmit="return confirm('Remove {{ row.item.display_title|escapejs }} from this program?');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="red-button">Remove</button>
-                                </form>
-                                {% include "ic/partials/problems.html" with problems=row.problems %}
-
                                 {% if program.is_past and row.item.video_id %}
                                     <p class="ic-muted">
                                         {% if row.item.video.bytes_on_this_server %}
-                                            Y-video will delete this file on {{ row.item.video.deletion_date|date:"F j, Y" }}.
+                                            Y-Video will delete this file on {{ row.item.video.deletion_date|date:"F j, Y" }}.
                                         {% else %}
                                             This file has been deleted.
                                         {% endif %}
@@ -85,20 +88,24 @@
             </div>
             <form method="post"
                   action="{% url 'ic_item_add' program.pk %}"
-                  class="ic-manage-form ic-add-item">
+                  class="ic-manage-form">
                 {% csrf_token %}
-                <label for="ic-add-content">Add a film from an IC playlist</label>
-                <select id="ic-add-content" name="content_id" required>
-                    <option value="">Choose a video…</option>
-                    {% for content in available_contents %}
-                        <option value="{{ content.pk }}">{{ content.playlist.name }} — {{ content.title }}</option>
-                    {% endfor %}
-                </select>
-                <label for="ic-add-mode">Playback</label>
-                <select id="ic-add-mode" name="mode">
-                    <option value="once">Play once</option>
-                    <option value="loop">Loop until advanced</option>
-                </select>
+                <div class="resource-intake-form-group">
+                    <label for="ic-add-content">Add a film from an IC playlist</label>
+                    <select id="ic-add-content" name="content_id" required>
+                        <option value="">Choose a video…</option>
+                        {% for content in available_contents %}
+                            <option value="{{ content.pk }}">{{ content.playlist.name }} — {{ content.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="resource-intake-form-group">
+                    <label for="ic-add-mode">Playback</label>
+                    <select id="ic-add-mode" name="mode">
+                        <option value="once">Play once</option>
+                        <option value="loop">Loop until advanced</option>
+                    </select>
+                </div>
                 <button type="submit" class="blue-button">Add</button>
             </form>
             {% if not available_contents %}
@@ -110,20 +117,24 @@
             {% if available_videos %}
                 <form method="post"
                       action="{% url 'ic_video_item_add' program.pk %}"
-                      class="ic-manage-form ic-add-item">
+                      class="ic-manage-form">
                     {% csrf_token %}
-                    <label for="ic-add-video">Add an earlier slideshow or trailer</label>
-                    <select id="ic-add-video" name="item_id" required>
-                        <option value="">Choose a slideshow or trailer…</option>
-                        {% for item in available_videos %}
-                            <option value="{{ item.pk }}">{{ item.title }} — {{ item.program.name }}</option>
-                        {% endfor %}
-                    </select>
-                    <label for="ic-add-video-mode">Playback</label>
-                    <select id="ic-add-video-mode" name="mode">
-                        <option value="once">Play once</option>
-                        <option value="loop">Loop until advanced</option>
-                    </select>
+                    <div class="resource-intake-form-group">
+                        <label for="ic-add-video">Add an earlier slideshow or trailer</label>
+                        <select id="ic-add-video" name="item_id" required>
+                            <option value="">Choose a slideshow or trailer…</option>
+                            {% for item in available_videos %}
+                                <option value="{{ item.pk }}">{{ item.title }} — {{ item.program.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="resource-intake-form-group">
+                        <label for="ic-add-video-mode">Playback</label>
+                        <select id="ic-add-video-mode" name="mode">
+                            <option value="once">Play once</option>
+                            <option value="loop">Loop until advanced</option>
+                        </select>
+                    </div>
                     <button type="submit" class="blue-button">Add</button>
                 </form>
             {% endif %}
@@ -132,7 +143,7 @@
     <section class="ic-manage-section" aria-labelledby="ic-video-heading">
         <h3 id="ic-video-heading">Upload a new slideshow or trailer</h3>
         <p class="ic-muted">
-            These go straight to the booth and are only part of this program. Y-video deletes the file {{ retention_days }} days after the last program that shows it ends.
+            These go straight to the booth and aren't in any playlist. Y-Video deletes the file {{ retention_days }} days after the last program that shows it ends, or {{ unused_days }} days after it is removed from every program.
         </p>
         <div id="ic-uploads"
              {% if uploads_processing %}hx-get="{% url 'ic_program_edit' program.pk %}" hx-select="#ic-uploads" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
@@ -163,13 +174,15 @@
         <h3 id="ic-details-heading">Details</h3>
         <form method="post"
               action="{% url 'ic_program_edit' program.pk %}"
-              class="ic-manage-form">
+              class="column-flex ic-stacked-form">
             {% csrf_token %}
-            {{ form.as_p }}
+            {% include "ic/manage/partials/fields.html" %}
+
             <button type="submit" class="blue-button">Save details</button>
         </form>
         <form method="post"
               action="{% url 'ic_program_delete' program.pk %}"
+              class="ic-manage-section"
               onsubmit="return confirm('Delete this program?');">
             {% csrf_token %}
             <button type="submit" class="red-button">Delete program</button>
