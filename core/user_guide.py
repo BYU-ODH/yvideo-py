@@ -78,13 +78,13 @@ PAGES = [
     Page(
         "playlists/details",
         "Edit playlist details",
-        "Change a playlist’s title, description, and thumbnail, or duplicate it.",
+        "Change a playlist’s title and thumbnail, or archive it.",
         needs_review=True,
     ),
     Page(
         "playlists/video-details",
         "Edit video details",
-        "Change a video’s availability, languages, and permission dates.",
+        "Change a video’s thumbnail, subtitle, and playback settings.",
         needs_review=True,
     ),
     Page(
