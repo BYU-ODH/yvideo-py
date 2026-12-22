@@ -31,6 +31,8 @@ from .sync.bundle import file_xxh64
 logger = logging.getLogger(__name__)
 
 ABANDONED_UPLOAD_AGE = timedelta(days=7)
+# Time to undo removing a slideshow or trailer from its only program.
+UNUSED_VIDEO_GRACE = timedelta(days=4)
 
 
 class JobFailed(Exception):
@@ -373,21 +375,27 @@ def cleanup_uploads(now=None):
     return count
 
 
-def cleanup_videos(today=None):
-    """Delete slideshow and trailer files IC_VIDEO_RETENTION_DAYS after their last program.
+def cleanup_videos(now=None):
+    """Delete slideshow and trailer files IC_VIDEO_RETENTION_DAYS after their last program,
+    or UNUSED_VIDEO_GRACE after they're removed from every program.
 
     The row stays while a program lists it, so ended programs still show what they had.
     """
-    today = today or timezone.localdate()
+    now = now or timezone.now()
+    ICVideo.objects.filter(items__isnull=False).update(unused_since=None)
     retention = max(timedelta(days=settings.IC_VIDEO_RETENTION_DAYS), LATE_SHOW_GRACE)
     count = 0
     for video in ICVideo.objects.exclude(
-        items__program__end_date__gte=today - retention
+        items__program__end_date__gte=timezone.localdate(now) - retention
     ):
-        count += video.bytes_on_this_server
         if video.items.exists():
+            count += video.bytes_on_this_server
             video.file.storage.delete(video.file.name)
-        else:
+        elif video.unused_since is None:
+            video.unused_since = now
+            video.save(update_fields=["unused_since"])
+        elif now - video.unused_since >= UNUSED_VIDEO_GRACE:
+            count += video.bytes_on_this_server
             _delete_video(video)
     return count
 

@@ -102,6 +102,8 @@ class ICVideo(models.Model):
     size_bytes = models.PositiveBigIntegerField(editable=False)
     probe = models.JSONField(default=dict, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
+    # When the media worker first found that no program lists this video.
+    unused_since = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "IC video"

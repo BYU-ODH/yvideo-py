@@ -242,7 +242,8 @@ controller; it shows live progress and ends in one of:
   next item loads.
 - **Slideshows and trailers.** Editors upload these on a program's page. They aren't
   films, so they have no SD file or playlist. Production keeps the file until
-  `IC_VIDEO_RETENTION_DAYS` (default 30) after the last program that shows it ends.
+  `IC_VIDEO_RETENTION_DAYS` (default 30) after the last program that shows it ends,
+  or for 4 days after it is removed from every program.
 - **Only copies.** After the booth verifies a master and its SD file exists, production
   deletes its copy (*Films and masters* says so). The booth keeps such files until 30 days
   after their last program, warns in the last 7 days, and re-hashes them weekly in the morning,

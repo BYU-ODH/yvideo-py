@@ -177,6 +177,7 @@ class AddFilmTests(ICTempDirsMixin, TestCase):
         self.assertRedirects(response, reverse("ic_projection_upload", args=[film.pk]))
         self.assertEqual(film.imdb_id, "tt0041154")
         self.assertEqual(film.requester_username, self.editor.username)
+        self.assertTrue(film.physical_copy_exists)
 
     def test_describing_a_film_that_exists_points_to_it(self):
         self.film.imdb_id = "tt0046438"

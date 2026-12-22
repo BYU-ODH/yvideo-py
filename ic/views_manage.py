@@ -396,6 +396,7 @@ def film_add(request):
     if form.is_valid():
         film = form.save(commit=False)
         film.media_type = Resource.MediaType.VIDEO
+        film.physical_copy_exists = True
         film.requester_username = request.user.username
         film.save()
         return redirect("ic_projection_upload", film.pk)

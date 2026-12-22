@@ -43,6 +43,10 @@ class Migration(migrations.Migration):
                 ("size_bytes", models.PositiveBigIntegerField(editable=False)),
                 ("probe", models.JSONField(blank=True, default=dict, editable=False)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
+                (
+                    "unused_since",
+                    models.DateTimeField(blank=True, editable=False, null=True),
+                ),
             ],
             options={
                 "verbose_name": "IC video",

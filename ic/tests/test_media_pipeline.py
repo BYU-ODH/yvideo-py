@@ -407,12 +407,27 @@ class VideoRetentionTests(ICTempDirsMixin, TestCase):
         kept = make_video_item(program(11), "kept").video
         ICProgramItem.objects.create(program=program(10), video=kept, title="again")
         expired = make_video_item(program(11), "expired").video
-        removed_item = make_video_item(program(0), "removed")
-        removed_item.delete()
         jobs.cleanup_videos()
         self.assertTrue(kept.bytes_on_this_server)
         # The ended program still lists what it showed.
         self.assertFalse(expired.bytes_on_this_server)
         self.assertEqual(readiness.item_problems(expired.items.get()), [])
-        self.assertFalse(removed_item.video.bytes_on_this_server)
-        self.assertFalse(ICVideo.objects.filter(pk=removed_item.video.pk).exists())
+
+    def test_a_removed_video_is_kept_for_four_days(self):
+        now = timezone.now()
+        today = timezone.localdate(now)
+        program = ICProgram.objects.create(name="p", start_date=today, end_date=today)
+        item = make_video_item(program, "removed")
+        video = item.video
+        item.delete()
+        jobs.cleanup_videos(now)
+        # Using it again starts the four days over.
+        item = ICProgramItem.objects.create(program=program, video=video, title="back")
+        jobs.cleanup_videos(now + timedelta(days=2))
+        item.delete()
+        jobs.cleanup_videos(now + timedelta(days=3))
+        jobs.cleanup_videos(now + timedelta(days=6))
+        self.assertTrue(video.bytes_on_this_server)
+        jobs.cleanup_videos(now + timedelta(days=7))
+        self.assertFalse(video.bytes_on_this_server)
+        self.assertFalse(ICVideo.objects.filter(pk=video.pk).exists())
