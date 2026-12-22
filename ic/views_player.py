@@ -115,11 +115,13 @@ def _local_master(entry):
 
 def _playable(entry):
     """The booth plays only verified local masters; the preview needs a file on
-    this server.
+    this server. A disc needs no file.
 
     Readiness (codecs, subtitles, timing, ...) is for IC editors on production; the
     booth's controller shows only whether each item can play.
     """
+    if entry.get("disc"):
+        return True
     if settings.IS_IC_INSTANCE:
         return _local_master(entry) is not None
     preview = ICProgramItem.objects.get(pk=entry["id"]).preview_file()
@@ -130,6 +132,8 @@ def item_json(entry):
     return {
         "id": entry["id"],
         "title": entry["title"],
+        # A bundle synced before discs existed has no such key.
+        "disc": entry.get("disc", False),
         "mode": entry["mode"],
         "auto_advance": entry["auto_advance"],
         "subtitles": entry["subtitles"],

@@ -53,7 +53,7 @@ def file_xxh64(
 
 def player_data(item):
     """The AnnotationPlayer payload for one item, subtitles chosen by its setting."""
-    if item.video_id:
+    if not item.content_id:
         return {"annotations": [], "subtitleTracks": []}
     content = item.content
     player_json = content.get_player_json(include_subtitles=True)
@@ -74,6 +74,7 @@ def _item_entry(item, master):
     return {
         "id": item.pk,
         "title": item.display_title,
+        "disc": item.is_disc,
         "mode": item.mode,
         "auto_advance": item.auto_advance,
         "subtitles": item.subtitles,

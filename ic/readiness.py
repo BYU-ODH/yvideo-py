@@ -69,6 +69,8 @@ def _file_problems(master):
 
 
 def item_problems(item):
+    if item.is_disc:
+        return []
     if item.video_id:
         problems = _file_problems(item.video)
         if not item.program.is_syncable():

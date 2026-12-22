@@ -17,6 +17,7 @@ from core.factories import UserFactory
 from core.models import PlaylistRole
 from core.models import Resource
 from core.models import ResourceFile
+from ic import readiness
 from ic.models import ICBoothReport
 from ic.models import ICProgram
 from ic.models import ICProgramItem
@@ -119,6 +120,22 @@ class ProgramEditingTests(ICTempDirsMixin, TestCase):
             reverse("ic_item_add", args=[self.program.pk]), {"content_id": outside.pk}
         )
         self.assertEqual(response.status_code, 404)
+
+    def test_a_disc_needs_only_a_title(self):
+        add_url = reverse("ic_disc_item_add", args=[self.program.pk])
+        self.assertEqual(self.client.post(add_url, {"title": " "}).status_code, 400)
+        self.client.post(add_url, {"title": "Late Spring"})
+        item = self.program.items.last()
+        self.assertEqual(item.display_title, "Late Spring")
+        self.assertEqual(readiness.item_problems(item), [])
+        page_url = reverse("ic_program_edit", args=[self.program.pk])
+        self.assertContains(self.client.get(page_url), "DVD/Blu-ray")
+        self.client.post(
+            reverse("ic_item_update", args=[self.program.pk, item.pk]),
+            {f"item-{item.pk}-title": "Early Summer"},
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.title, "Early Summer")
 
     def test_item_settings_save_as_they_change(self):
         """The program page posts each change at once; nothing waits for a Save button."""

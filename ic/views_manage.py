@@ -191,7 +191,7 @@ def _program_edit_context(program, form=None, item_form=None):
         "available_contents": _available_contents(),
         "available_videos": _available_videos(),
         "uploads": uploads,
-        "uploads_processing": any(
+        "uploads_processing": sum(
             upload.status == ICUpload.Status.PROCESSING for upload in uploads
         ),
         "upload_form": ICVideoUploadForm(auto_id="ic-upload-%s"),
@@ -206,16 +206,18 @@ def _program_edit_context(program, form=None, item_form=None):
 @ic_editor_required
 def program_edit(request, program_id):
     program = get_object_or_404(ICProgram, pk=program_id)
+    if "checking" in request.GET:
+        # The page polls while uploads are checked; it needs nothing until one finishes.
+        processing = program.uploads.filter(status=ICUpload.Status.PROCESSING)
+        if request.GET["checking"] == str(processing.count()):
+            return HttpResponse(status=204)
     form = ICProgramForm(request.POST or None, instance=program)
     if not form.is_valid():
         return render(
             request,
             "ic/manage/program_edit.html",
-            {
-                # Validating the form changed `program`, so show the saved one.
-                **_program_edit_context(ICProgram.objects.get(pk=program_id), form),
-                "from_htmx": "HX-Request" in request.headers,
-            },
+            # Validating the form changed `program`, so show the saved one.
+            _program_edit_context(ICProgram.objects.get(pk=program_id), form),
             status=400 if form.is_bound else 200,
         )
     with transaction.atomic(), reversion.create_revision():
@@ -295,6 +297,25 @@ def video_item_add(request, program_id):
             subtitles=ICProgramItem.Subtitles.NONE,
         )
         _record(request, program, "Added IC slideshow or trailer")
+    return redirect("ic_program_edit", program.pk)
+
+
+@require_POST
+@ic_editor_required
+def disc_item_add(request, program_id):
+    """Add a DVD or Blu-ray, which the projectionist plays on the booth's disc player."""
+    program = get_object_or_404(ICProgram, pk=program_id)
+    title = normalize_whitespace(request.POST.get("title", ""))[:255]
+    if not title:
+        return HttpResponseBadRequest("Enter the film's title.")
+    with transaction.atomic(), reversion.create_revision():
+        ICProgramItem.objects.create(
+            program=program,
+            title=title,
+            position=program.items.count(),
+            subtitles=ICProgramItem.Subtitles.NONE,
+        )
+        _record(request, program, "Added DVD/Blu-ray")
     return redirect("ic_program_edit", program.pk)
 
 

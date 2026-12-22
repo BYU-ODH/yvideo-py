@@ -193,3 +193,34 @@ def test_sound_returns_when_the_operator_unmutes_during_a_mute_annotation(
         "() => window.icOutputPlayer.getCurrentTime() > 3.2", timeout=8000
     )
     assert not output.evaluate(is_muted)
+
+
+def test_a_disc_shows_the_logo_until_next(logged_in_page, live_server, ic_program):
+    page = logged_in_page
+    program = ic_program["program"]
+    page.goto(f"{live_server.url}/ic/manage/programs/{program.pk}/")
+    page.get_by_role("button", name="Add to program").click()
+    page.get_by_label("Film title").fill("Late Spring")
+    page.get_by_role("button", name="Add DVD/Blu-ray").click()
+    expect(page.locator(".ic-item-header", has_text="Late Spring")).to_be_visible()
+    page.get_by_role("button", name="Move Late Spring up").click()
+    expect(page.locator(".ic-item").nth(1)).to_contain_text("Late Spring")
+
+    page.goto(f"{live_server.url}/ic/program/{program.pk}/")
+    output = open_output(page)
+    page.keyboard.press(" ")
+    playing = "() => !document.getElementById('video-player').paused"
+    output.wait_for_function(playing, timeout=8000)
+    page.locator("#ic-next").click()
+    expect(page.locator("#ic-now-title")).to_have_text("Late Spring")
+    expect(page.locator("#ic-play-pause")).to_be_disabled()
+    expect(output.locator("#ic-idle")).to_have_class("ic-idle ic-visible")
+    expect(output.locator("#annotation-player-container")).to_be_hidden()
+    # Neither the play key nor a reload of the controller moves on from the disc.
+    page.keyboard.press(" ")
+    page.reload()
+    expect(page.locator("#ic-now-title")).to_have_text("Late Spring")
+    assert not output.evaluate(playing)
+    page.locator("#ic-next").click()
+    expect(page.locator("#ic-now-title")).to_have_text("Amélie")
+    output.wait_for_function(playing, timeout=8000)

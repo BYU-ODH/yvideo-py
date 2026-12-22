@@ -65,6 +65,16 @@
   align-items: center;
 }
 
+.ic-lineup {
+  padding: 1rem 1.5rem 1.5rem;
+  border-radius: var(--basic-border-radius);
+  background: var(--selectable-grey);
+}
+
+.ic-lineup > h3 {
+  margin-top: 0;
+}
+
 .ic-items {
   padding: 0;
   list-style: none;
@@ -74,6 +84,8 @@
   margin-bottom: 1rem;
   padding: 1rem;
   border-radius: var(--basic-border-radius);
+
+  background: white;
   box-shadow: 0 0 5px var(--box-shadow-color);
 }
 
@@ -121,6 +133,23 @@
 
 .ic-item-form .resource-intake-choice-group {
   padding-block: 0.5rem;
+}
+
+#ic-program-add-dialog {
+  width: min(90vw, 56rem);
+}
+
+#ic-program-add-dialog h4 {
+  font-size: 1.25rem;
+}
+
+#ic-program-add-dialog h5 {
+  margin: 0.75rem 0 0;
+  font-size: 1rem;
+}
+
+#ic-program-add-dialog p {
+  margin: 0;
 }
 
 .ic-stacked-form {

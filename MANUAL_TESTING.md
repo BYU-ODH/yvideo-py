@@ -342,6 +342,8 @@ skips, mutes, blanks, blurs and VTT subtitles:
       click on it, at most), with no cursor, controls or browser UI visible to the audience.
 - [ ] Between items the projector shows black, then the IC logo and *INTERNATIONAL CINEMA*.
 - [ ] The announcement loops until **N**; the feature then starts.
+- [ ] A DVD/Blu-ray item leaves the IC logo in the projection window until **N**; the
+      projector switches to the disc player and back.
 - [ ] Every skip, mute, blank and blur fires on the projector at the right moment, and blurs
       cover their subjects (see also item 5).
 - [ ] VTT subtitles are legible from the back row; the *Subtitle size* slider changes them.

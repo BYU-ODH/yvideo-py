@@ -57,7 +57,7 @@ class Migration(migrations.Migration):
             name="title",
             field=models.CharField(
                 blank=True,
-                help_text="For slideshows and trailers. A film shows its content's title.",
+                help_text="For slideshows, trailers and discs. A film shows its content's title.",
                 max_length=255,
             ),
         ),
@@ -175,11 +175,14 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(
                 condition=models.Q(
                     models.Q(("content__isnull", False), ("video__isnull", True)),
-                    models.Q(("content__isnull", True), ("video__isnull", False)),
+                    models.Q(
+                        ("content__isnull", True),
+                        models.Q(("title", ""), _negated=True),
+                    ),
                     _connector="OR",
                 ),
-                name="ic_program_item_content_or_video",
-                violation_error_message="An item shows either a content or a video.",
+                name="ic_program_item_content_or_title",
+                violation_error_message="An item needs either a content or a title.",
             ),
         ),
     ]

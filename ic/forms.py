@@ -37,12 +37,14 @@ class ICProgramItemForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.video_id:
+        if self.instance.content_id:
+            del self.fields["title"]
+        else:
             del self.fields["subtitles"], self.fields["timing_verified"]
             self.fields["title"].required = True
-        else:
-            del self.fields["title"]
-        if self["mode"].value() == ICProgramItem.Mode.LOOP:
+        if self.instance.is_disc:
+            del self.fields["mode"], self.fields["auto_advance"]
+        elif self["mode"].value() == ICProgramItem.Mode.LOOP:
             # A looping item never ends by itself.
             self.initial["auto_advance"] = False
             self.fields["auto_advance"].disabled = True

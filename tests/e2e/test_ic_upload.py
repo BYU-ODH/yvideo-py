@@ -24,22 +24,25 @@ def test_an_uploaded_trailer_appears_in_its_program(
     make_video_item(ic_program["program"], "Coming soon")
     trailer = make_mp4(tmp_path / "trailer.mp4", rate=25)
     page.goto(f"{live_server.url}/ic/manage/programs/{ic_program['program'].pk}/")
+    page.get_by_role("button", name="Add to program").click()
     page.locator("#ic-upload-title").fill("Next month's trailer")
     page.locator("#ic-upload-file").set_input_files(trailer)
     page.get_by_role("button", name="Upload", exact=True).click()
     expect(page.locator("#ic-uploads")).to_contain_text("is checking the file")
-    # Polling for the check's outcome leaves a title that's being typed alone.
+    # The program refreshes itself once the file is checked, but not under a title
+    # that's being typed.
     title = page.get_by_label("Title", exact=True).first
     title.select_text()
     title.press_sequentially("Half a ti")
-    with page.expect_response(lambda r: "/ic/manage/programs/" in r.url):
+    jobs.run(jobs.claim_next())
+    with page.expect_response(lambda r: "checking=" in r.url and r.status == 200):
         pass
     expect(title).to_have_value("Half a ti")
     title.blur()
     expect(page.locator(".ic-item-header", has_text="Half a ti")).to_be_visible()
-    jobs.run(jobs.claim_next())
-    page.get_by_role("link", name="Show the updated program").click(timeout=10000)
     item = page.locator(".ic-item", has_text="Next month's trailer")
+    expect(item).to_be_visible(timeout=10000)
+    expect(page.locator("#ic-uploads")).not_to_contain_text("is checking")
     # A blank title is explained rather than quietly not saved.
     item.get_by_label("Title", exact=True).fill("")
     item.get_by_label("Playback").select_option("loop")

@@ -136,7 +136,8 @@ class ICVideo(models.Model):
 
 
 class ICProgramItem(models.Model):
-    """One thing the projector shows: a film (content), or a slideshow or trailer (video)."""
+    """One thing the audience sees: a film (content), a slideshow or trailer (video), or a
+    DVD or Blu-ray that the projectionist plays on the booth's disc player (neither)."""
 
     class Mode(models.TextChoices):
         ONCE = "once", "Play once"
@@ -164,7 +165,7 @@ class ICProgramItem(models.Model):
     title = models.CharField(
         max_length=255,
         blank=True,
-        help_text="For slideshows and trailers. A film shows its content's title.",
+        help_text="For slideshows, trailers and discs. A film shows its content's title.",
     )
     position = models.PositiveIntegerField(default=0)
     mode = models.CharField(max_length=4, choices=Mode.choices, default=Mode.ONCE)
@@ -188,9 +189,9 @@ class ICProgramItem(models.Model):
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(content__isnull=False, video__isnull=True)
-                | models.Q(content__isnull=True, video__isnull=False),
-                name="ic_program_item_content_or_video",
-                violation_error_message="An item shows either a content or a video.",
+                | (models.Q(content__isnull=True) & ~models.Q(title="")),
+                name="ic_program_item_content_or_title",
+                violation_error_message="An item needs either a content or a title.",
             )
         ]
 
@@ -198,12 +199,16 @@ class ICProgramItem(models.Model):
         return f"{self.program.name} #{self.position + 1}: {self.display_title}"
 
     @property
+    def is_disc(self):
+        return self.content_id is None and self.video_id is None
+
+    @property
     def display_title(self):
         return self.content.title if self.content_id else self.title
 
     def projection_file(self):
-        """What the booth plays: the film's master, or the video itself."""
-        if self.video_id:
+        """What the booth plays: the film's master, or the video itself. A disc has none."""
+        if not self.content_id:
             return self.video
         return ResourceFile.objects.filter(
             resource_id=self.content.resource_id, is_projection_file=True
@@ -211,7 +216,7 @@ class ICProgramItem(models.Model):
 
     def preview_file(self):
         """What production's preview plays: the film's SD file, or the video itself."""
-        return self.video if self.video_id else self.content.resource_file
+        return self.content.resource_file if self.content_id else self.video
 
 
 class MediaJob(models.Model):

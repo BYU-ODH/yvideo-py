@@ -195,6 +195,13 @@ function isPlaying() {
   return Boolean(state.output && state.output.itemId !== null && !state.output.paused);
 }
 
+function describeMode(item) {
+  if (!item) return "";
+  if (item.disc) return "DVD/Blu-ray: play the disc, then click Next when it ends";
+  if (item.mode === "loop") return "Looping until advanced";
+  return item.auto_advance ? "Plays once, then the next item" : "Plays once";
+}
+
 function render() {
   const output = state.output;
   const item = items[state.index];
@@ -204,8 +211,8 @@ function render() {
     button.setAttribute("aria-current", isCurrent ? "true" : "false");
   });
   ui.nowTitle.textContent = item ? item.title : "Nothing loaded";
-  ui.nowMode.textContent = item ? (item.mode === "loop" ? "Looping until advanced" : item.auto_advance ? "Plays once, then the next item" : "Plays once") : "";
-  const current = Boolean(output && item && output.itemId === item.id);
+  ui.nowMode.textContent = describeMode(item);
+  const current = Boolean(output && item && !item.disc && output.itemId === item.id);
   const time = current ? output.time : 0;
   const duration = current ? output.duration : null;
   ui.time.textContent = formatClock(time);
@@ -214,7 +221,7 @@ function render() {
   if (!state.scrubbing) ui.scrubber.value = time;
   ui.scrubber.disabled = !duration;
   ui.playPause.textContent = isPlaying() ? "Pause" : "Play";
-  ui.playPause.disabled = !item;
+  ui.playPause.disabled = !item || item.disc;
   ui.blank.setAttribute("aria-pressed", String(state.blanked));
   ui.blank.textContent = state.blanked ? "UNBLANK" : "BLANK";
   ui.mute.setAttribute("aria-pressed", String(state.muted));
@@ -237,6 +244,8 @@ function togglePlay() {
     if (first !== null) loadItem(first, { autoplay: true });
     return;
   }
+  // Playing would resume the previous video over the IC logo.
+  if (items[state.index].disc) return;
   if (!state.output || state.output.itemId !== items[state.index].id) {
     loadItem(state.index, { autoplay: true });
     return;

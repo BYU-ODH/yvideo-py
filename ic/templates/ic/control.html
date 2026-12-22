@@ -47,20 +47,23 @@
                                     {% if not item.playable %}aria-disabled="true"{% endif %}>
                                 <span class="ic-queue-title">{{ item.title }}</span>
                                 <span class="ic-muted">
-                                    {% if item.mode == "loop" %}
+                                    {% if item.disc %}
+                                        DVD/Blu-ray
+                                    {% elif item.mode == "loop" %}
                                         Loops until advanced
                                     {% elif item.auto_advance %}
                                         Plays once, then next
                                     {% else %}
                                         Plays once
                                     {% endif %}
-                                    ·
-                                    {% if item.subtitles == "vtt" %}
-                                        VTT subtitles
+                                    {% if item.disc %}
+                                        · The projectionist plays the disc
+                                    {% elif item.subtitles == "vtt" %}
+                                        · VTT subtitles
                                     {% elif item.subtitles == "burned_in" %}
-                                        Burned-in subtitles
+                                        · Burned-in subtitles
                                     {% else %}
-                                        No subtitles
+                                        · No subtitles
                                     {% endif %}
                                 </span>
                             </button>
