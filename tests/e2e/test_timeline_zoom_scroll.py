@@ -274,13 +274,17 @@ def test_a_track_added_while_zoomed_lines_up_with_the_ruler(page, open_editor):
     assert _misalignments(page) == []
 
 
-def test_resizing_an_item_away_from_the_playhead_keeps_it_on_screen(page, open_editor):
+# A blur seeks again once its form has reloaded after the save.
+@pytest.mark.parametrize("annotation_type", ["mute", "blur"])
+def test_resizing_an_item_away_from_the_playhead_keeps_it_on_screen(
+    page, open_editor, annotation_type
+):
     page.set_viewport_size(WIDE_VIEWPORT)
     open_editor()
     for _ in range(ZOOM_CLICKS):
         page.locator("#zoom-in-button").click()
 
-    item = page.locator('.track-item[data-annotation-type="mute"]')
+    item = page.locator(f'.track-item[data-annotation-type="{annotation_type}"]').first
     handle = item.locator(".resize-handle-right")
     handle.evaluate(
         """(el) => {

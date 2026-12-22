@@ -1017,7 +1017,7 @@ export class Editor {
       return true;
     }
 
-    applyAnnotationVersionResponse(responseData, previousAnnotationId, replaceForm, {seek = replaceForm} = {}) {
+    applyAnnotationVersionResponse(responseData, previousAnnotationId, replaceForm, {seek = replaceForm, seekOptions} = {}) {
       const placed = this.replaceAnnotationVersionElements(
         responseData,
         previousAnnotationId,
@@ -1031,14 +1031,14 @@ export class Editor {
       const formShowsThisItem = replaceForm || this.syncOpenFormToVersion(responseData, previousAnnotationId);
       if (replaceForm) {
         detailForm.innerHTML = responseData.form_html;
-        this.setUpLoadedItemForm(annotationType, annotationId);
+        this.setUpLoadedItemForm(annotationType, annotationId, seekOptions);
       }
 
       if (!placed) {
         return false;
       }
       if (formShowsThisItem) {
-        this.markItemAsActive(annotationType, annotationId, {navigate: replaceForm, seek});
+        this.markItemAsActive(annotationType, annotationId, {navigate: replaceForm, seek, seekOptions});
       }
       return true;
     }
@@ -1086,7 +1086,9 @@ export class Editor {
 
       const responseData = await response.json();
       window.dispatchEvent(this.annotationUpdatedEvent);
-      this.applyAnnotationVersionResponse(responseData, annotationId, autoUpdateForm, {seek});
+      // An item dragged in the timeline stays under the pointer.
+      const seekOptions = {preserveTimelineScroll: isFromItem};
+      this.applyAnnotationVersionResponse(responseData, annotationId, autoUpdateForm, {seek, seekOptions});
       return responseData;
     }
 
