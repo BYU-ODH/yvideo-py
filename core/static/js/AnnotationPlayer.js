@@ -1205,7 +1205,8 @@ export class AnnotationPlayer {
 
     const ranges = this.clips.map(clip => [parseFloat(clip.start), parseFloat(clip.end)]);
 
-    if (ranges.some(([start, end]) => time >= start && time < end)) return null; // already inside a clip
+    // Browsers can report a time very slightly before the one they were asked to seek to.
+    if (ranges.some(([start, end]) => time >= start - 0.001 && time < end)) return null; // already inside a clip
 
     // A clip's end is exclusive, so landing exactly on one wouldn't count as
     // "inside" it - nudge just inside instead.

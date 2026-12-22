@@ -205,17 +205,17 @@ def test_sidebar_cue_at_the_end_of_the_selected_clip_deselects_it_and_plays(
 ):
     open_player()
     _open_sidebar_with_cue_at(page, 18)
-    clips_button = page.locator(".clips-btn")
-    clips_button.click()
+    page.locator(".clips-btn").click()
     page.locator('.clip-option[data-clip="0"]').click()
-    expect(clips_button).to_have_class(re.compile("clip-active"))
+    selected_clip = page.locator(".clip-on-scrubber.active")
+    expect(selected_clip).to_have_count(1)
 
     page.get_by_role("button", name="Play from 0:18").click()
 
     page.wait_for_function(
         "() => window.videoPlayer.videoElem.currentTime > 18.3", timeout=5000
     )
-    expect(clips_button).not_to_have_class(re.compile("clip-active"))
+    expect(selected_clip).to_have_count(0)
 
 
 def test_clips_only_sidebar_cue_at_the_start_of_a_clip_plays(page, open_player):
