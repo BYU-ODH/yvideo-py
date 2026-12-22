@@ -27,7 +27,7 @@ def test_an_uploaded_trailer_appears_in_its_program(
     page.locator("#ic-upload-title").fill("Next month's trailer")
     page.locator("#ic-upload-file").set_input_files(trailer)
     page.get_by_role("button", name="Upload", exact=True).click()
-    expect(page.locator("#ic-uploads")).to_contain_text("being checked")
+    expect(page.locator("#ic-uploads")).to_contain_text("is checking the file")
     # Polling for the check's outcome leaves a title that's being typed alone.
     title = page.get_by_label("Title", exact=True).first
     title.select_text()
@@ -43,6 +43,7 @@ def test_an_uploaded_trailer_appears_in_its_program(
     # A blank title is explained rather than quietly not saved.
     item.get_by_label("Title", exact=True).fill("")
     item.get_by_label("Playback").select_option("loop")
+    expect(item.get_by_label("Start the next item")).to_be_disabled()
     expect(page.get_by_text("This field is required.")).to_be_visible()
 
 

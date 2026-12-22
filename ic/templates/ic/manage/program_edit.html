@@ -148,11 +148,15 @@
                 <p class="ic-muted">
                     {{ upload.title }} ({{ upload.filename }}):
                     {% if upload.status == "processing" %}
-                        being checked, then it joins the program.
+                        Uploaded. Y-Video is checking the file and will then add it to this program.
+                        <progress aria-label="Checking {{ upload.filename }}"></progress>
                     {% elif upload.status == "failed" %}
                         <span class="ic-error">{{ upload.error }}</span>
                     {% else %}
                         {{ upload.received_bytes|filesizeformat }} of {{ upload.expected_size|filesizeformat }} received. Choose the same file again to continue.
+                        <progress aria-label="Received of {{ upload.filename }}"
+                                  max="{{ upload.expected_size }}"
+                                  value="{{ upload.received_bytes }}"></progress>
                     {% endif %}
                 </p>
             {% endfor %}

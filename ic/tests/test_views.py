@@ -143,6 +143,18 @@ class ProgramEditingTests(ICTempDirsMixin, TestCase):
         item.refresh_from_db()
         self.assertTrue(item.auto_advance)
         self.assertEqual(item.subtitles, ICProgramItem.Subtitles.BURNED_IN)
+        # A looping item never ends, so it can't start the next one.
+        self.client.post(
+            update_url,
+            {
+                f"{prefix}-mode": "loop",
+                f"{prefix}-auto_advance": "on",
+                f"{prefix}-subtitles": "burned_in",
+            },
+        )
+        item.refresh_from_db()
+        self.assertEqual(item.mode, ICProgramItem.Mode.LOOP)
+        self.assertFalse(item.auto_advance)
 
 
 class TrailerTitleTests(ICTempDirsMixin, TestCase):

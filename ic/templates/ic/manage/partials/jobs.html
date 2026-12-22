@@ -16,6 +16,10 @@
                     <td>
                         {{ job.get_status_display }}
                         {% if job.status == "running" and job.progress is not None %}{% widthratio job.progress 1 100 %}%{% endif %}
+                        {% if job.is_pending %}
+                            <progress aria-label="{{ job.get_kind_display }}"
+                                      {% if job.progress is not None %}value="{{ job.progress }}"{% endif %}></progress>
+                        {% endif %}
                     </td>
                     <td>
                         {% if job.error %}

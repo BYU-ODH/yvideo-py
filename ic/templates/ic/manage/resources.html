@@ -49,6 +49,13 @@
                                 <br>
                                 <span class="ic-muted">Upload {{ upload.filename }}: {{ upload.status }}, {{ upload.received_bytes|filesizeformat }} of {{ upload.expected_size|filesizeformat }}</span>
                                 {% if upload.error %}<span class="ic-error">{{ upload.error }}</span>{% endif %}
+                                {% if upload.status == "uploading" %}
+                                    <progress aria-label="Received of {{ upload.filename }}"
+                                              max="{{ upload.expected_size }}"
+                                              value="{{ upload.received_bytes }}"></progress>
+                                {% elif upload.status == "processing" %}
+                                    <progress aria-label="Checking {{ upload.filename }}"></progress>
+                                {% endif %}
                             {% endfor %}
                         </td>
                         <td>
@@ -56,6 +63,8 @@
                                 {{ row.derived.probe.width }}×{{ row.derived.probe.height }} · {{ row.derived.size_bytes|filesizeformat }}
                             {% elif row.transcode and row.transcode.is_pending %}
                                 Being made… {% if row.transcode.progress %}{% widthratio row.transcode.progress 1 100 %}%{% endif %}
+                                <progress aria-label="Making the SD file"
+                                          {% if row.transcode.progress %}value="{{ row.transcode.progress }}"{% endif %}></progress>
                             {% elif row.transcode and row.transcode.status == "failed" %}
                                 <span class="ic-error">Failed: {{ row.transcode.error }}</span> Upload the same master again to retry.
                             {% else %}

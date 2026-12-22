@@ -43,9 +43,15 @@
   white-space: nowrap;
 }
 
-.ic-manage button:disabled {
+.ic-manage button:disabled,
+.ic-manage input:disabled,
+.ic-manage input:disabled + label {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.ic-manage progress {
+  max-width: 100%;
 }
 
 .ic-manage-section {

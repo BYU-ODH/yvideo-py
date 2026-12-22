@@ -34,6 +34,10 @@
   font-size: 0.9rem;
 }
 
+.ic-badge progress {
+  width: 4rem;
+}
+
 .ic-problems {
   margin: 0.25rem 0 0;
   padding: 0;

@@ -42,6 +42,10 @@ class ICProgramItemForm(forms.ModelForm):
             self.fields["title"].required = True
         else:
             del self.fields["title"]
+        if self["mode"].value() == ICProgramItem.Mode.LOOP:
+            # A looping item never ends by itself.
+            self.initial["auto_advance"] = False
+            self.fields["auto_advance"].disabled = True
 
 
 class ICFilmForm(forms.ModelForm):
