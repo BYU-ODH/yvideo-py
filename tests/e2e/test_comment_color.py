@@ -25,7 +25,6 @@ def _open_comment(page, open_editor):
     expect(page.locator("#existing-item-form")).to_have_attribute(
         "data-annotation-id", str(annotation.id)
     )
-    # The comment inputs only save while the player is drawing the box.
     expect(page.locator(f"#comment-text-box-{annotation.id}")).to_be_visible()
     return content, annotation
 
