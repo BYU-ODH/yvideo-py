@@ -107,10 +107,30 @@
             <p>
                 <a href="{% url 'ic_film_add' %}">Film not listed? Add it to an IC playlist.</a>
             </p>
+            {% if available_videos %}
+                <form method="post"
+                      action="{% url 'ic_video_item_add' program.pk %}"
+                      class="ic-manage-form ic-add-item">
+                    {% csrf_token %}
+                    <label for="ic-add-video">Add an earlier slideshow or trailer</label>
+                    <select id="ic-add-video" name="item_id" required>
+                        <option value="">Choose a slideshow or trailer…</option>
+                        {% for item in available_videos %}
+                            <option value="{{ item.pk }}">{{ item.title }} — {{ item.program.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <label for="ic-add-video-mode">Playback</label>
+                    <select id="ic-add-video-mode" name="mode">
+                        <option value="once">Play once</option>
+                        <option value="loop">Loop until advanced</option>
+                    </select>
+                    <button type="submit" class="blue-button">Add</button>
+                </form>
+            {% endif %}
         </section>
     </div>
     <section class="ic-manage-section" aria-labelledby="ic-video-heading">
-        <h3 id="ic-video-heading">Upload a slideshow or trailer</h3>
+        <h3 id="ic-video-heading">Upload a new slideshow or trailer</h3>
         <p class="ic-muted">
             These go straight to the booth and are only part of this program. Y-video deletes the file {{ retention_days }} days after the last program that shows it ends.
         </p>

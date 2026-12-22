@@ -73,6 +73,11 @@ urlpatterns = [
         name="ic_item_delete",
     ),
     path(
+        "manage/programs/<int:program_id>/items/add-video/",
+        views_manage.video_item_add,
+        name="ic_video_item_add",
+    ),
+    path(
         "manage/programs/<int:program_id>/uploads/",
         views_manage.video_upload_create,
         name="ic_video_upload_create",

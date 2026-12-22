@@ -29,6 +29,7 @@ from core.models import Playlist
 from core.models import ResourceIntakeRequest
 from core.user_guide import PAGES as USER_GUIDE_PAGES
 from ic.testing import FFMPEG_AVAILABLE
+from ic.testing import make_video_item
 
 pytestmark = [
     pytest.mark.e2e,
@@ -1350,6 +1351,7 @@ AUDITED_TEMPLATES = {
 @pytest.mark.skipif(not FFMPEG_AVAILABLE, reason="needs ffmpeg to make playable videos")
 def test_ic_pages_are_accessible(logged_in_page, live_server, ic_program, path):
     """International Cinema's templates live in ic/templates, outside TEMPLATE_ROOTS."""
+    make_video_item(ic_program["program"], "Trailer")
     url = path.format(
         program=ic_program["program"].pk, resource=ic_program["feature"].resource_id
     )

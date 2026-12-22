@@ -42,6 +42,7 @@ from .models import ICBoothReport
 from .models import ICProgram
 from .models import ICProgramItem
 from .models import ICUpload
+from .models import ICVideo
 from .models import MediaJob
 from .permissions import ic_editor_required
 from .permissions import ic_upload_owner_required
@@ -146,6 +147,16 @@ def _available_contents():
     )
 
 
+def _available_videos():
+    """Slideshows and trailers production still has, each as its newest program item."""
+    items = [
+        video.items.select_related("program", "video").order_by("-pk").first()
+        for video in ICVideo.objects.filter(items__isnull=False).distinct()
+        if video.bytes_on_this_server
+    ]
+    return sorted(items, key=lambda item: item.title.casefold())
+
+
 def _item_row(item, form=None):
     problems = readiness.item_problems(item)
     return {
@@ -174,6 +185,7 @@ def _program_edit_context(program, form=None, item_form=None):
         "rows": rows,
         "status": status,
         "available_contents": _available_contents(),
+        "available_videos": _available_videos(),
         "uploads": uploads,
         "uploads_processing": any(
             upload.status == ICUpload.Status.PROCESSING for upload in uploads
@@ -250,6 +262,33 @@ def item_add(request, program_id):
             subtitles=subtitles,
         )
         _record(request, program, "Added IC program item")
+    return redirect("ic_program_edit", program.pk)
+
+
+@require_POST
+@ic_editor_required
+def video_item_add(request, program_id):
+    """Show another program's slideshow or trailer in this one too."""
+    program = get_object_or_404(ICProgram, pk=program_id)
+    source = get_object_or_404(
+        ICProgramItem, pk=request.POST.get("item_id"), video__isnull=False
+    )
+    mode = request.POST.get("mode")
+    if mode not in ICProgramItem.Mode.values:
+        return HttpResponseBadRequest("Unknown mode.")
+    if not source.video.bytes_on_this_server:
+        messages.error(request, f'"{source.title}" has been deleted. Upload it again.')
+        return redirect("ic_program_edit", program.pk)
+    with transaction.atomic(), reversion.create_revision():
+        ICProgramItem.objects.create(
+            program=program,
+            video=source.video,
+            title=source.title,
+            position=program.items.count(),
+            mode=mode,
+            subtitles=ICProgramItem.Subtitles.NONE,
+        )
+        _record(request, program, "Added IC slideshow or trailer")
     return redirect("ic_program_edit", program.pk)
 
 

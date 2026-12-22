@@ -148,6 +148,32 @@ class TrailerTitleTests(ICTempDirsMixin, TestCase):
         self.assertEqual(item.title, "Trailer")
 
 
+class ReuseTrailerTests(ICTempDirsMixin, TestCase):
+    def test_a_trailer_is_added_to_a_second_program_without_an_upload(self):
+        today = timezone.localdate()
+        first, second = (
+            ICProgram.objects.create(name=name, start_date=today, end_date=today)
+            for name in ("This week", "Next week")
+        )
+        item = make_video_item(first, "Trailer")
+        self.client.force_login(make_ic_editor())
+        page_url = reverse("ic_program_edit", args=[second.pk])
+        self.assertContains(self.client.get(page_url), "Trailer — This week")
+        data = {"item_id": item.pk, "mode": "loop"}
+        add_url = reverse("ic_video_item_add", args=[second.pk])
+        self.assertRedirects(self.client.post(add_url, data), page_url)
+        added = second.items.get()
+        self.assertEqual(added.video, item.video)
+        self.assertEqual((added.title, added.mode), ("Trailer", "loop"))
+
+        # Its file is deleted while the page is open.
+        Path(item.video.file.path).unlink()
+        page = self.client.post(add_url, data, follow=True)
+        self.assertContains(page, "has been deleted")
+        self.assertNotContains(page, "Trailer — ")
+        self.assertEqual(second.items.count(), 1)
+
+
 class AddFilmTests(ICTempDirsMixin, TestCase):
     """An IC editor adds films without an admin or lab assistant."""
 
