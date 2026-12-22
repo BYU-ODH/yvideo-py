@@ -210,6 +210,17 @@ h2 {
   color: var(--ic-ok);
 }
 
+.ic-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+
+  margin: 0.75rem 0 0;
+  padding: 0;
+
+  list-style: none;
+}
+
 .ic-alert {
   display: flex;
   gap: 1rem;
