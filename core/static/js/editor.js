@@ -30,6 +30,14 @@ const MIN_ZOOM_LEVEL = 1;
 const MIN_VIEWPORT_SECONDS = 5;
 const ZOOM_STEP_FACTOR = 1.5;
 const INITIAL_ZOOM_MAX_SECONDS = 120;
+// How far across the visible timeline the playhead gets before playback scrolls it.
+const FOLLOW_POSITION = 0.5;
+// While the playhead is past that point, scroll this many times faster than it moves.
+const FOLLOW_CATCH_UP_RATE = 2;
+// How much of the gap between the smoothed playback time and the video's own is closed each frame.
+const CLOCK_CORRECTION = 0.1;
+// A gap bigger than this is a jump in the video, not unevenness to smooth over.
+const CLOCK_MAX_ERROR_SECONDS = 0.5;
 // Stricter than parseFloat, which reads "12%" as 12: the form sends the text itself, and the server
 // rejects anything float() cannot read.
 const COMMENT_GEOMETRY_PATTERN = /^\s*[-+]?(\d+\.?\d*|\.\d+)\s*$/;
@@ -76,6 +84,8 @@ export class Editor {
         this.scrubTarget = 0;
         this.scrubSeekInFlight = false;
         this.preserveTimelineScrollOnSeek = false;
+        this.playbackClock = null;
+        this.timelineShift = 0;
         this.zoomLevel = 1;
         this.timelineScrollRatio = 0;
         this.timelineScrollLeft = 0;
@@ -2319,7 +2329,7 @@ export class Editor {
     }
 
     // Use cached dimensions to scroll and paint in the same animation frame.
-    paintScrubber({ followPlayback = false } = {}) {
+    paintScrubber() {
       if (!this.scrubberBounds || !this.editorScrubber) return;
       // During a drag preview the video shows the dragged edge's frame, but the playhead stays parked.
       let time = this.video.currentTime;
@@ -2328,15 +2338,62 @@ export class Editor {
       } else if (this.isDragging || this.scrubSeekInFlight) {
         time = this.scrubTarget;
       }
-      const bounds = this.scrubberBounds;
-      const playheadX = time * bounds.pixelsPerSecond;
-      const nextScrollLeft = Math.min(playheadX - bounds.windowWidth, bounds.maxScrollLeft);
-      if (followPlayback && nextScrollLeft - bounds.scrollLeft >= 1 &&
-          !this.video.paused && !this.video.seeking && !this.isDragging &&
-          !this.dragPreview && !this.scrubSeekInFlight) {
-        this.scrollTracksToPoint(nextScrollLeft, bounds);
+      const isPlaying = !this.video.paused && !this.video.seeking && !this.isDragging &&
+          !this.dragPreview && !this.scrubSeekInFlight;
+      if (!isPlaying) this.stopFollowingPlayhead();
+      const offset = isPlaying ? this.followPlayhead() : this.scrubberOffsetFor(time);
+      this.editorScrubber.style.transform = `translateX(${offset}px)`;
+    }
+
+    // The video's reported time advances unevenly from frame to frame, which would make the timeline
+    // judder. Advance by the time between frames instead, easing toward the video's own time.
+    smoothedPlaybackTime() {
+      const now = document.timeline.currentTime / 1000;
+      let time = this.video.currentTime;
+      if (this.playbackClock) {
+        const expected = this.playbackClock.time + (now - this.playbackClock.now) * this.video.playbackRate;
+        const error = time - expected;
+        if (Math.abs(error) < CLOCK_MAX_ERROR_SECONDS) {
+          // Never backward, even if the video stalls and this gets ahead of it.
+          time = Math.max(this.playbackClock.time, expected + error * CLOCK_CORRECTION);
+        }
       }
-      this.editorScrubber.style.transform = `translateX(${this.scrubberOffsetFor(time)}px)`;
+      this.playbackClock = { now, time };
+      return time;
+    }
+
+    // Scroll the timeline to suit the playhead, and return the playhead's offset in the window.
+    // The browser rounds scroll positions to whole pixels, which would make slow scrolling tick, so
+    // the leftover fraction is made up by shifting the timeline's contents.
+    followPlayhead() {
+      const { windowWidth, pixelsPerSecond, scrollLeft, maxScrollLeft } = this.scrubberBounds;
+      const previousTime = this.playbackClock?.time ?? this.video.currentTime;
+      const time = this.smoothedPlaybackTime();
+      const playheadX = time * pixelsPerSecond;
+      const currentLeft = scrollLeft - this.timelineShift;
+      const pastFollowPosition = playheadX - currentLeft - windowWidth * FOLLOW_POSITION;
+      const maxStep = (time - previousTime) * pixelsPerSecond * FOLLOW_CATCH_UP_RATE;
+      const nextLeft = currentLeft + Math.max(0, Math.min(pastFollowPosition, maxStep));
+      // A playhead beyond the right edge is brought into view at once.
+      const targetLeft = Math.min(maxScrollLeft, Math.max(nextLeft, playheadX - windowWidth));
+
+      if (targetLeft - scrollLeft >= 1) this.scrollTracksToPoint(targetLeft, this.scrubberBounds);
+      this.shiftTimelineContents(this.scrubberBounds.scrollLeft - targetLeft);
+      return Math.max(0, playheadX - targetLeft);
+    }
+
+    stopFollowingPlayhead() {
+      if (this.timelineShift) this.shiftTimelineContents(0);
+      this.playbackClock = null;
+    }
+
+    shiftTimelineContents(pixels) {
+      this.timelineShift = pixels;
+      const translate = pixels ? `${pixels}px` : "";
+      this.tickMarksContainer.style.translate = translate;
+      for (const container of document.getElementsByClassName("track-row-annotations-container")) {
+        container.style.translate = translate;
+      }
     }
 
     // Pixel offset of a time within the visible timeline window, pinned to its edges.
@@ -2653,6 +2710,7 @@ export class Editor {
         this.video.addEventListener('playerseekrequest', (e) => {
             this.preserveTimelineScrollOnSeek = e.detail.preserveTimelineScroll;
         });
+        this.video.addEventListener('seeking', () => this.stopFollowingPlayhead());
         this.video.addEventListener('seeked', () => {
             // While a newer seek is under way, the scroll request belongs to that one.
             if (!this.video.seeking) {
@@ -2670,7 +2728,7 @@ export class Editor {
         });
         this.adjustScrubberPosition();
         // Follow and position the playhead every frame for smooth playback scrolling.
-        animateDuringPlayback(this.video, () => this.paintScrubber({ followPlayback: true }));
+        animateDuringPlayback(this.video, () => this.paintScrubber());
     }
 
     watchAndHandleOverlayMenuOpen() {

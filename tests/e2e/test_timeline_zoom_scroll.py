@@ -27,6 +27,8 @@ ZOOM_CLICKS = 4
 # Far enough in that a drift in either direction is unambiguous, and not so far that the scroll
 # lands against the end stop where clamping would mask it.
 SCROLL_TO_PERCENT = 30
+# Matches FOLLOW_POSITION in editor.js.
+FOLLOW_POSITION = 0.5
 
 WIDE_VIEWPORT = {"width": 1400, "height": 900}
 NARROW_VIEWPORT = {"width": 900, "height": 900}
@@ -363,13 +365,120 @@ def test_picking_an_item_in_the_panel_scrolls_the_timeline_to_it(page, open_edit
     assert offset_from_center == pytest.approx(0, abs=5)
 
 
-def test_the_timeline_follows_the_playhead_during_playback(page, open_editor):
+def _play_from(page, position):
+    """Play briefly with the playhead starting `position` of the way across the window.
+
+    Returns, as fractions of the window's width: where the playhead was drawn at each frame, where
+    it belongs once paused, and how far it travelled along the timeline.
+    """
+    return page.evaluate(
+        """async (position) => {
+            const player = window.videoPlayer;
+            const video = player.videoElem;
+            const ruler = document.getElementById('timeline-ticks-content');
+            const width = document.getElementById('tick-marks-container').getBoundingClientRect().width;
+            const scrubber = document.getElementById('editor-scrubber');
+            const playheadX = () => (video.currentTime / video.duration) * width;
+            const nextFrame = () => new Promise(requestAnimationFrame);
+            video.muted = true;
+            player.annotations = [];
+            const landed = new Promise((done) => video.addEventListener('seeked', done, {once: true}));
+            player.setCurrentTime(video.duration * 0.4);
+            await landed;
+            ruler.scrollLeft = playheadX() - ruler.clientWidth * position;
+            await new Promise((done) => setTimeout(done, 200));
+
+            const startX = playheadX();
+            const positions = [];
+            player.play();
+            while (video.currentTime < video.duration * 0.4 + 0.7) {
+                await nextFrame();
+                positions.push(new DOMMatrix(getComputedStyle(scrubber).transform).e / ruler.clientWidth);
+            }
+            player.pause();
+            return {
+                positions,
+                paused: (playheadX() - ruler.scrollLeft) / ruler.clientWidth,
+                travelled: (playheadX() - startX) / ruler.clientWidth,
+            };
+        }""",
+        position,
+    )
+
+
+def test_the_playhead_holds_still_at_the_follow_position(page, open_editor):
     page.set_viewport_size(WIDE_VIEWPORT)
     open_editor()
     for _ in range(ZOOM_CLICKS):
         page.locator("#zoom-in-button").click()
 
-    # Start with the playhead just inside the right edge, so playing on takes it past that edge.
+    run = _play_from(page, FOLLOW_POSITION - 0.02)
+
+    assert run["travelled"] > 0.05, "the video barely played, so this proves nothing"
+    assert run["paused"] == pytest.approx(FOLLOW_POSITION, abs=0.02)
+    # Once there it holds still, without even a fraction of a pixel of shake.
+    held = run["positions"][len(run["positions"]) // 2 :]
+    assert held == pytest.approx([FOLLOW_POSITION] * len(held), abs=0.0001)
+    assert _misalignments(page) == []
+
+
+def test_a_playhead_past_the_follow_position_eases_back(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+
+    run = _play_from(page, 0.95)
+
+    assert 0.05 < run["travelled"] < 0.25, "expected to stop partway back"
+    # Scrolling at twice the playhead's speed carries it left as fast as it plays to the right.
+    assert run["paused"] == pytest.approx(0.95 - run["travelled"], abs=0.03)
+    # The first frame is left out: the video has moved a little by the time following begins.
+    drift = run["positions"][1:]
+    assert drift == sorted(drift, reverse=True), "it shook"
+    assert _misalignments(page) == []
+
+
+def test_slow_scrolling_glides_instead_of_ticking(page, open_editor):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
+    for _ in range(ZOOM_CLICKS):
+        page.locator("#zoom-in-button").click()
+    _play_from(page, FOLLOW_POSITION - 0.02)
+
+    # Slow enough that the timeline moves less than a pixel per frame, as it does on a long video.
+    steps = page.evaluate(
+        """async () => {
+            const player = window.videoPlayer;
+            const ruler = document.getElementById('tick-marks-container');
+            const nextFrame = () => new Promise(requestAnimationFrame);
+            player.videoElem.playbackRate = 0.0625;
+            player.play();
+            await new Promise((done) => setTimeout(done, 500));
+            const steps = [];
+            let previous = ruler.getBoundingClientRect().left;
+            for (let i = 0; i < 60; i++) {
+                await nextFrame();
+                const left = ruler.getBoundingClientRect().left;
+                steps.push(previous - left);
+                previous = left;
+            }
+            player.pause();
+            return steps;
+        }"""
+    )
+
+    assert sum(steps) > 5, "the timeline barely scrolled, so this proves nothing"
+    # Whole-pixel scrolling would alternate between standing still and moving a full pixel.
+    gliding = [step for step in steps if 0.1 < step < 0.9]
+    assert len(gliding) > len(steps) * 0.8
+
+
+def test_narrowing_the_window_during_playback_keeps_the_timeline_in_view(
+    page, open_editor
+):
+    page.set_viewport_size(WIDE_VIEWPORT)
+    open_editor()
     page.evaluate(
         """async () => {
             const player = window.videoPlayer;
@@ -377,29 +486,21 @@ def test_the_timeline_follows_the_playhead_during_playback(page, open_editor):
             video.muted = true;
             player.annotations = [];
             const landed = new Promise((done) => video.addEventListener('seeked', done, {once: true}));
-            player.setCurrentTime(video.duration * 0.4);
+            player.setCurrentTime(video.duration * 0.7);
             await landed;
-            const ruler = document.getElementById('timeline-ticks-content');
-            ruler.scrollLeft -= ruler.clientWidth / 2 - 20;
+            player.play();
         }"""
     )
-    page.wait_for_timeout(200)
-    before = _timeline_state(page)
-    page.evaluate("() => window.videoPlayer.play()")
-    page.wait_for_timeout(1000)
-    page.evaluate("() => window.videoPlayer.pause()")
-    page.wait_for_timeout(200)
-    after = _timeline_state(page)
+    page.wait_for_timeout(300)
+    page.set_viewport_size(NARROW_VIEWPORT)
+    page.wait_for_timeout(500)
 
-    assert after["scrollLeft"] > before["scrollLeft"] + 50
-    playhead_past_right_edge = page.evaluate(
+    state = page.evaluate(
         """() => {
-            const ruler = document.getElementById('timeline-ticks-content');
-            const width = document.getElementById('tick-marks-container').getBoundingClientRect().width;
-            const video = window.videoPlayer.videoElem;
-            return (video.currentTime / video.duration) * width
-                - (ruler.scrollLeft + ruler.clientWidth);
+            const view = document.getElementById('timeline-ticks-content').getBoundingClientRect();
+            const contents = document.getElementById('tick-marks-container').getBoundingClientRect();
+            return {playing: !window.videoPlayer.videoElem.paused, offset: contents.left - view.left};
         }"""
     )
-    # A few frames of travel can separate the last scroll from the pause.
-    assert playhead_past_right_edge < 30
+    assert state["playing"], "the video stopped, so this proves nothing"
+    assert state["offset"] == pytest.approx(0, abs=1)
