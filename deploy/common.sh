@@ -101,6 +101,14 @@ load_deploy_env() {
     IC_PROJECTION_ROOT="${IC_PROJECTION_ROOT:-$(repo_root)/ic_projection}"
     IC_PLAYBACK_HOURS="${IC_PLAYBACK_HOURS:-12-24}"
     XSENDFILE="${XSENDFILE:-0}"
+    LIBRETRANSLATE="${LIBRETRANSLATE:-0}"
+    LIBRETRANSLATE_LANGUAGES="${LIBRETRANSLATE_LANGUAGES:-en,de,ru,fr,es,it,fi,pt,et,ko,nb}"
+    LIBRETRANSLATE_NETWORK=""
+    LIBRETRANSLATE_URL=""
+    if [ "$LIBRETRANSLATE" = "1" ]; then
+        LIBRETRANSLATE_NETWORK="Network=$APP_NAME.network"
+        LIBRETRANSLATE_URL="http://$APP_NAME-libretranslate:5000"
+    fi
 
     validate_user_or_app_name "$DEPLOY_USER"
     validate_user_or_app_name "$APP_NAME"
@@ -122,6 +130,10 @@ load_deploy_env() {
     export IC_PROJECTION_ROOT
     export IC_PLAYBACK_HOURS
     export XSENDFILE
+    export LIBRETRANSLATE
+    export LIBRETRANSLATE_LANGUAGES
+    export LIBRETRANSLATE_NETWORK
+    export LIBRETRANSLATE_URL
 }
 
 # True on a booth (IC_BOOTH=1) during IC_PLAYBACK_HOURS ("start-end", local time, start
@@ -184,6 +196,9 @@ render_template() {
         -e "s|@WORKERS@|$(escape_sed_replacement "$WORKERS")|g" \
         -e "s|@THREADS@|$(escape_sed_replacement "$THREADS")|g" \
         -e "s|@IC_PROJECTION_ROOT@|$(escape_sed_replacement "$IC_PROJECTION_ROOT")|g" \
+        -e "s|@LIBRETRANSLATE_NETWORK@|$(escape_sed_replacement "$LIBRETRANSLATE_NETWORK")|g" \
+        -e "s|@LIBRETRANSLATE_URL@|$(escape_sed_replacement "$LIBRETRANSLATE_URL")|g" \
+        -e "s|@LIBRETRANSLATE_LANGUAGES@|$(escape_sed_replacement "$LIBRETRANSLATE_LANGUAGES")|g" \
         -e "s|@XSENDFILE@|$(escape_sed_replacement "$XSENDFILE")|g" \
         "$template" >"$output"
 }

@@ -281,6 +281,20 @@ if IS_IC_INSTANCE:
     ROOT_URLCONF = "yvideo.urls_ic"
     MIDDLEWARE = [m for m in MIDDLEWARE if m not in BOOTH_EXCLUDED_MIDDLEWARE]
 
+# Subtitle translation in the player. An empty URL turns the feature off.
+LIBRETRANSLATE_URL = (
+    os.environ.get("LIBRETRANSLATE_URL")
+    or getattr(secret_settings, "LIBRETRANSLATE_URL", "")
+).rstrip("/")
+LIBRETRANSLATE_LANGUAGES = (
+    os.environ.get("LIBRETRANSLATE_LANGUAGES")
+    or getattr(
+        secret_settings,
+        "LIBRETRANSLATE_LANGUAGES",
+        "en,de,ru,fr,es,it,fi,pt,et,ko,nb",
+    )
+).split(",")
+
 # Logging
 # https://docs.djangoproject.com/en/5.1/topics/logging/
 #

@@ -399,7 +399,7 @@ class ContentAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
     )
     list_filter = (
         "published",
-        "allow_definitions",
+        "allow_translations",
         "allow_captions",
         "allow_fast_playback",
         "created_at",

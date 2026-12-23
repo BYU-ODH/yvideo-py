@@ -1,0 +1,30 @@
+# Translates subtitles for the player. Installed when .env sets LIBRETRANSLATE=1.
+# It has no published port: only the web container, on the same network, can reach it.
+[Unit]
+Description=LibreTranslate for @APP_NAME@
+
+[Container]
+ContainerName=@APP_NAME@-libretranslate
+Image=docker.io/libretranslate/libretranslate:v1.11.0
+Network=@APP_NAME@.network
+# Language models download on the first start and are kept here.
+Volume=@APP_NAME@-libretranslate-models:/home/libretranslate/.local
+Environment=LT_LOAD_ONLY=@LIBRETRANSLATE_LANGUAGES@
+# Worker processes. Each one loads its own copy of the models.
+Environment=LT_THREADS=2
+Environment=LT_DISABLE_WEB_UI=true
+Environment=LT_DISABLE_FILES_TRANSLATION=true
+LogDriver=journald
+
+[Service]
+# Yields to the site, but goes ahead of media transcodes because a viewer is waiting.
+Nice=10
+CPUWeight=20
+# Ten languages used about 3.3 GB with two workers.
+MemoryMax=6G
+Restart=always
+RestartSec=10
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

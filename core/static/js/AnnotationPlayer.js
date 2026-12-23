@@ -89,6 +89,9 @@ export class AnnotationPlayer {
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
     // Ignore clips_only restriction in editor mode.
     this.clipsOnly = options.clipsOnly === true && !this.editorMode;
+    this.translationOptions = this.editorMode
+      ? {}
+      : { translationLanguages: options.translationLanguages, translate: options.translate };
     this.playbackRates = options.playbackRates || [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
     if (!this.allowFastPlayback) {
       this.playbackRates = this.playbackRates.filter(rate => rate <= 1.0);
@@ -1523,7 +1526,7 @@ export class AnnotationPlayer {
       }
 
       if (this._enableSubtitleSidebar && !this.subtitleSidebar) {
-        this.subtitleSidebar = new SubtitleSidebar(this.videoElem, (cue) => this.playFromCue(cue));
+        this.subtitleSidebar = new SubtitleSidebar(this.videoElem, (cue) => this.playFromCue(cue), this.translationOptions);
       }
 
       this._conditionallyUpdateControlsIconVisibility();

@@ -19,6 +19,19 @@ async function getPlayerData(contentId) {
   return await playerDataResponse.json();
 }
 
+async function translateSubtitleText(contentId, subtitleId, texts) {
+  const response = await fetch(`/content/${contentId}/translate/`, {
+      method: "POST",
+      headers: {"X-CSRFToken": getCSRFToken(), "Content-Type": "application/json"},
+      mode: "same-origin",
+      body: JSON.stringify({ subtitle_id: subtitleId, texts }),
+  });
+  if (!response.ok) {
+    throw new Error(`Translation failed with status ${response.status}`);
+  }
+  return (await response.json()).translations;
+}
+
 function subtitleTracksFor(playerData) {
   if (!playerData.subtitleTracks) {
     return [];
@@ -85,6 +98,8 @@ function attachAnnotationPlayer() {
             allowFastPlayback: playerData.allowFastPlayback !== false,
             allowCaptions: playerData.allowCaptions !== false,
             clipsOnly: playerData.clipsOnly === true,
+            translationLanguages: playerData.translationLanguages,
+            translate: (subtitleId, texts) => translateSubtitleText(contentId, subtitleId, texts),
             editorMode: container.dataset.editorMode === 'true'
         });
 

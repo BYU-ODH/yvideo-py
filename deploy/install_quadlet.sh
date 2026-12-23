@@ -55,6 +55,17 @@ for role in media-worker ic-sync-agent; do
     fi
 done
 
+libretranslate_unit="$dest_dir/$APP_NAME-libretranslate.container"
+if [ "$LIBRETRANSLATE" = "1" ]; then
+    render_template "$root/deploy/libretranslate.network.in" "$dest_dir/$APP_NAME.network"
+    render_template "$root/deploy/libretranslate.container.in" "$libretranslate_unit"
+    printf 'Installed %s\n' "$libretranslate_unit"
+elif [ -f "$libretranslate_unit" ]; then
+    systemctl --user stop "$APP_NAME-libretranslate.service" || true
+    rm -f "$libretranslate_unit" "$dest_dir/$APP_NAME.network"
+    printf 'Removed %s\n' "$libretranslate_unit"
+fi
+
 if [ "$reload_systemd" -eq 1 ]; then
     systemctl --user daemon-reload
 fi
