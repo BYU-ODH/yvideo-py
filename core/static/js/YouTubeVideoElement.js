@@ -421,6 +421,9 @@ export class YouTubeVideoElement extends HTMLElement {
   }
 
   get currentTime() {
+    // Like a <video>, report where a seek is going until it lands. YouTube still gives the old
+    // time, which could be outside the allowed clips and send the viewer to the wrong one.
+    if (this._state.seeking) return this._requestedTime;
     return this._ready ? this._player.getCurrentTime() : this._state.currentTime;
   }
 

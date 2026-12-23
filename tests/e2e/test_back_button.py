@@ -4,6 +4,9 @@ from django.utils import timezone
 from playwright.sync_api import expect
 import pytest
 
+from core.factories import ClipFactory
+from core.factories import OverlayFactory
+from core.factories import TrackFactory
 from core.models import Content
 from core.models import YearTerm
 from tests.e2e.conftest import VIDEO_SELECTOR
@@ -207,3 +210,30 @@ def test_back_returns_to_the_same_place_in_a_youtube_video(
     page.wait_for_timeout(1500)
     expect(video).to_have_js_property("currentTime", 12)
     expect(page.locator(".play-time")).to_contain_text("0:12")
+
+
+def test_back_returns_to_the_same_clip_in_a_youtube_video(
+    fake_youtube, youtube_content, logged_in_page, live_server
+):
+    content = youtube_content()
+    content.overlay = OverlayFactory(resource=content.resource)
+    content.clips_only = True
+    content.save()
+    track = TrackFactory(overlay=content.overlay)
+    ClipFactory(track=track, start_time=5, end_time=10)
+    ClipFactory(track=track, start_time=20, end_time=40)
+
+    page = logged_in_page
+    page.goto(f"{live_server.url}/player/{content.pk}/")
+    video = page.locator("youtube-video")
+    expect(video).to_have_js_property("duration", FAKE_DURATION_SECONDS)
+    page.wait_for_function("() => window.videoPlayer")
+    # Startup briefly plays the video, so this waits for it to settle.
+    page.wait_for_timeout(1500)
+    page.evaluate("() => window.videoPlayer.setCurrentTime(25)")
+    page.wait_for_timeout(500)
+    expect(video).to_have_js_property("currentTime", 25)
+    page.goto(f"{live_server.url}/about/")
+    page.go_back()
+    page.wait_for_timeout(1500)
+    expect(video).to_have_js_property("currentTime", 25)

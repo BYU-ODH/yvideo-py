@@ -299,12 +299,19 @@ def player(request, content):
     # Editors reach the player through Details' Preview link, so their visits are
     # checks on their own content rather than views to count.
     can_edit = content.can_be_edited_by(request.user)
-    if not can_edit:
+    # Back loads this page again, so each session counts a video at most once a day.
+    views_counted = request.session.get("views_counted", {})
+    today = timezone.localdate().isoformat()
+    if not can_edit and views_counted.get(str(content.pk)) != today:
         try:
             content.views += 1
             content.save()
             content.resource.views += 1
             content.resource.save()
+            request.session["views_counted"] = {
+                **views_counted,
+                str(content.pk): today,
+            }
 
         except Exception as e:
             # log the error, but still provide the video in case of failure

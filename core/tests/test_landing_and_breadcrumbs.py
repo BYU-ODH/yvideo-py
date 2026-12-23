@@ -468,11 +468,12 @@ class VideoBreadcrumbTests(TestCase):
         self.assertEqual(self.content.views, 0)
         self.assertEqual(self.content.resource.views, 0)
 
-    def test_student_visit_counts_as_a_view(self):
+    def test_student_returning_with_back_counts_as_one_view(self):
         student = UserFactory(student=True, netid="stud5")
         UserCourseFactory(user=student, course=self.course)
         self.client.force_login(student)
 
+        self.client.get(reverse("player", args=[self.content.pk]))
         self.client.get(reverse("player", args=[self.content.pk]))
 
         self.content.refresh_from_db()
