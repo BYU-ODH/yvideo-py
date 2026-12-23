@@ -681,6 +681,12 @@ class OwnerHappyPathTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
+        OverlayFactory(resource=self.resource, owner=self.owner, name="Taken")
+        response = self.post_json(
+            reverse("update_overlay_name", args=[overlay.pk]), {"name": "Taken"}
+        )
+        self.assertContains(response, "The overlay's owner already", status_code=409)
+
     def test_copying_an_overlay_the_user_cannot_read_is_refused(self):
         unreadable = OverlayFactory(resource=ResourceFactory())
 

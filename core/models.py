@@ -1053,13 +1053,12 @@ class Overlay(SharedOwnedObject):
                     overlay_to_copy = cls.objects.get(pk=overlay_id_to_copy)
 
                 overlay_name = (overlay_name or "").strip()
-                user_label = user.get_full_name() or user.username
                 if overlay_name:
                     base_name = overlay_name
                 elif overlay_to_copy is not None:
-                    base_name = f"{overlay_to_copy.name} (copied by {user_label})"
+                    base_name = f"{overlay_to_copy.name} (copy)"
                 else:
-                    base_name = f"{user_label}'s Overlay"
+                    base_name = f"{user.get_full_name() or user.username}'s Overlay"
 
                 # names only have to be unique per (name, resource, owner), so
                 # another instructor's identically named overlay is not a conflict

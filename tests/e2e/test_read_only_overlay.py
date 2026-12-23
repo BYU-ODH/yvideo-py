@@ -67,6 +67,21 @@ def test_resizing_a_timeline_item_offers_a_copy_and_leaves_it_in_place(borrowed_
     assert after["width"] == pytest.approx(before["width"], abs=1)
 
 
+def test_the_copy_prompt_shows_markup_in_an_overlay_name_as_text(
+    borrowed_editor, read_only_overlay_content
+):
+    page = borrowed_editor
+    overlay = read_only_overlay_content.overlay
+    overlay.name = "<b>Week 1</b>"
+    overlay.save()
+    page.reload()
+    page.wait_for_function(_EDITOR_READY, arg=VIDEO_SELECTOR, timeout=READY_TIMEOUT_MS)
+
+    page.locator(".resize-handle-right").first.click()
+
+    expect(page.locator(COPY_PROMPT)).to_contain_text("<b>Week 1</b>")
+
+
 def test_the_subtitle_editor_stays_usable(borrowed_editor):
     page = borrowed_editor
     page.locator("#annotation-panel-switch").click()
