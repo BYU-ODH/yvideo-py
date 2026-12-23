@@ -108,7 +108,7 @@
                                         {% endfor %}
                                     </span>
                                     <img src="{% static 'img/arrow.svg' %}" alt="">
-                                    {# Browsers would otherwise restore another semester on Back than the one shown. #}
+                                    {# autocomplete="off" stops browsers restoring a semester on Back that does not match the courses shown. #}
                                     <select id="playlist-semester-selector"
                                             aria-label="Semester"
                                             autocomplete="off">

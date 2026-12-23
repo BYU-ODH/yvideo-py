@@ -68,7 +68,7 @@
                         {% if not program.is_past %}
                             {% include "ic/partials/problems.html" with problems=row.problems %}
                         {% endif %}
-                        {# Browsers would otherwise restore old values on Back, and the next change would save them. #}
+                        {# autocomplete="off" stops browsers restoring old values on Back, which the next change would save. #}
                         <form method="post"
                               autocomplete="off"
                               action="{% url 'ic_item_update' program.pk row.item.pk %}"
@@ -133,7 +133,7 @@
 
     <section class="ic-manage-section" aria-labelledby="ic-details-heading">
         <h3 id="ic-details-heading">Details</h3>
-        {# Browsers would otherwise restore old values on Back, and the next change would save them. #}
+        {# autocomplete="off" stops browsers restoring old values on Back, which the next change would save. #}
         <form id="ic-program-details"
               autocomplete="off"
               method="post"

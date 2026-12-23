@@ -1,7 +1,7 @@
 {% load static %}
 
 <div class="search-wrapper">
-    {# Browsers would otherwise refill the text on Back without filtering the list to match. #}
+    {# autocomplete="off" stops browsers refilling the text on Back without filtering the list to match. #}
     <input type="text"
            id="{{ input_id }}"
            class="list-search-input"

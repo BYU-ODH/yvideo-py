@@ -121,6 +121,24 @@ def test_semester_matches_its_courses_after_back(
     expect(semester).to_have_value("20265")
 
 
+def test_back_shows_the_latest_description(details_page, live_server):
+    page = details_page
+    details_url = page.url
+    description = page.locator("#content-description")
+    for text in ("First edit", "Second edit"):
+        page.goto(details_url)
+        with page.expect_response("**/update/"):
+            description.fill(text)
+        page.goto(f"{live_server.url}/about/")
+    page.go_back()
+    page.wait_for_url(details_url)
+    page.go_back()
+    page.wait_for_url("**/about/")
+    page.go_back()
+    page.wait_for_url(details_url)
+    expect(description).to_have_value("Second edit")
+
+
 def test_program_settings_changed_before_back_are_kept(
     logged_in_page, live_server, ic_program
 ):
