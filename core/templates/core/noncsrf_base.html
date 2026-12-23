@@ -20,6 +20,16 @@
         <script src="{% static 'js/general.js' %}"></script>
         <script src="{% static 'js/messages.js' %}" defer></script>
         {% block extra_js %}{% endblock %}
+        {# Reloading the result of a POST would ask the user to resubmit the form. #}
+        {% if request.method == "GET" and not request.keep_form_on_back %}
+            <script>
+                // On Back or Forward, some browsers bring a page back from memory exactly as it
+                // was left, so it would not show changes made since then.
+                window.addEventListener("pageshow", (event) => {
+                    if (event.persisted) window.location.reload();
+                });
+            </script>
+        {% endif %}
         <link rel="shortcut icon"
               type="image/png"
               href="{% static 'img/favicon.ico' %}">

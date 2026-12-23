@@ -134,6 +134,7 @@ export class YouTubeVideoElement extends HTMLElement {
     this._priming = false;
     this._primeTimer = null;
     this._playRequested = false;
+    this._requestedTime = 0;
     this._textTracks = [];
     // Like a <video>, only the first tracks added may turn themselves on: later ones replace
     // tracks the viewer has already chosen between, and AnnotationPlayer restores that choice.
@@ -257,7 +258,8 @@ export class YouTubeVideoElement extends HTMLElement {
   _finishPriming() {
     this._clearPrimeTimer();
     this._priming = false;
-    this._player.seekTo(this._state.currentTime, true);
+    // _state.currentTime can hold a time read before a seek made during startup has landed.
+    this._player.seekTo(this._requestedTime, true);
     this._restoreMuteAfterPriming();
   }
 
@@ -419,10 +421,14 @@ export class YouTubeVideoElement extends HTMLElement {
   }
 
   get currentTime() {
+    // Like a <video>, report where a seek is going until it lands. YouTube still gives the old
+    // time, which could be outside the allowed clips and send the viewer to the wrong one.
+    if (this._state.seeking) return this._requestedTime;
     return this._ready ? this._player.getCurrentTime() : this._state.currentTime;
   }
 
   set currentTime(time) {
+    this._requestedTime = time;
     this._state.currentTime = time;
     this._whenReady(() => {
       this._player.seekTo(time, true);

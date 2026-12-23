@@ -51,6 +51,7 @@ from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
 from .intake_approval import RequestAlreadyProcessed
 from .intake_approval import ResourceIntakeApprovalForm
+from .middleware import keep_form_on_back
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
 from .models import YOUTUBE_RESOURCE_ID_PREFIX
@@ -298,12 +299,19 @@ def player(request, content):
     # Editors reach the player through Details' Preview link, so their visits are
     # checks on their own content rather than views to count.
     can_edit = content.can_be_edited_by(request.user)
-    if not can_edit:
+    # Back loads this page again, so each session counts a video at most once a day.
+    views_counted = request.session.get("views_counted", {})
+    today = timezone.localdate().isoformat()
+    if not can_edit and views_counted.get(str(content.pk)) != today:
         try:
             content.views += 1
             content.save()
             content.resource.views += 1
             content.resource.save()
+            request.session["views_counted"] = {
+                **views_counted,
+                str(content.pk): today,
+            }
 
         except Exception as e:
             # log the error, but still provide the video in case of failure
@@ -1670,6 +1678,7 @@ ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
 
 @require_http_methods(["GET", "POST"])
 @lab_assistant_required
+@keep_form_on_back
 def approve_resource_intake_request(request, intake_request_id):
     intake_request = get_object_or_404(
         ResourceIntakeRequest.objects.select_related(
@@ -1774,6 +1783,7 @@ def _resource_request_playlist_id(request):
 
 @require_http_methods(["GET", "POST"])
 @instructor_required
+@keep_form_on_back
 def request_resource(request):
     playlist_id = _resource_request_playlist_id(request)
     query = normalize_whitespace(request.GET.get("q", ""))

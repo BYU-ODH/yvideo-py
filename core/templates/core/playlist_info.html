@@ -108,7 +108,10 @@
                                         {% endfor %}
                                     </span>
                                     <img src="{% static 'img/arrow.svg' %}" alt="">
-                                    <select id="playlist-semester-selector" aria-label="Semester">
+                                    {# autocomplete="off" stops browsers restoring a semester on Back that does not match the courses shown. #}
+                                    <select id="playlist-semester-selector"
+                                            aria-label="Semester"
+                                            autocomplete="off">
                                         {% for option in available_yearterms %}
                                             <option value="{{ option.value }}"
                                                     {% if option.value == selected_yearterm %} selected{% endif %}>{{ option.label }}</option>

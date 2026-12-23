@@ -68,7 +68,9 @@
                         {% if not program.is_past %}
                             {% include "ic/partials/problems.html" with problems=row.problems %}
                         {% endif %}
+                        {# autocomplete="off" stops browsers restoring old values on Back, which the next change would save. #}
                         <form method="post"
+                              autocomplete="off"
                               action="{% url 'ic_item_update' program.pk row.item.pk %}"
                               class="ic-item-form"
                               novalidate
@@ -131,7 +133,9 @@
 
     <section class="ic-manage-section" aria-labelledby="ic-details-heading">
         <h3 id="ic-details-heading">Details</h3>
+        {# autocomplete="off" stops browsers restoring old values on Back, which the next change would save. #}
         <form id="ic-program-details"
+              autocomplete="off"
               method="post"
               action="{% url 'ic_program_edit' program.pk %}"
               class="column-flex ic-stacked-form">

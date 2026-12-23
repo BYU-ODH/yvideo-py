@@ -56,7 +56,8 @@
                 {% include 'core/partials/modals/subtitle_track_options/base_modal.html' with dialog_id="subtitle-track-options-modal" %}
             </div>
             {% if attached_subtitle_tracks %}
-                <select id="subtitles-track-selector">
+                {# autocomplete="off" stops browsers restoring the choice on Back without loading its subtitles. #}
+                <select id="subtitles-track-selector" autocomplete="off">
                     <option value="" disabled selected>Select a subtitle track</option>
                     {% for choice in attached_subtitle_tracks %}
                         <option class="subtitles-track-option" value="{{ choice.subtitle.pk }}">

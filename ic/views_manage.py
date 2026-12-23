@@ -22,6 +22,7 @@ from django.views.decorators.http import require_http_methods
 from django.views.decorators.http import require_POST
 import reversion
 
+from core.middleware import keep_form_on_back
 from core.models import Content
 from core.models import Playlist
 from core.models import Resource
@@ -119,6 +120,7 @@ def dashboard(request):
 
 @require_http_methods(["GET", "POST"])
 @ic_editor_required
+@keep_form_on_back
 def program_new(request):
     today = timezone.localdate()
     form = ICProgramForm(
@@ -458,6 +460,7 @@ def resources(request):
 
 @require_http_methods(["GET", "POST"])
 @ic_editor_required
+@keep_form_on_back
 def film_add(request):
     """Find a film in Y-Video, or describe a new one. Either way, its upload comes next."""
     query = normalize_whitespace(request.GET.get("q", ""))

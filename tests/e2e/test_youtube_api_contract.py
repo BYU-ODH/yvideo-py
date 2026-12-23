@@ -202,11 +202,12 @@ async ({videoId, methods}) => {
   reset();
   const seekTarget = Math.min(10, Math.max(2, element.duration / 2));
   element.currentTime = seekTarget;
-  // `seeking` is ours to dispatch, so it is immediate; the player's own position is not, so
-  // currentTime still reads the old one. Everything between is what `_beginSeek` covers.
+  // `seeking` is ours to dispatch, so it is immediate; the player's own position is not. Our
+  // currentTime reports the target meanwhile, so this asks the player itself.
   report.seekingIsSynchronous = log.includes("seeking");
   report.seekedIsAsynchronous = !log.includes("seeked");
-  report.seekIsAsynchronous = Math.abs(element.currentTime - seekTarget) > 0.5;
+  report.seekIsAsynchronous =
+    Math.abs(element._player.getCurrentTime() - seekTarget) > 0.5;
   report.seekSettles =
     await waitFor(() => log.includes("seeked") && !element.seeking, 10000);
   report.seekEvents = eventOrder("seeking", "timeupdate", "seeked");
