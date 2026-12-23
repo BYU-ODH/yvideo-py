@@ -1,4 +1,6 @@
+{# Browsers would otherwise restore old checkbox values on Back, which no longer match the buttons. #}
 <form id="playlist-settings"
+      autocomplete="off"
       data-playlist-id="{{ playlist.pk }}"
       class="row-flex flex-apart-aligned"
       method="post"

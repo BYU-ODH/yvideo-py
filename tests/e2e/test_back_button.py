@@ -1,7 +1,11 @@
+from datetime import timedelta
+
+from django.utils import timezone
 from playwright.sync_api import expect
 import pytest
 
 from core.models import Content
+from core.models import YearTerm
 from tests.e2e.conftest import VIDEO_SELECTOR
 from tests.e2e.fake_youtube import FAKE_DURATION_SECONDS
 
@@ -73,6 +77,76 @@ def test_playlist_search_and_list_agree_after_back(logged_in_page, live_server):
     page.go_back()
     expect(search).to_have_value("")
     expect(cards.filter(visible=True)).to_have_count(total)
+
+
+def test_unpublish_works_after_back(logged_in_page, live_server, demo_content):
+    page = logged_in_page
+    playlist = demo_content.playlist
+    playlist.published = False
+    playlist.save()
+    playlist_url = f"{live_server.url}/playlists/{playlist.pk}/"
+    settings = page.locator("#playlist-settings")
+
+    page.goto(playlist_url)
+    page.goto(f"{live_server.url}/about/")
+    page.goto(playlist_url)
+    settings.get_by_text("Publish", exact=True).click()
+    expect(settings.get_by_text("Unpublish", exact=True)).to_be_visible()
+    page.go_back()
+    page.go_back()
+
+    settings.get_by_text("Unpublish", exact=True).click()
+    expect(settings.get_by_text("Publish", exact=True)).to_be_visible()
+    playlist.refresh_from_db()
+    assert not playlist.published
+
+
+def test_semester_matches_its_courses_after_back(
+    logged_in_page, live_server, demo_content
+):
+    now = timezone.now()
+    for yearterm, start in (("20265", now), ("20271", now + timedelta(days=90))):
+        YearTerm.objects.create(
+            yearterm=yearterm,
+            start_date_time=start,
+            end_date_time=start + timedelta(days=90),
+        )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/playlists/{demo_content.playlist_id}/")
+    semester = page.locator("#playlist-semester-selector")
+    expect(semester).to_have_value("20265")
+    semester.select_option("20271")
+    page.wait_for_url("**yearterm=20271")
+    page.go_back()
+    expect(semester).to_have_value("20265")
+
+
+def test_program_settings_changed_before_back_are_kept(
+    logged_in_page, live_server, ic_program
+):
+    page = logged_in_page
+    program, item = ic_program["program"], ic_program["film_item"]
+    program_url = f"{live_server.url}/ic/manage/programs/{program.pk}/"
+    settings = page.locator(f"#ic-item-{item.pk} .ic-item-form")
+    playback = settings.locator("[name$=mode]")
+    name = page.locator("#ic-program-details [name=name]")
+
+    page.goto(program_url)
+    expect(playback).to_have_value("once")
+    page.goto(f"{live_server.url}/about/")
+    page.goto(program_url)
+    with page.expect_response(lambda response: response.request.method == "POST"):
+        playback.select_option("loop")
+    with page.expect_response(lambda response: response.request.method == "POST"):
+        name.fill("Renamed week")
+    page.go_back()
+    page.go_back()
+
+    expect(name).to_have_value("Renamed week")
+    with page.expect_response(lambda response: response.request.method == "POST"):
+        settings.locator("[name$=timing_verified]").check()
+    item.refresh_from_db()
+    assert item.mode == "loop"
 
 
 def test_back_returns_to_the_same_place_in_the_video(open_player, page, live_server):
