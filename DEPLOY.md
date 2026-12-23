@@ -208,11 +208,17 @@ active immediately and persists across reboots (because of `linger`).
 
 ### 8. Seed demo data when needed
 
-Only do this once when initially setting up the instance. The SQLite database
-lives on the host bind mount and persists across deploys.
+Only do this on a development instance, once, when initially setting it up. It
+creates an admin account with a publicly known password and replaces any
+existing demo data. The SQLite database lives on the host bind mount and
+persists across deploys.
+
+Seeding needs `factory-boy`, a development dependency that the image leaves
+out, so `--with` downloads it for this one command (replace `yvideo-dev` with
+your app name):
 
 ```bash
-bash deploy/manage.sh seed_demo_data
+podman exec -it yvideo-dev uv run --with factory-boy==3.3.3 python manage.py seed_demo_data
 ```
 
 ## How deploys happen
