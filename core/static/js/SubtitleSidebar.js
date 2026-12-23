@@ -21,16 +21,20 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
       </button>
       <div class="subtitle-cue-content">
         <div class="subtitle-cue-time">${timestamp}</div>
-        <div class="subtitle-cue-text">${this._stripVTTFormatting(this.cue.text)}</div>
+        <div class="subtitle-cue-text"></div>
       </div>
     `;
+    cueElement.querySelector('.subtitle-cue-text').textContent = this._plainText(this.cue.text);
 
     this.element = cueElement;
     return cueElement;
   }
 
-  _stripVTTFormatting(text) {
-    return text.replace(/<[^>]*>/g, '').trim();
+  _plainText(vttText) {
+    // A textarea decodes entities such as &amp; but never turns its content into elements.
+    const decoder = document.createElement('textarea');
+    decoder.innerHTML = vttText.replace(/<[^>]*>/g, '');
+    return decoder.value.trim();
   }
 
   _formatTime(seconds) {

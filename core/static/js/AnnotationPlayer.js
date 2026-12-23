@@ -549,19 +549,20 @@ export class AnnotationPlayer {
   _renderClipsMenu() {
     if (!this.controls.clipsMenu) return;
 
-    let menuHTML = '';
     if (this.clipsOnly) {
-      menuHTML += '<div class="clips-menu-message" style="padding:8px 16px;white-space:nowrap;color:#aaa;">Instructor has allowed only these clips:</div>';
+      this.controls.clipsMenu.innerHTML = '<div class="clips-menu-message" style="padding:8px 16px;white-space:nowrap;color:#aaa;">Instructor has allowed only these clips:</div>';
     } else {
-      menuHTML += '<div class="clip-option" data-clip="off" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">None</div>';
+      this.controls.clipsMenu.innerHTML = '<div class="clip-option" data-clip="off" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">None</div>';
     }
 
     this.clips.forEach((clip, index) => {
-      const label = clip.label || `Clip ${index + 1}`;
-      menuHTML += `<div class="clip-option" data-clip="${index}" style="padding:8px 16px;cursor:pointer;white-space:nowrap;">${label}</div>`;
+      const option = document.createElement('div');
+      option.className = 'clip-option';
+      option.dataset.clip = index;
+      option.style.cssText = 'padding:8px 16px;cursor:pointer;white-space:nowrap;';
+      option.textContent = clip.label || `Clip ${index + 1}`;
+      this.controls.clipsMenu.appendChild(option);
     });
-
-    this.controls.clipsMenu.innerHTML = menuHTML;
 
     this._updateClipsMenuHighlight();
   }
