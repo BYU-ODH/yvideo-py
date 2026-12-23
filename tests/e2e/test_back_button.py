@@ -2,6 +2,8 @@ from playwright.sync_api import expect
 import pytest
 
 from core.models import Content
+from tests.e2e.conftest import VIDEO_SELECTOR
+from tests.e2e.fake_youtube import FAKE_DURATION_SECONDS
 
 pytestmark = [pytest.mark.e2e, pytest.mark.django_db(transaction=True)]
 
@@ -71,3 +73,45 @@ def test_playlist_search_and_list_agree_after_back(logged_in_page, live_server):
     page.go_back()
     expect(search).to_have_value("")
     expect(cards.filter(visible=True)).to_have_count(total)
+
+
+def test_back_returns_to_the_same_place_in_the_video(open_player, page, live_server):
+    content = open_player()
+    video = page.locator(VIDEO_SELECTOR)
+    video.evaluate("(video) => { video.currentTime = 12; }")
+    page.goto(f"{live_server.url}/about/")
+    page.go_back()
+    expect(video).to_have_js_property("currentTime", 12)
+    expect(page.locator(".play-time")).to_contain_text("0:12")
+
+    page.goto(f"{live_server.url}/about/")
+    open_player(content)
+    expect(video).to_have_js_property("currentTime", 0)
+
+
+def test_back_from_another_site_returns_to_the_same_place(open_player, page):
+    open_player()
+    video = page.locator(VIDEO_SELECTOR)
+    video.evaluate("(video) => { video.currentTime = 12; }")
+    page.route("https://elsewhere.test/", lambda route: route.fulfill(body="Elsewhere"))
+    page.goto("https://elsewhere.test/")
+    page.go_back()
+    expect(video).to_have_js_property("currentTime", 12)
+
+
+def test_back_returns_to_the_same_place_in_a_youtube_video(
+    fake_youtube, youtube_content, logged_in_page, live_server
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/player/{youtube_content().pk}/")
+    video = page.locator("youtube-video")
+    expect(video).to_have_js_property("duration", FAKE_DURATION_SECONDS)
+    page.wait_for_function("() => window.videoPlayer")
+    video.evaluate("(video) => { video.currentTime = 12; }")
+    expect(page.locator(".play-time")).to_contain_text("0:12")
+    page.goto(f"{live_server.url}/about/")
+    page.go_back()
+    # Startup briefly plays the video, so this waits for it to settle.
+    page.wait_for_timeout(1500)
+    expect(video).to_have_js_property("currentTime", 12)
+    expect(page.locator(".play-time")).to_contain_text("0:12")

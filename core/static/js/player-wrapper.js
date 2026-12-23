@@ -28,6 +28,22 @@ function subtitleTracksFor(playerData) {
   return subtitleArray.filter(sub => sub.vtt || sub.url);
 }
 
+// The browser hands history.state back on Back, Forward, and refresh, but not when the video is
+// opened from a link, so those visits start from the beginning.
+function keepPositionOnBack(player) {
+  const savedTime = history.state?.videoTime;
+  if (savedTime) {
+    player.setCurrentTime(savedTime);
+  }
+  const saveTime = () => {
+    history.replaceState({ ...history.state, videoTime: player.getCurrentTime() }, "");
+  };
+  // When leaving for another site, pagehide is too late to save. Not every browser sends
+  // beforeunload, so both are needed.
+  window.addEventListener("beforeunload", saveTime);
+  window.addEventListener("pagehide", saveTime);
+}
+
 let playerReady;
 
 function attachAnnotationPlayer() {
@@ -77,6 +93,10 @@ function attachAnnotationPlayer() {
                 annotations: playerData.annotations || [],
             };
             annotationPlayer.loadData(data);
+        }
+
+        if (container.dataset.editorMode !== 'true') {
+            keepPositionOnBack(annotationPlayer);
         }
 
         window.videoPlayer = annotationPlayer;
