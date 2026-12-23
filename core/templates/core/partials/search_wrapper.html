@@ -1,11 +1,13 @@
 {% load static %}
 
 <div class="search-wrapper">
+    {# Browsers would otherwise refill the text on Back without filtering the list to match. #}
     <input type="text"
            id="{{ input_id }}"
            class="list-search-input"
            placeholder="{{ placeholder|default:'Search' }}"
            aria-label="{{ aria_label }}"
+           autocomplete="off"
            {% if autofocus %}autofocus{% endif %}>
     <label for="{{ input_id }}">
         <img src="{% static 'img/search-icon.svg' %}" class="search-icon" alt="">

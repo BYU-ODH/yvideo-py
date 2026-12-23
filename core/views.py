@@ -51,6 +51,7 @@ from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
 from .intake_approval import RequestAlreadyProcessed
 from .intake_approval import ResourceIntakeApprovalForm
+from .middleware import keep_form_on_back
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
 from .models import YOUTUBE_RESOURCE_ID_PREFIX
@@ -1670,6 +1671,7 @@ ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
 
 @require_http_methods(["GET", "POST"])
 @lab_assistant_required
+@keep_form_on_back
 def approve_resource_intake_request(request, intake_request_id):
     intake_request = get_object_or_404(
         ResourceIntakeRequest.objects.select_related(
@@ -1774,6 +1776,7 @@ def _resource_request_playlist_id(request):
 
 @require_http_methods(["GET", "POST"])
 @instructor_required
+@keep_form_on_back
 def request_resource(request):
     playlist_id = _resource_request_playlist_id(request)
     query = normalize_whitespace(request.GET.get("q", ""))
