@@ -235,3 +235,50 @@ def test_subtitle_sidebar_button_plays_from_its_cue(page, open_player):
     page.wait_for_function(
         "() => window.videoPlayer.videoElem.currentTime > 3.3", timeout=5000
     )
+
+
+def test_markup_in_a_subtitle_cue_is_shown_as_text(page, open_player):
+    open_player()
+    page.wait_for_function("() => window.videoPlayer.subtitleTracksReady === true")
+    page.evaluate(
+        """() => window.videoPlayer.loadData({
+            annotations: [],
+            subtitles: [{
+                id: 1, name: 'English', srclang: 'en', default: true,
+                vtt: `WEBVTT
+
+00:00:01.000 --> 00:00:02.000
+<i>Salt</i> &amp; pepper
+
+00:00:02.000 --> 00:00:03.000
+Type &lt;b&gt; for bold
+
+00:00:03.000 --> 00:00:04.000
+Unclosed <img src=x
+`,
+            }],
+        })"""
+    )
+    page.locator(".subtitle-sidebar-btn").click()
+
+    expect(page.locator(".subtitle-cue-text")).to_have_text(
+        [
+            "Salt & pepper",
+            "Type <b> for bold",
+            "Unclosed <img src=x",
+        ]
+    )
+
+
+def test_markup_in_a_clip_name_is_shown_as_text(page, open_player):
+    open_player()
+    name = "<b>Tom</b> &amp; Ann"
+    page.evaluate(
+        """(name) => window.videoPlayer.loadData({
+            annotations: [], clips: [{start: 1, end: 2, label: name}],
+        })""",
+        name,
+    )
+    page.locator(".clips-btn").click()
+
+    expect(page.locator('.clip-option[data-clip="0"]')).to_have_text(name)
