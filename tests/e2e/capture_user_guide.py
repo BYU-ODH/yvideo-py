@@ -1,8 +1,19 @@
 """Takes the user guide's screenshots from the running app, using made-up demo data.
 
-Rerun after a UI change, then look over the images before committing them:
+To replace screenshots after a UI change:
 
-    uv run pytest tests/e2e/capture_user_guide.py
+1. Find the image's name in the guide template, such as `tools/blur-area`, then find the test
+   below that shoots it. Names built from a tool, such as `tools/skip-add`, come from
+   `test_adding_each_tool`.
+2. Run that test, or leave out `-k` to retake every screenshot. This needs Google Chrome, because
+   Playwright's default headless browser does not draw blurs correctly:
+
+       uv run pytest tests/e2e/capture_user_guide.py --browser-channel chrome -k test_blur
+
+3. Look over the changed images in core/static/img/user_guide/shots before committing them.
+
+To add a screenshot, call `shoot` with a new name in one of the tests, then include
+core/user_guide/partials/screenshot.html with that name as `image`.
 
 Pytest only collects this file when it is named, so CI does not run it.
 """
@@ -200,14 +211,14 @@ def lesson(playlist):
         track=first, name="Skip 1", start_time=16, end_time=19, description=""
     )
     MuteAnnotationFactory(
-        track=second, name="Mute 1", start_time=2, end_time=6, description=""
+        track=second, name="Mute 1", start_time=0.5, end_time=2.5, description=""
     )
     ClipFactory(track=second, name="Clip 1", start_time=8, end_time=13, description="")
     PauseAnnotation.objects.create(
         track=second, name="Pause 1", start_time=15, description=""
     )
     BlankAnnotationFactory(
-        track=second, name="Blank 1", start_time=20, end_time=23, description=""
+        track=second, name="Blank 1", start_time=3, end_time=5, description=""
     )
     content.overlay = overlay
     content.save()
@@ -477,7 +488,7 @@ def test_properties_panel(editor):
         "#mute-annotation-type-wrapper",
         mark=".mute-list-item-wrapper .annotation-item-delete",
     )
-    select_item(page, "mute", 3)
+    select_item(page, "mute", 1)
     page.locator("#description").fill("Mute the background music.")
     page.locator("#annotation_name").click()
     page.wait_for_timeout(1500)

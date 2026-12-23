@@ -2,7 +2,7 @@
 
 {% comment %}
     Pass image (a name in static/img/user_guide/shots), caption, and wide=True for shots that
-    span the step's full width. tests/e2e/capture_user_guide.py takes the shots.
+    span the step's full width.
 {% endcomment %}
 <figure class="guide-shot{% if wide %} guide-shot-wide{% endif %}">
     {% with "img/user_guide/shots/"|add:image|add:".jpg" as path %}

@@ -10,6 +10,7 @@
         <li class="guide-step">
             <h3>Select Playlist</h3>
             <p>Select the playlist you want to publish to your students.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/select-playlist" caption="A playlist on the Playlists page" %}
         </li>
         <li class="guide-step">
@@ -18,6 +19,7 @@
                 Find the <strong>Publishing Details</strong> to the right of the list of videos. This lists everyone who
                 can view the playlist.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/publishing-details" caption="Publishing Details" %}
         </li>
         <li class="guide-step">
@@ -31,6 +33,7 @@
                 weeks after their semester ends. The playlist itself stays published, so to use it again, add courses
                 and students for the new semester.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/semester" caption="Semester menu" %}
         </li>
         <li class="guide-step">
@@ -44,6 +47,7 @@
                 This allows all students enrolled in the sections of that course to view the videos published on the
                 playlist.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/add-course" caption="Assign playlist to course window" wide=True %}
         </li>
         <li class="guide-step">
@@ -52,6 +56,7 @@
                 Under <strong>Students</strong>, search for the person by name or netid and select them. They can view
                 the playlist during the selected semester.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/add-student" caption="Adding a student" %}
         </li>
         <li class="guide-step">
@@ -64,6 +69,7 @@
                 <strong>Note:</strong> Publishing a video also publishes its playlist, unless the playlist is archived.
                 Unpublishing a playlist does not change which of its videos are published.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/publish-video" caption="A published video" wide=True %}
         </li>
         <li class="guide-step">
@@ -73,6 +79,7 @@
                 under the playlist title reads <strong>Unpublish</strong>, which means the playlist and its published
                 videos are visible to students. If it reads <strong>Publish</strong>, click it.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/published" caption="A published playlist" %}
         </li>
     </ol>
@@ -84,6 +91,7 @@
                 Click the trash icon to the right of the course or student you would like to remove. They will no longer
                 have access to the playlist.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="playlists/remove-course" caption="Trash icon next to a course" %}
         </li>
     </ol>

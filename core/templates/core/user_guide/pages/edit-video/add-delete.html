@@ -11,11 +11,13 @@
         <li class="guide-step">
             <h3>Move the Scrub Head to where the edit should start</h3>
             <p>The Start Time of a newly created tool item defaults to the timecode where the Scrub Head is located.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="edit-video/scrub-head" caption="Scrub Head on the timeline" wide=True %}
         </li>
         <li class="guide-step">
             <h3>Click (+) to the right of the tool you want to add</h3>
             <p>The new item appears in the panel and as a colored block on the timeline.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/skip-add" caption="(+) button next to Skip" %}
         </li>
     </ol>
@@ -24,6 +26,7 @@
         <li class="guide-step">
             <h3>Click the caret to the left of the tool</h3>
             <p>A list of every item for that tool in the current media appears below it.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="edit-video/tool-items" caption="Mute tool expanded to show its items" %}
         </li>
     </ol>
@@ -32,6 +35,7 @@
         <li class="guide-step">
             <h3>Select the tool item</h3>
             <p>Select it from the list in the Selection Panel, or click its colored block on the timeline.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="edit-video/selected-item" caption="Selected tool item on the timeline" wide=True %}
         </li>
         <li class="guide-step">
@@ -40,6 +44,7 @@
             <div class="guide-panel">
                 <p>Deleting an item is permanent and cannot be undone.</p>
             </div>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="edit-video/delete-item" caption="Trash icon on a tool item" %}
         </li>
     </ol>

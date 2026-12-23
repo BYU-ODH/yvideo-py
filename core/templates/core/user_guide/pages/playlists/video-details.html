@@ -3,7 +3,10 @@
 {% block guide_content %}
     <h2>Video details</h2>
     <p>To open a video’s details page, click its thumbnail in the playlist.</p>
+    {# Taken by tests/e2e/capture_user_guide.py #}
     {% include "core/user_guide/partials/screenshot.html" with image="playlists/video-details" caption="Buttons on a video’s details page" wide=True %}
+
+    {# Taken by tests/e2e/capture_user_guide.py #}
     {% include "core/user_guide/partials/screenshot.html" with image="playlists/video-settings" caption="Settings on a video’s details page" %}
 
     <div class="guide-panel">
@@ -44,6 +47,7 @@
                 <p>Use the scroll bar to change the size of the thumbnail text.</p>
             </div>
         </div>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="playlists/video-thumbnail-editor" caption="Thumbnail editor" wide=True %}
     </div>
     <div class="guide-panel">

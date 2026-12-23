@@ -4,6 +4,7 @@
     <h2>The editor panels</h2>
     <p>The Overlay Editor is made up of five areas. Each is covered in detail elsewhere in this guide.</p>
     <div class="guide-panel">
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="edit-video/editor" caption="The Overlay Editor. The Subtitle Editor Panel (2) takes the place of the Overlay Tool Selection Panel (1)." wide=True %}
 
         <ol>
@@ -20,6 +21,7 @@
             This panel gives you access to all the tools and tool items you have available to modify the media you
             have selected.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="edit-video/tool-panel" caption="Overlay Tool Selection Panel" %}
     </div>
     <div class="guide-panel">
@@ -28,6 +30,7 @@
             Replaces the tool panel when you switch to editing subtitles. See
             <a href="{% url 'user_guide' 'edit-video/subtitles' %}">Add subtitles</a>.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="subtitles/panel" caption="Subtitle Editor Panel" %}
     </div>
     <div class="guide-panel">
@@ -36,6 +39,7 @@
             Shows how your edits will affect the video. See
             <a href="{% url 'user_guide' 'edit-video/preview' %}">Preview your edits</a>.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="edit-video/preview-window" caption="Overlay Preview window" wide=True %}
     </div>
     <div class="guide-panel">
@@ -44,6 +48,7 @@
             Shows the adjustable properties of the selected tool item. See
             <a href="{% url 'user_guide' 'edit-video/adjust' %}">Adjust a tool item</a>.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="edit-video/properties-panel" caption="Properties Panel" %}
     </div>
     <div class="guide-panel">
@@ -52,6 +57,7 @@
             A visual summary of every tool item, used to select and move them. See
             <a href="{% url 'user_guide' 'edit-video/timeline' %}">Work with the timeline</a>.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="edit-video/timeline" caption="Timeline" wide=True %}
     </div>
 {% endblock %}

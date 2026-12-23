@@ -13,6 +13,7 @@
                 On the video’s details page, select <strong>Edit Content</strong>. The video should use the same original
                 resource the overlay was exported from, so that the edits line up with the video.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="edit-video/edit-content-button" caption="“Edit Content” button" %}
         </li>
         <li class="guide-step">
@@ -21,6 +22,7 @@
                 Click the three dots to the right of the overlay name and select <strong>Change Overlay</strong>, then
                 select <strong>Import an overlay</strong>.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="overlays/options" caption="The four overlay options" wide=True %}
         </li>
         <li class="guide-step">
@@ -29,6 +31,7 @@
                 Enter a name that will be easy to tell apart, choose the JSON file, and select
                 <strong>Create from import</strong>. The imported overlay opens in the editor.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="overlays/import" caption="Import an overlay" wide=True %}
         </li>
     </ol>
@@ -40,11 +43,13 @@
     <div class="guide-panel">
         <h3>Open the menu</h3>
         <p>Click the three dots to the right of the overlay name.</p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="overlays/menu" caption="Overlay Settings menu" %}
     </div>
     <div class="guide-panel">
         <h3>Export Overlay</h3>
         <p>Export the selected overlay as a JSON file that others can import and use for their resources.</p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="overlays/export" caption="“Export Overlay” menu item" %}
     </div>
     <div class="guide-panel">
@@ -53,6 +58,7 @@
             Use an existing overlay, copy one, import one, or create a new one. The editor then shows the overlay you
             chose.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="overlays/options" caption="“Change Overlay” options" %}
     </div>
     <div class="guide-panel">
@@ -62,6 +68,7 @@
             one of them instead of deleting it. If several people use it, you can choose who. Either way, none of
             your videos will use the overlay afterwards.
         </p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="overlays/delete" caption="“Delete this Overlay” menu item" %}
     </div>
 {% endblock %}

@@ -27,6 +27,7 @@
                 Click and drag the handles (the large white dots on the corners and sides of the area). For more
                 precision, use the W and H fields in the Properties Panel.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-area" caption="Blur Area with resize handles" wide=True %}
         </li>
         <li class="guide-step">
@@ -35,6 +36,7 @@
                 Click inside the boundary (indicated by the dotted line) and drag it to the desired position. For
                 more precision, use the X and Y fields in the Properties Panel.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-move" caption="Moving the Blur Area" wide=True %}
         </li>
     </ol>
@@ -51,6 +53,7 @@
             <li>W indicates the Blur Area’s width and H is its relative height.</li>
         </ul>
         <p>The X, Y, W, and H properties use percentages compared to the size of the original video.</p>
+        {# Taken by tests/e2e/capture_user_guide.py #}
         {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-anchor-points" caption="Anchor Point fields: Time, X, Y, W, H" wide=True %}
     </div>
     <h2 id="animate-the-blur-area">Animate the Blur Area</h2>
@@ -66,11 +69,13 @@
                 Preview or with the Anchor Point 1 fields in the Properties Panel. Anchor Point 1 is created by
                 default.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-first-anchor-point" caption="Anchor Point 1" wide=True %}
         </li>
         <li class="guide-step">
             <h3>Set the End Time</h3>
             <p>Use the Properties Panel, or adjust the item’s handles on the timeline.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-timeline" caption="Blur item handles on the timeline" wide=True %}
         </li>
         <li class="guide-step">
@@ -90,6 +95,7 @@
                 </li>
             </ol>
             <p>Repeat as needed.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-later" caption="A new anchor point, added by moving the Blur Area" wide=True %}
         </li>
         <li class="guide-step">
@@ -98,6 +104,7 @@
                 Click one of its value fields in the Properties Panel, then click the trash icon to the right of
                 those fields.
             </p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
             {% include "core/user_guide/partials/screenshot.html" with image="tools/blur-delete-anchor-point" caption="Anchor Point trash icon" %}
         </li>
     </ol>
