@@ -1,6 +1,46 @@
 {% extends "core/user_guide/base.html" %}
 
 {% block guide_content %}
+    <p>
+        An overlay holds all the edits you make to a video. Because the edits are kept separate from the video, you can
+        reuse an overlay, share it, or swap it for another one at any time.
+    </p>
+    <h2>Choose an overlay for a video</h2>
+    <p>
+        In the Overlay Editor, click the three dots to the right of the overlay name and select
+        <strong>Change Overlay</strong>. You can then choose from four options.
+    </p>
+    {# Taken by tests/e2e/capture_user_guide.py #}
+    {% include "core/user_guide/partials/screenshot.html" with image="overlays/options" caption="The four overlay options" wide=True %}
+
+    <div class="guide-panel">
+        <h3>Use an existing overlay</h3>
+        <p>
+            Your video shows the overlay exactly as its owner made it, including any changes they make later. Only the
+            overlay’s owner and their collaborators can edit it.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Copy an existing overlay</h3>
+        <p>
+            Your video gets its own copy that you can edit. Later changes to the original do not affect your copy, and
+            your changes do not affect the original.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Import an overlay</h3>
+        <p>
+            Creates a new overlay from a JSON file exported from Y Video. See
+            <a href="{% url 'user_guide' 'overlays/import-export' %}">Import, export, change, or delete an overlay</a>.
+        </p>
+    </div>
+    <div class="guide-panel">
+        <h3>Create a new overlay</h3>
+        <p>
+            Starts from scratch with no edits. See
+            <a href="{% url 'user_guide' 'edit-video/create-overlay' %}">Create a new overlay</a>.
+        </p>
+    </div>
     <h2>In this section</h2>
     {% include "core/user_guide/partials/cards.html" %}
 {% endblock %}

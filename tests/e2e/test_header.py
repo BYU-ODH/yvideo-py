@@ -32,4 +32,5 @@ def test_linked_heading_is_not_hidden_under_the_header(logged_in_page, live_serv
     header_bottom = page.locator(".site-header").evaluate(
         "el => el.getBoundingClientRect().bottom"
     )
-    assert heading.bounding_box()["y"] >= header_bottom
+    # Browsers scroll by whole pixels, so the heading can land a fraction of a pixel high.
+    assert heading.bounding_box()["y"] >= header_bottom - 1

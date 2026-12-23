@@ -674,10 +674,7 @@ class OverlayCreateForContentTests(TestCase):
             original_json, new_overlay.to_player_json()
         )
 
-    def test_copy_without_name_is_named_after_source_and_copier(self):
-        self.owner.first_name, self.owner.last_name = "Ada", "Lovelace"
-        self.owner.save()
-
+    def test_copy_without_name_is_named_after_source(self):
         names = [
             Overlay.create_for_content(
                 content=self.content,
@@ -690,8 +687,8 @@ class OverlayCreateForContentTests(TestCase):
         self.assertEqual(
             names,
             [
-                "Original Overlay (copied by Ada Lovelace)",
-                "Original Overlay (copied by Ada Lovelace) (2)",
+                "Original Overlay (copy)",
+                "Original Overlay (copy) (2)",
             ],
         )
 

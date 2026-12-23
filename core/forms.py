@@ -390,9 +390,11 @@ class SubtitleCopyForm(forms.Form):
     )
     name = forms.CharField(label="New subtitle track name", max_length=255, strip=True)
 
-    def __init__(self, *args, resource=None, source=None, owner=None, **kwargs):
+    def __init__(self, *args, user, owner, resource=None, source=None, **kwargs):
+        """`user` makes the copy and must be able to read the source; `owner` gets the copy."""
         kwargs.setdefault("auto_id", "subtitle-track-copy-%s")
         super().__init__(*args, **kwargs)
+        self.user = user
         self.owner = owner
         if resource is None and source is not None:
             resource = source.resource
@@ -410,7 +412,7 @@ class SubtitleCopyForm(forms.Form):
 
     def clean_source_id(self):
         source = self.cleaned_data["source_id"]
-        if self.owner is None or not source.can_be_read_by(self.owner):
+        if not source.can_be_read_by(self.user):
             raise ValidationError(
                 "Select a subtitle track you have permission to read."
             )
@@ -420,7 +422,7 @@ class SubtitleCopyForm(forms.Form):
         cleaned_data = super().clean()
         source = cleaned_data.get("source_id")
         name = cleaned_data.get("name")
-        if source is not None and name and self.owner is not None:
+        if source is not None and name:
             duplicates = Subtitle.objects.using(source._state.db).filter(
                 resource_id=source.resource_id,
                 owner=self.owner,

@@ -18,7 +18,6 @@ class Page:
     title: str
     summary: str = ""
     heading: str = ""
-    needs_review: bool = False
 
     @property
     def parent_slug(self):
@@ -37,17 +36,6 @@ class Page:
         return f"core/user_guide/pages/{self.slug or 'index'}.html"
 
     @property
-    def flagged(self):
-        """Whether to show the needs-review dot. A section is flagged when anything inside
-        it awaits sign-off; the introduction contains everything, so only its own copy counts.
-        """
-        if self.needs_review:
-            return True
-        return bool(self.slug) and any(
-            child.flagged for child in children_of(self.slug)
-        )
-
-    @property
     def tool(self):
         """Annotation type a tool page documents, so it can wear the editor's color."""
         if self.parent_slug == TOOLS_SLUG:
@@ -56,54 +44,46 @@ class Page:
 
 
 PAGES = [
-    Page("", "Introduction", heading="Y Video User Guide", needs_review=True),
+    Page("", "Introduction", heading="Y Video User Guide"),
     Page(
         "getting-started",
         "Getting started",
         "Set up your first playlist and share edited videos with your students.",
-        needs_review=True,
     ),
     Page(
         "playlists",
         "Manage playlists",
         "Build playlists, edit their details, publish them, and add collaborators.",
-        needs_review=True,
     ),
     Page(
         "playlists/set-up",
         "Set up a playlist",
         "Create a new playlist, name it, and choose its thumbnail.",
-        needs_review=True,
     ),
     Page(
         "playlists/details",
         "Edit playlist details",
-        "Change a playlist’s title, description, and thumbnail, or duplicate it.",
-        needs_review=True,
+        "Change a playlist’s title and thumbnail, or archive it.",
     ),
     Page(
         "playlists/video-details",
         "Edit video details",
-        "Change a video’s availability, languages, and permission dates.",
-        needs_review=True,
+        "Change a video’s thumbnail, subtitle, and playback settings.",
     ),
     Page(
         "playlists/videos",
         "Add videos",
         "Add a video to a playlist from Y Video, YouTube, or a new request.",
-        needs_review=True,
     ),
     Page(
         "playlists/publish",
         "Publish a playlist",
         "Make a playlist visible to course sections and individuals.",
-        needs_review=True,
     ),
     Page(
         "playlists/collaborators",
         "Manage Collaborators",
         "Invite teaching assistants or other faculty to edit a playlist.",
-        needs_review=True,
     ),
     Page(
         "edit-video",
@@ -114,7 +94,6 @@ PAGES = [
         "edit-video/create-overlay",
         "Create a new overlay",
         "Start a new set of edits on a video, and rename it later.",
-        needs_review=True,
     ),
     Page(
         "edit-video/editor-tour",
@@ -156,14 +135,12 @@ PAGES = [
         f"{TOOLS_SLUG}/comment",
         "Comment",
         "Add custom text over the video.",
-        needs_review=True,
     ),
     Page(f"{TOOLS_SLUG}/clip", "Clip", "Show only selected portions of the video."),
     Page(
         "edit-video/subtitles",
         "Add subtitles",
         "Choose or create a subtitle track, then edit its timing and text.",
-        needs_review=True,
     ),
     Page(
         "edit-video/preview",
@@ -179,13 +156,11 @@ PAGES = [
         "overlays/import-export",
         "Import, export, change, or delete an overlay",
         "Bring in an exported overlay, or use the Overlay Settings menu in the editor.",
-        needs_review=True,
     ),
     Page(
         "glossary",
         "Glossary of terms",
         "Definitions of the terms used throughout Y Video.",
-        needs_review=True,
     ),
 ]
 

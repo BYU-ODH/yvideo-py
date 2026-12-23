@@ -244,6 +244,38 @@ class SubtitleSharingTests(TestCase):
             self.owner_content.subtitle_tracks.all(), [self.track, copy]
         )
 
+    def test_tracks_a_collaborator_makes_belong_to_the_playlist_owner(self):
+        collaborator = UserFactory(instructor=True)
+        PlaylistUserAccessFactory(
+            playlist=self.borrower_content.playlist,
+            user=collaborator,
+            playlist_role=PlaylistRole.COLLABORATOR,
+        )
+        content_id = self.borrower_content.pk
+        create = {
+            "create_mode": "empty",
+            "name": "New",
+            "language": LanguageFactory().pk,
+        }
+        copy = {"create_mode": "copy", "name": "Copied", "source_id": self.track.pk}
+
+        responses = [
+            self.post(collaborator, "create_subtitle_track", content_id, data=create),
+            self.post(collaborator, "create_subtitle_track", content_id, data=copy),
+            self.post(collaborator, "copy_subtitle_track", content_id, self.track.pk),
+        ]
+
+        for response in responses:
+            self.assertEqual(response.status_code, 201)
+            track = Subtitle.objects.get(pk=response.json()["id"])
+            self.assertEqual(track.owner, self.borrower)
+            self.assertTrue(track.can_be_edited_by(collaborator))
+        for data in (create, copy):
+            response = self.post(
+                collaborator, "create_subtitle_track", content_id, data=data
+            )
+            self.assertContains(response, "already exists", status_code=400)
+
     # --- deleting -----------------------------------------------------------------
 
     def delete(self, user, data=None):

@@ -1,31 +1,31 @@
 {% extends "core/user_guide/base.html" %}
 
 {% block guide_content %}
-    {% include "core/user_guide/partials/review_note.html" with note="Placeholder content drafted from the current app designs. Confirm each step against the live app and replace the placeholder screenshots." %}
-
     <h2>Create a playlist</h2>
     <ol class="guide-steps">
         <li class="guide-step">
-            <h3>Go to Your Playlists</h3>
+            <h3>Go to My Playlists</h3>
             <p>
-                Select Playlists in the top navigation bar. Your Playlists lists every playlist you own, with its
-                visibility and number of videos.
+                Select <strong>Playlists</strong> in the top navigation bar. <strong>My Playlists</strong> lists every
+                playlist you own.
             </p>
-            {% include "core/user_guide/partials/review_note.html" with note="Will there be a separate home page, or is My Playlists the home page?" %}
-            {% include "core/user_guide/partials/screenshot.html" with caption="Your Playlists page" wide=True %}
+            {# Taken by tests/e2e/capture_user_guide.py #}
+            {% include "core/user_guide/partials/screenshot.html" with image="playlists/my-playlists" caption="My Playlists" wide=True %}
         </li>
         <li class="guide-step">
             <h3>Select “+ Create New Playlist”</h3>
-            <p>A new, empty playlist opens.</p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="“+ Create New Playlist” button" %}
+            <p>A window opens where you can name the playlist.</p>
+            {# Taken by tests/e2e/capture_user_guide.py #}
+            {% include "core/user_guide/partials/screenshot.html" with image="playlists/create-button" caption="“+ Create New Playlist” button" %}
         </li>
         <li class="guide-step">
             <h3>Name the playlist</h3>
             <p>
                 When you create a new playlist, you must assign it a name. This name is what it will appear as to your
-                students.
+                students. Select <strong>Submit</strong> to open the new, empty playlist.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Playlist name field" %}
+            {# Taken by tests/e2e/capture_user_guide.py #}
+            {% include "core/user_guide/partials/screenshot.html" with image="playlists/name-field" caption="Create New Playlist window" %}
         </li>
         <li class="guide-step">
             <h3>Assign the playlist’s thumbnail</h3>
@@ -34,7 +34,8 @@
                 the background color or upload your own image. You can also adjust the text that appears, as well as
                 its color and size.
             </p>
-            {% include "core/user_guide/partials/screenshot.html" with caption="Thumbnail editor" wide=True %}
+            {# Taken by tests/e2e/capture_user_guide.py #}
+            {% include "core/user_guide/partials/screenshot.html" with image="playlists/thumbnail-editor" caption="Thumbnail editor" wide=True %}
         </li>
     </ol>
 {% endblock %}

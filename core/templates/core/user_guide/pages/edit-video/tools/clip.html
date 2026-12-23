@@ -14,16 +14,18 @@
 
     <h2 id="clip-options">Clip options</h2>
     <div class="guide-panel">
-        <h3>Clips Only</h3>
+        <h3>Clips only</h3>
         <p>
-            On the video’s details page, you can select “Clips Only,” which forces the Student Media Player
+            On the video’s details page, you can select “Clips only,” which forces the Student Media Player
             to show only the clips you have selected.
         </p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="“Clips Only” option on the video details page" %}
+        {# Taken by tests/e2e/capture_user_guide.py #}
+        {% include "core/user_guide/partials/screenshot.html" with image="tools/clips-only" caption="“Clips only” setting on the video’s details page" %}
     </div>
     <div class="guide-panel">
         <h3>View Previous / Next Clip</h3>
         <p>Navigate through multiple Clip tool items using the View Previous Clip and View Next Clip buttons.</p>
-        {% include "core/user_guide/partials/screenshot.html" with caption="View Previous Clip and View Next Clip buttons" %}
+        {# Taken by tests/e2e/capture_user_guide.py #}
+        {% include "core/user_guide/partials/screenshot.html" with image="tools/clip-buttons" caption="View Previous Clip and View Next Clip buttons" %}
     </div>
 {% endblock %}

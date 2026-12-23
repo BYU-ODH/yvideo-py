@@ -1042,9 +1042,11 @@ def update_overlay_name(request, overlay):
         overlay.save()
         return HttpResponse()
     except IntegrityError:
-        # Names are unique per (name, resource, owner), so this is the user picking a
-        # name they already used on this resource.
-        return user_error("You already have an overlay with that name.", status=409)
+        # Names are unique per (name, resource, owner), and the user may be the owner's
+        # collaborator rather than the owner.
+        return user_error(
+            "The overlay's owner already has an overlay with that name.", status=409
+        )
     except Exception as e:
         logger.error(f"Failed to update overlay name. Exception: {e}")
         return HttpResponseServerError()
@@ -1080,7 +1082,7 @@ def create_overlay(request, content):
         with transaction.atomic():
             overlay = Overlay.create_for_content(
                 content,
-                request.user,
+                content.playlist.owner,
                 overlay_name=name,
                 overlay_json=overlay_json,
                 overlay_id_to_copy=overlay_id_to_copy,
@@ -1264,7 +1266,7 @@ def _subtitle_track_options_context(request, content, choices=None, **bound_form
     or copy_form) to show its errors."""
     if choices is None:
         choices = subtitle_track_choices(content, request.user)
-    form_kwargs = {"resource": content.resource, "owner": request.user}
+    form_kwargs = {"resource": content.resource, "owner": content.playlist.owner}
     unattached = [c for c in choices if not c["attached"]]
     copy_disabled_reason = (
         "" if choices else "No subtitle tracks exist for this video yet."
@@ -1286,7 +1288,8 @@ def _subtitle_track_options_context(request, content, choices=None, **bound_form
         or SubtitleCreateForm(**form_kwargs),
         "import_form": bound_forms.get("import_form")
         or SubtitleImportForm(**form_kwargs),
-        "copy_form": bound_forms.get("copy_form") or SubtitleCopyForm(**form_kwargs),
+        "copy_form": bound_forms.get("copy_form")
+        or SubtitleCopyForm(user=request.user, **form_kwargs),
     }
 
 
@@ -1330,10 +1333,13 @@ def create_subtitle_track(request, content):
         data = request.POST
 
     resource = content.resource
+    owner = content.playlist.owner
 
     create_mode = data.get("create_mode", "empty")
     if create_mode == "copy":
-        copy_form = SubtitleCopyForm(data, resource=resource, owner=request.user)
+        copy_form = SubtitleCopyForm(
+            data, resource=resource, user=request.user, owner=owner
+        )
         if not copy_form.is_valid():
             return _render_subtitle_track_creation_modal(
                 request, content, copy_form=copy_form
@@ -1353,7 +1359,7 @@ def create_subtitle_track(request, content):
         data,
         request.FILES,
         resource=resource,
-        owner=request.user,
+        owner=owner,
     )
     if not create_form.is_valid():
         return _render_subtitle_track_creation_modal(
@@ -1362,7 +1368,7 @@ def create_subtitle_track(request, content):
 
     subtitle = Subtitle(
         resource=resource,
-        owner=request.user,
+        owner=owner,
         language=create_form.cleaned_data["language"],
         name=create_form.cleaned_data["name"],
     )
@@ -1386,7 +1392,7 @@ def create_subtitle_track(request, content):
         if isinstance(exception, IntegrityError):
             conflicts = Subtitle.objects.using(database).filter(
                 resource=resource,
-                owner=request.user,
+                owner=owner,
                 language=create_form.cleaned_data["language"],
                 name=create_form.cleaned_data["name"],
             )
@@ -1495,7 +1501,7 @@ def update_subtitle(request, subtitle):
 @content_write_required
 def copy_subtitle_track(request, content, subtitle_id):
     source = get_object_or_404(Subtitle, pk=subtitle_id)
-    # Copying from the edit modal is how a borrower makes the track their own, so the
+    # Copying from the edit modal gives a borrower a track they can edit, so the
     # copy takes the original's place on this video.
     return _process_subtitle_track_copy(request, content, source, replace=True)
 
@@ -1504,6 +1510,7 @@ def _process_subtitle_track_copy(
     request, content, source, *, copy_form=None, replace=False
 ):
     resource = content.resource
+    owner = content.playlist.owner
     if source.resource_id != resource.pk:
         return forbidden("The subtitle track must belong to this content's resource.")
     if not source.can_be_read_by(request.user):
@@ -1523,7 +1530,11 @@ def _process_subtitle_track_copy(
                 return forbidden()
             if copy_form is None and "name" in request.POST:
                 copy_form = SubtitleCopyForm(
-                    request.POST, resource=resource, source=source, owner=request.user
+                    request.POST,
+                    resource=resource,
+                    source=source,
+                    user=request.user,
+                    owner=owner,
                 )
                 if not copy_form.is_valid():
                     return _render_subtitle_track_creation_modal(
@@ -1533,7 +1544,7 @@ def _process_subtitle_track_copy(
                 # The source language may have changed since create-form validation.
                 name_conflicts = Subtitle.objects.using(database).filter(
                     resource_id=source.resource_id,
-                    owner=request.user,
+                    owner=owner,
                     language_id=source.language_id,
                     name=copy_form.cleaned_data["name"],
                 )
@@ -1555,7 +1566,7 @@ def _process_subtitle_track_copy(
             )
             copied = Subtitle(
                 resource=source.resource,
-                owner=request.user,
+                owner=owner,
                 language_id=source.language_id,
             )
             copied.subtitles_file = store_independent_subtitle_file(
@@ -1572,7 +1583,7 @@ def _process_subtitle_track_copy(
                     copied.name = source.name[: 255 - len(suffix)] + suffix
                     conflicts = Subtitle.objects.using(database).filter(
                         resource_id=source.resource_id,
-                        owner=request.user,
+                        owner=owner,
                         language_id=source.language_id,
                         name=copied.name,
                     )

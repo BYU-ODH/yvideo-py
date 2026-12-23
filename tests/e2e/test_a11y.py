@@ -1237,7 +1237,6 @@ AUDITED_TEMPLATES = {
     "core/user_guide/partials/add_tool_steps.html",
     "core/user_guide/partials/cards.html",
     "core/user_guide/partials/nav_items.html",
-    "core/user_guide/partials/review_note.html",
     "core/user_guide/partials/screenshot.html",
     *(page.template for page in USER_GUIDE_PAGES),
     "core/partials/landing_page_playlist.html",
