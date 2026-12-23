@@ -910,6 +910,82 @@
   overflow-wrap: break-word;
 }
 
+.subtitle-word {
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.subtitle-word:hover {
+  background-color: rgb(255 255 255 / 20%);
+}
+
+.subtitle-word.translated, .subtitle-cue-text.translated {
+  background-color: rgb(5 130 202 / 60%);
+}
+
+/* Keeps these out of phrases selected across several lines. */
+.subtitle-cue-time, .subtitle-cue-translate {
+  /* Safari needs the prefixed name. */
+  -webkit-user-select: none; /* stylelint-disable-line property-no-vendor-prefix */
+  user-select: none; /* eslint-disable-line css/use-baseline */
+}
+
+.subtitle-cue-translate {
+  cursor: pointer;
+
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+
+  font-size: 12px;
+  color: rgb(255 255 255 / 70%);
+  text-decoration: underline;
+
+  background: transparent;
+}
+
+.subtitle-cue-translate:hover {
+  color: white;
+}
+
+.subtitle-translation-panel {
+  overflow-y: auto;
+  flex-shrink: 0;
+
+  box-sizing: border-box;
+  min-height: min(150px, 40%);
+  max-height: 40%;
+  padding: 12px 16px;
+  border-top: 1px solid rgb(255 255 255 / 20%);
+
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: break-word;
+}
+
+.subtitle-translation-panel p {
+  margin: 0;
+}
+
+.subtitle-translation-original {
+  color: rgb(255 255 255 / 70%);
+}
+
+.subtitle-translation-panel .subtitle-translation-english {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.subtitle-translation-panel .subtitle-translation-credit {
+  margin-top: 8px;
+  font-size: 12px;
+  color: rgb(255 255 255 / 70%);
+}
+
+.subtitle-translation-credit a {
+  color: inherit;
+}
+
 /* Responsive Design */
 @media screen and (width <= 768px) {
   .video-controls {

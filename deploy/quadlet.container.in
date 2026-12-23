@@ -4,6 +4,7 @@ Description=Run yvideo for @APP_NAME@
 [Container]
 ContainerName=@APP_NAME@
 Image=@BUILD_IMAGE_TAG@
+@LIBRETRANSLATE_NETWORK@
 PublishPort=127.0.0.1:@HOST_PORT@:8000
 Volume=@REPO_ROOT@/data:/app/data
 Volume=@REPO_ROOT@/media:/app/media
@@ -20,6 +21,8 @@ Environment=XSENDFILE=@XSENDFILE@
 Environment=XSENDFILE_MEDIA_ROOT=@REPO_ROOT@/media
 Environment=XSENDFILE_IC_PROJECTION_ROOT=@IC_PROJECTION_ROOT@
 Environment=THREADS=@THREADS@
+Environment=LIBRETRANSLATE_URL=@LIBRETRANSLATE_URL@
+Environment=LIBRETRANSLATE_LANGUAGES=@LIBRETRANSLATE_LANGUAGES@
 LogDriver=journald
 # Wait for Gunicorn, which starts only after migrations and the year-term refresh.
 Notify=true

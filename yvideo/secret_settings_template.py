@@ -54,6 +54,11 @@ OIDC_USE_PKCE = False  # typically True for dev/stage and False for production. 
 OIDC_PKCE_CODE_CHALLENGE_METHOD = ""
 OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS = 43200
 
+# Subtitle translation in local development. Deployments set LIBRETRANSLATE in .env instead.
+# docker run --rm -p 5055:5000 -e LT_LOAD_ONLY=en,es libretranslate/libretranslate:v1.11.0
+# LIBRETRANSLATE_URL = "http://localhost:5055"
+# LIBRETRANSLATE_LANGUAGES = "en,es"
+
 # --- International Cinema (#246; see DEPLOY_IC.md) ---------------------------------
 #
 # Sync is pull-only: the booth calls production, never the reverse.

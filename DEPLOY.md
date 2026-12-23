@@ -33,6 +33,7 @@ to Apache with an `X-Sendfile` header. See
 | `deploy/deploy.service.in` | Template for the user-level `oneshot` service that runs `poll-and-deploy.sh` |
 | `deploy/deploy.timer.in` | Template for the user-level timer that fires the deploy service every minute |
 | `deploy/refresh-year-terms.service.in` and `deploy/refresh-year-terms.timer.in` | User-level service and timer for refreshing the BYU term calendar every 24 hours |
+| `deploy/libretranslate.container.in` and `deploy/libretranslate.network.in` | Optional LibreTranslate container and the network it shares with the web container |
 | `deploy/common.sh` | Shared helpers for loading `.env`, validating values, and locating Quadlet and user-systemd paths |
 | `deploy/install_quadlet.sh` | Renders and installs the Quadlet container unit (run on each deploy) |
 | `deploy/install_deploy_timer.sh` | Renders and installs the deploy service+timer into `~/.config/systemd/user/` (run once at initial setup) |
@@ -324,6 +325,34 @@ cd /srv/yvideo-dev/yvideo-py
 bash deploy/manage.sh showmigrations  # list migration status (applied vs pending)
 bash deploy/manage.sh shell           # open an interactive Django shell in the container
 ```
+
+### Subtitle translation
+
+Set `LIBRETRANSLATE=1` in `.env` and deploy to let viewers translate subtitles into
+English. This runs `<app>-libretranslate.service`, a separate low-priority container
+that only the web container can reach. The first start downloads about 2.5 GB of
+language models into the `<app>-libretranslate-models` volume; until that finishes,
+the player says translation is unavailable. With the default ten languages it uses
+about 3.3 GB of memory and is limited to 6 GB.
+
+Each translation holds one Gunicorn thread while it waits, for up to about 5 seconds, so
+consider raising `THREADS` to 4.
+
+To change the languages, set `LIBRETRANSLATE_LANGUAGES` in `.env`. Podman's
+`aardvark-dns` package must be installed for the web container to find LibreTranslate
+by name. Check that it does (replace `yvideo-dev` with your app name):
+
+```bash
+journalctl --user -u yvideo-dev-libretranslate.service -f
+podman exec yvideo-dev uv run python -c \
+  "import requests; print(requests.get('http://yvideo-dev-libretranslate:5000/health').text)"
+```
+
+Each deploy restarts LibreTranslate, so translation is unavailable for a short time while
+it loads. Setting `LIBRETRANSLATE=0` and deploying removes the service but keeps the
+downloaded models; delete them with `podman volume rm yvideo-dev-libretranslate-models`.
+
+After editing `.env`, run `bash deploy/deploy.sh`, because the timer only deploys new commits.
 
 ### Year-term cache
 

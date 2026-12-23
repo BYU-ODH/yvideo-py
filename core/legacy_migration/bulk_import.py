@@ -1136,7 +1136,9 @@ class LegacyBulkImporter:
                 ),
                 url=url,
                 description=row["description"] or "",
-                allow_definitions=self._boolean(row["allow_definitions"], default=True),
+                allow_translations=self._boolean(
+                    row["allow_definitions"], default=True
+                ),
                 allow_captions=self._boolean(row["allow_captions"], default=True),
                 published=self._boolean(row["published"]),
                 views=int(row["views"] or 0),

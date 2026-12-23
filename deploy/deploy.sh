@@ -39,6 +39,12 @@ while IFS= read -r unit; do
     [ -n "$unit" ] && systemctl --user restart "$unit.service"
 done < <(ic_unit_names)
 
+# Not waited for, because the first start downloads gigabytes of language models and the
+# site works without it.
+if [ "$LIBRETRANSLATE" = "1" ]; then
+    systemctl --user restart --no-block "$APP_NAME-libretranslate.service"
+fi
+
 podman image prune -f
 
 echo "Deploy complete"

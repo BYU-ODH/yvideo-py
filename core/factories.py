@@ -189,7 +189,7 @@ class ContentFactory(factory.django.DjangoModelFactory):
     resource_file = factory.SubFactory(ResourceFileFactory)
     overlay = None
     description = ""
-    allow_definitions = True
+    allow_translations = True
     allow_captions = True
     allow_fast_playback = True
     clips_only = False

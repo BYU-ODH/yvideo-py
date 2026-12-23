@@ -42,6 +42,7 @@ from django.views.decorators.http import require_POST
 import requests
 import reversion
 
+from . import translation
 from . import user_guide as guide
 from .forms import AssignCoursesForm
 from .forms import AssignMemberForm
@@ -275,12 +276,53 @@ def get_player_data(request, content):
             "allowCaptions": content.allow_captions,
             "clips": player_json["clips"],
             "clipsOnly": content.clips_only,
+            "translationLanguages": (
+                translation.supported_languages() if content.allow_translations else []
+            ),
         }
 
         return JsonResponse(data)
     except Exception as e:
         logger.error(f"An error occurred while getting player data: {e}")
         return HttpResponseServerError()
+
+
+@require_POST
+@content_read_required
+def translate_subtitle_text(request, content):
+    if not (content.allow_translations and content.allow_captions):
+        return forbidden()
+    try:
+        data = json.loads(request.body)
+        subtitle_id, texts = data["subtitle_id"], data["texts"]
+    except (ValueError, KeyError, TypeError):
+        return HttpResponseBadRequest()
+    if (
+        type(subtitle_id) is not int
+        or not isinstance(texts, list)
+        # A selected word and the line it came from.
+        or not 1 <= len(texts) <= 2
+        or not all(
+            isinstance(text, str)
+            and text.strip()
+            and len(text) <= translation.MAX_TEXT_LENGTH
+            for text in texts
+        )
+    ):
+        return HttpResponseBadRequest()
+
+    subtitle = get_object_or_404(
+        content.subtitle_tracks.select_related("language"), pk=subtitle_id
+    )
+    language = subtitle.language.bcp47
+    if language not in translation.supported_languages():
+        return HttpResponseBadRequest()
+    try:
+        translations = translation.translate_to_english(texts, language)
+    except translation.TranslationUnavailable:
+        logger.exception("Could not translate from %s", language)
+        return HttpResponse(status=503)
+    return JsonResponse({"translations": translations})
 
 
 @require_GET
@@ -1391,7 +1433,7 @@ def update_content(request, content):
 
     allowed_fields = {
         "published",
-        "allow_definitions",
+        "allow_translations",
         "allow_captions",
         "allow_fast_playback",
         "clips_only",

@@ -1,3 +1,5 @@
+import { SubtitleTranslationPanel, splitIntoWords } from "./SubtitleTranslationPanel.js";
+
 class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
   constructor(cue, index) {
     this.cue = cue;
@@ -5,7 +7,8 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
     this.element = null;
   }
 
-  render() {
+  // `translateFrom` is the language to offer translation from, or null to leave the text plain.
+  render(translateFrom) {
     const cueElement = document.createElement('div');
     cueElement.className = 'subtitle-cue';
     cueElement.dataset.index = this.index;
@@ -24,7 +27,26 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
         <div class="subtitle-cue-text"></div>
       </div>
     `;
-    cueElement.querySelector('.subtitle-cue-text').textContent = this._plainText(this.cue.text);
+    this.text = this._plainText(this.cue.text);
+    const textElement = cueElement.querySelector('.subtitle-cue-text');
+    if (translateFrom && this.text) {
+      textElement.lang = translateFrom;
+      textElement.append(...splitIntoWords(this.text, translateFrom).map(({ text, isWord }) => {
+        if (!isWord) return text;
+        const word = document.createElement('span');
+        word.className = 'subtitle-word';
+        word.textContent = text;
+        return word;
+      }));
+      const translateButton = document.createElement('button');
+      translateButton.type = 'button';
+      translateButton.className = 'subtitle-cue-translate';
+      translateButton.textContent = 'Translate line';
+      translateButton.setAttribute('aria-label', `Translate line at ${timestamp}`);
+      cueElement.querySelector('.subtitle-cue-content').append(translateButton);
+    } else {
+      textElement.textContent = this.text;
+    }
 
     this.element = cueElement;
     return cueElement;
@@ -55,9 +77,11 @@ class SubtitleSidebarCue {  // cue = VTTCue = individual subtitle
 
 
 export class SubtitleSidebar {
-  constructor(videoElem, onCueSelected) {
+  constructor(videoElem, onCueSelected, { translationLanguages = [], translate } = {}) {
     this.videoElem = videoElem;
     this.onCueSelected = onCueSelected;
+    this.translationLanguages = translationLanguages;
+    this.translationPanel = new SubtitleTranslationPanel(translate);
     this.visible = false;
     this.cueInstances = [];
     this.isResizing = false;
@@ -98,6 +122,15 @@ export class SubtitleSidebar {
     this.sidebarElem.appendChild(sidebarResizeHandle);
     this.sidebarElem.appendChild(sidebarHeader);
     this.sidebarElem.appendChild(this.sidebarContent);
+    this.sidebarElem.appendChild(this.translationPanel.element);
+    // On the document because a phrase selection can end outside the sidebar.
+    document.addEventListener('mousedown', (e) => {
+      this.pressStartedInText = this.sidebarContent.contains(e.target);
+    }, true);
+    document.addEventListener('click', (e) => {
+      if (this.pressStartedInText || this.sidebarContent.contains(e.target)) this._onTextClick(e);
+      this.pressStartedInText = false;
+    }, true);
 
     const container = this.videoElem.closest('.annotation-player-container');
     if (container) {
@@ -259,7 +292,47 @@ export class SubtitleSidebar {
     }, 200);
   }
 
+  _onTextClick(e) {
+    if (this.translationPanel.element.hidden || e.target.closest('.subtitle-cue-seek')) return;
+
+    const cue = this.cueInstances.find(({ element }) => element.contains(e.target));
+    const line = cue?.text.replace(/\s+/g, ' ');
+    const word = e.target.closest('.subtitle-word');
+    const selected = this._selectedPhrase();
+
+    if (e.target.closest('.subtitle-cue-translate')) {
+      this._translate([line], cue.element.querySelector('.subtitle-cue-text'));
+    } else if (selected && selected !== word?.textContent) {
+      this._translate([selected]);
+    } else if (word && e.detail < 2) {  // The first click of a double-click already sent the word.
+      this._translate([...new Set([word.textContent, line])], word);
+    }
+  }
+
+  _selectedPhrase() {
+    const selection = window.getSelection();
+    const { anchorNode, anchorOffset, focusNode } = selection;
+    if (!this.sidebarContent.contains(anchorNode)) return '';
+
+    // A drag that ends outside the list also selects the player's own text, so it is cut back
+    // to the line it started in.
+    if (!this.sidebarContent.contains(focusNode)) {
+      const cueText = anchorNode.parentElement.closest('.subtitle-cue-text');
+      if (!cueText) return '';
+      const draggedForward = selection.getRangeAt(0).startContainer === anchorNode;
+      selection.setBaseAndExtent(anchorNode, anchorOffset, cueText, draggedForward ? cueText.childNodes.length : 0);
+    }
+    return selection.toString().replace(/\s+/g, ' ').trim();
+  }
+
+  _translate(texts, highlighted) {
+    this.sidebarContent.querySelector('.translated')?.classList.remove('translated');
+    highlighted?.classList.add('translated');
+    this.translationPanel.showTranslation(this._getActiveTrack(), texts);
+  }
+
   _displayEmptyState(message) {
+    this.translationPanel.hide();
     this.cueInstances = [];
     this.sidebarContent.innerHTML = `<p class="subtitle-sidebar-empty">${message}</p>`;
   }
@@ -274,12 +347,18 @@ export class SubtitleSidebar {
 
     this.sidebarContent.innerHTML = '';
     this.cueInstances = [];
+    const translateFrom = this.translationLanguages.includes(track.language) ? track.language : null;
+    if (translateFrom) {
+      this.translationPanel.show();
+    } else {
+      this.translationPanel.hide();
+    }
 
     cues.forEach((cue, index) => {
       const cueObj = new SubtitleSidebarCue(cue, index);
       this.cueInstances.push(cueObj);
 
-      const cueElement = cueObj.render();
+      const cueElement = cueObj.render(translateFrom);
 
       const seekBtn = cueElement.querySelector('.subtitle-cue-seek');
       seekBtn.addEventListener('click', () => this.onCueSelected(cue));

@@ -213,7 +213,7 @@ class UpdateContentForm(forms.ModelForm):
             "id",
             "title",
             "description",
-            "allow_definitions",
+            "allow_translations",
             "allow_captions",
             "allow_fast_playback",
             "clips_only",

@@ -30,6 +30,7 @@ from core.models import BLUR_SNAP_SECONDS
 from core.models import BLUR_TIME_PRECISION
 from core.models import COMMENT_MIN_HEIGHT
 from core.models import COMMENT_MIN_WIDTH
+from core.translation import MAX_TEXT_LENGTH
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -40,6 +41,11 @@ MIRRORED_CONSTANTS = [
     ("core/static/js/BlurEditor.js", "SNAP_SECONDS", BLUR_SNAP_SECONDS),
     ("core/static/js/editor.js", "COMMENT_MIN_WIDTH", COMMENT_MIN_WIDTH),
     ("core/static/js/editor.js", "COMMENT_MIN_HEIGHT", COMMENT_MIN_HEIGHT),
+    (
+        "core/static/js/SubtitleTranslationPanel.js",
+        "MAX_TEXT_LENGTH",
+        MAX_TEXT_LENGTH,
+    ),
     ("core/static/js/video-geometry.js", "TIME_PRECISION", BLUR_TIME_PRECISION),
     (
         "core/static/js/video-geometry.js",

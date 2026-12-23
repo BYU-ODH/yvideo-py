@@ -1082,7 +1082,7 @@ class UpdateContentSettingsPatchTests(TestCase):
 
     toggle_fields = (
         "published",
-        "allow_definitions",
+        "allow_translations",
         "allow_captions",
         "allow_fast_playback",
         "clips_only",

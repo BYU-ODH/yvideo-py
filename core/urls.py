@@ -159,6 +159,11 @@ urlpatterns = [
         name="get_player_data",
     ),
     path(
+        "content/<int:content_id>/translate/",
+        views.translate_subtitle_text,
+        name="translate_subtitle_text",
+    ),
+    path(
         "playlists/<int:playlist_id>/thumbnail/",
         views.playlist_thumbnail_editor,
         name="playlist_thumbnail_editor",
