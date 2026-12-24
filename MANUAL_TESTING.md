@@ -96,6 +96,12 @@ proves nothing about iOS.
 - [ ] On a video like that one with subtitles turned on, tap fullscreen, then change the speed,
       mute the sound and turn subtitles off in the iPhone's player. Close it: the player's speed
       button, volume button, captions menu and subtitle sidebar button match what you chose.
+      Repeat, changing the speed while paused. The phone's volume buttons do not count: they change
+      the phone's volume, which the page cannot see. The iPhone's subtitle menu may say subtitles
+      are off or automatic while they are showing, until you choose something in it. It follows the
+      phone's own caption setting, which the page cannot change.
+- [ ] Upright, open the subtitle sidebar. It sits under the picture, with the player's controls still
+      in reach.
 - [ ] On the same video, turn the phone sideways and leave the fullscreen this starts. Open the
       subtitle sidebar and tap fullscreen. The player fills the page, with the sidebar still open.
 - [ ] Turn off *Allow captions*, *Allow translations* or *Allow fast playback*, or turn on *Clips

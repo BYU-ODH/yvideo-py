@@ -593,7 +593,7 @@
 }
 
 .clips-btn {
-  padding: 12px;
+  padding: 4px;
   transition: background-color 0.3s ease-in-out;
 }
 
@@ -681,7 +681,7 @@
 
 .subtitle-sidebar-btn {
   position: relative;
-  padding: 11px;
+  padding: 4px;
 }
 
 .subtitle-sidebar-btn.active {
@@ -1034,7 +1034,7 @@
   }
 }
 
-@media screen and (width <= 425px) {
+@media screen and (width <= 480px) {
   .video-controls {
     right: 6px;
     bottom: 6px;
@@ -1084,10 +1084,17 @@
     margin-right: 0;
   }
 
+  /* Too narrow to sit beside the picture, so it goes underneath and leaves the controls in reach. */
   .subtitle-sidebar {
+    position: relative;
+
+    flex: 0 1 45dvh;
+
     width: 100%;
     min-width: 100%;
     max-width: 100%;
+    height: auto;
+    min-height: 0;
   }
 
   .subtitle-sidebar-resize-handle {

@@ -543,14 +543,22 @@ def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_rest
     assert _in_any_fullscreen(page) != uses_system_player
 
 
+@pytest.mark.parametrize(
+    "viewport",
+    [
+        {"width": 375, "height": 629},
+        {"width": 430, "height": 739},
+        {"width": 844, "height": 390},
+    ],
+    ids=["upright", "large-upright", "sideways"],
+)
 def test_iphone_fullscreen_keeps_an_open_subtitle_sidebar(
-    page, open_player, demo_content
+    page, open_player, demo_content, viewport
 ):
     _simulate_iphone_system_player(page)
     demo_content.overlay = None
     demo_content.save()
-    # Sideways, because on an upright phone the sidebar covers the fullscreen button.
-    open_player(viewport={"width": 844, "height": 390})
+    open_player(viewport=viewport)
     page.wait_for_function("() => window.videoPlayer?.subtitleTracksReady === true")
 
     page.locator(".subtitle-sidebar-btn").click()
@@ -581,15 +589,19 @@ def test_choices_made_in_the_iphone_system_player_show_in_our_controls(
     page.evaluate(
         """() => {
             const video = document.querySelector('#video-player');
-            video.playbackRate = 1.5;
+            // What the iPhone's player changes when a speed is chosen while paused.
+            video.defaultPlaybackRate = 1.5;
             video.muted = true;
             for (const track of video.textTracks) track.mode = 'disabled';
-            video.dispatchEvent(new Event('webkitendfullscreen'));
         }"""
     )
 
     expect(page.locator(".speed-text")).to_have_text("1.5x")
     expect(page.locator(".speed-option.active-value")).to_have_text("1.5x")
+    assert (
+        page.evaluate("() => document.querySelector('#video-player').playbackRate")
+        == 1.5
+    )
     expect(page.locator(".caption-option.active-value")).to_have_text("Off")
     expect(page.locator(".subtitle-sidebar-btn")).to_be_disabled()
     assert page.locator(".volume-btn").inner_html() != sound_on_icon
