@@ -170,7 +170,92 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
     expect(form.get_by_label("Title disambiguator (optional)")).to_have_attribute(
         "aria-invalid", "true"
     )
-    expect(page.locator("#title-collision-error")).to_be_in_viewport()
+    expect(page.locator("#title-conflict")).to_be_in_viewport()
+
+    disambiguator = form.get_by_label("Title disambiguator (optional)")
+    unflagged_border = form.get_by_label("IMDb Link").evaluate(
+        "input => getComputedStyle(input).borderColor"
+    )
+    expect(disambiguator).not_to_have_css("border-color", unflagged_border)
+
+    disambiguator.fill("1996")
+
+    expect(disambiguator).to_have_css("border-color", unflagged_border)
+    expect(disambiguator).not_to_have_attribute("aria-invalid", "true")
+
+
+def test_conflicts_are_checked_when_leaving_a_field(logged_in_page, live_server):
+    ResourceIntakeRequest.objects.create(
+        resource_title="Requested film",
+        imdb_link="https://www.imdb.com/title/tt7654321/",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    title = form.get_by_label("Resource Title")
+    disambiguator = form.get_by_label("Title disambiguator (optional)")
+    imdb_link = form.get_by_label("IMDb Link")
+
+    title.fill("Requested film")
+    title.press("Tab")
+
+    message = page.locator("#title-conflict")
+    expect(message).to_contain_text("Someone has already requested")
+    expect(title).to_have_attribute("aria-invalid", "true")
+    expect(disambiguator).to_have_attribute("aria-invalid", "true")
+
+    disambiguator.fill("1996")
+    disambiguator.press("Tab")
+
+    expect(message).to_be_empty()
+    expect(title).not_to_have_attribute("aria-invalid", "true")
+    expect(disambiguator).not_to_have_attribute("aria-invalid", "true")
+
+    title.fill("Grid")
+    disambiguator.fill("")
+    disambiguator.press("Tab")
+
+    expect(message).to_contain_text('"Grid" is already in Y-Video')
+
+    imdb_link.fill("https://www.imdb.com/title/tt7654321/")
+    imdb_link.press("Tab")
+
+    expect(page.locator("#imdb-link-conflict")).to_contain_text(
+        "Someone has already requested"
+    )
+    expect(imdb_link).to_have_attribute("aria-invalid", "true")
+
+    form.get_by_role("button", name="Submit").click()
+
+    expect(form.get_by_label("Audio Language").first).to_have_attribute(
+        "aria-invalid", "true"
+    )
+    expect(imdb_link).to_have_attribute("aria-invalid", "true")
+
+
+def test_a_conflict_message_does_not_interrupt_a_click(logged_in_page, live_server):
+    ResourceIntakeRequest.objects.create(
+        resource_title="Requested film",
+        imdb_link="https://www.imdb.com/title/tt7654321/",
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("IMDb Link").fill("https://www.imdb.com/title/tt7654321/")
+    checkbox = form.get_by_label("Violence or blood and gore")
+    checkbox.hover()
+
+    with page.expect_response("**/conflicts/**"):
+        page.mouse.down()
+    page.wait_for_timeout(100)
+    page.mouse.up()
+
+    expect(checkbox).to_be_checked()
+    expect(page.locator("#imdb-link-conflict")).not_to_be_empty()
 
 
 def test_each_language_has_its_own_other_field_when_other_is_chosen(

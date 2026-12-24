@@ -88,7 +88,10 @@
                     <summary>
                         <h3>Step 2: Not listed? Request a new resource</h3>
                     </summary>
-                    <form id="resource-intake-form" method="post" novalidate>
+                    <form id="resource-intake-form"
+                          method="post"
+                          data-conflicts-url="{% url 'resource_intake_conflicts' %}"
+                          novalidate>
                         {% csrf_token %}
                         <div>
                             <p>
@@ -101,17 +104,14 @@
                         <div>
                             <h3>Request information</h3>
                             <div class="resource-intake-group-set">
-                                <div class="resource-intake-form-group{% if form.resource_title.errors or title_collision_error %} resource-intake-field-error{% endif %}">
+                                <div class="resource-intake-form-group{% if form.resource_title.errors or conflicts.title %} resource-intake-field-error{% endif %}">
                                     <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
                                     {{ form.resource_title }}
-                                    {% if title_collision_error %}
-                                        <p id="title-collision-error" class="resource-intake-error-message">
-                                            Someone has already requested a resource with this title. If yours is a different
-                                            resource, add or change the title disambiguator (for example, the release year or director).
-                                        </p>
-                                    {% endif %}
+                                    <p id="title-conflict"
+                                       class="resource-intake-error-message"
+                                       aria-live="polite">{{ conflicts.title }}</p>
                                 </div>
-                                <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or title_collision_error %} resource-intake-field-error{% endif %}">
+                                <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or conflicts.title %} resource-intake-field-error{% endif %}">
                                     <div class="label-with-info">
                                         <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
                                         <button type="button"
@@ -131,9 +131,12 @@
                                     </div>
                                     {{ form.resource_name_disambiguator }}
                                 </div>
-                                <div class="resource-intake-form-group">
+                                <div class="resource-intake-form-group{% if form.imdb_link.errors or conflicts.imdb_link %} resource-intake-field-error{% endif %}">
                                     <label for="{{ form.imdb_link.id_for_label }}">IMDb Link (optional)</label>
                                     {{ form.imdb_link }}
+                                    <p id="imdb-link-conflict"
+                                       class="resource-intake-error-message"
+                                       aria-live="polite">{{ conflicts.imdb_link }}</p>
                                 </div>
                                 <div class="resource-intake-form-group">
                                     <label for="{{ form.date_needed.id_for_label }}">Date Needed (min. 5 days required)</label>

@@ -456,6 +456,12 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
             )
         # Staff may leave it blank for silent media, but requesters must choose one.
         self.fields["audio_language"].required = True
+        for name, message_id in {
+            "resource_title": "title-conflict",
+            "resource_name_disambiguator": "title-conflict",
+            "imdb_link": "imdb-link-conflict",
+        }.items():
+            self.fields[name].widget.attrs["aria-describedby"] = message_id
 
     def clean(self):
         cleaned_data = super().clean()

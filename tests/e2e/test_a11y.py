@@ -595,7 +595,7 @@ def test_the_duplicate_title_message_has_no_a11y_violations(
     for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
         checkbox.check()
     form.get_by_role("button", name="Submit").click()
-    page.wait_for_selector("#title-collision-error")
+    expect(page.locator("#title-conflict")).not_to_be_empty()
 
     assert_no_violations(
         page, "the duplicate title message", include=["#resource-intake-form"]

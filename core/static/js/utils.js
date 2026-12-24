@@ -395,24 +395,27 @@ export function keepOneByuOwner({ target }) {
   }
 }
 
+export function flagField(field, invalid) {
+  field
+    .closest(".resource-intake-form-group, .resource-intake-choice-group")
+    ?.classList.toggle("resource-intake-field-error", invalid);
+  if (invalid) {
+    field.setAttribute("aria-invalid", "true");
+  } else {
+    field.removeAttribute("aria-invalid");
+    // The server adds this class to fields it rejects.
+    field.classList.remove("invalid-input");
+  }
+}
+
 // Catch missing required answers before submitting, so a rejected form does not
 // reload the page and lose the user's place. The form needs novalidate, or the
 // browser blocks the submit event.
 export function flagInvalidFields(form) {
-  const flag = (field, invalid) => {
-    field
-      .closest(".resource-intake-form-group, .resource-intake-choice-group")
-      ?.classList.toggle("resource-intake-field-error", invalid);
-    if (invalid) {
-      field.setAttribute("aria-invalid", "true");
-    } else {
-      field.removeAttribute("aria-invalid");
-    }
-  };
   form.addEventListener("submit", (event) => {
     const fields = [...form.elements].filter((field) => field.willValidate);
     for (const field of fields) {
-      flag(field, !field.checkValidity());
+      if (!field.checkValidity()) flagField(field, true);
     }
     const firstInvalid = fields.find((field) => !field.checkValidity());
     if (firstInvalid) {
@@ -423,12 +426,12 @@ export function flagInvalidFields(form) {
   });
   form.addEventListener("input", (event) => {
     if (event.target.getAttribute("aria-invalid") && event.target.checkValidity()) {
-      flag(event.target, false);
+      flagField(event.target, false);
     }
   });
   form.addEventListener("reset", () => {
     for (const field of form.querySelectorAll("[aria-invalid]")) {
-      flag(field, false);
+      flagField(field, false);
     }
   });
 }

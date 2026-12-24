@@ -350,6 +350,69 @@ class IntakeRequestTests(TestCase):
         self.assertContains(response, "Someone has already requested a resource")
         self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
 
+    def conflicts(self, **answers):
+        return self.client.get(reverse("resource_intake_conflicts"), answers).json()
+
+    def test_a_title_in_the_library_is_flagged_but_can_be_requested(self):
+        ResourceFactory(name="Amélie", name_disambiguator="2001", media_type="vid")
+
+        self.assertEqual(self.conflicts(resource_title="Amélie")["title"], "")
+        message = self.conflicts(
+            resource_title=" Amélie", resource_name_disambiguator="2001"
+        )["title"]
+        self.assertIn('"Amélie (2001)" is already in Y-Video', message)
+        self.assertIn("you can still submit", message)
+
+        self.submit(resource_name_disambiguator="2001")
+
+        self.assertTrue(ResourceIntakeRequest.objects.exists())
+        message = self.conflicts(
+            resource_title="Amélie", resource_name_disambiguator="2001"
+        )["title"]
+        self.assertIn("is already in Y-Video", message)
+        self.assertNotIn("you can still submit", message)
+
+    def test_a_web_video_title_is_flagged_without_offering_access(self):
+        ResourceFactory(name="Amélie", media_type="www")
+
+        message = self.conflicts(resource_title="Amélie")["title"]
+
+        self.assertIn("as a web video", message)
+        self.assertNotIn("request access", message)
+
+    def test_a_denied_request_does_not_conflict(self):
+        link = "https://www.imdb.com/title/tt0211915/"
+        self.submit(imdb_link=link)
+        ResourceIntakeRequest.objects.get().deny("")
+
+        self.assertEqual(
+            self.conflicts(resource_title="Amélie", imdb_link=link),
+            {"title": "", "imdb_link": ""},
+        )
+
+    def test_an_imdb_link_already_in_use_is_flagged(self):
+        ResourceFactory(name="Amélie", imdb_id="tt0211915")
+        self.submit(
+            resource_title="Other", imdb_link="https://www.imdb.com/title/tt76543210/"
+        )
+
+        def message(imdb_id):
+            return self.conflicts(
+                imdb_link=f"https://m.imdb.com/title/{imdb_id}/?ref_=x"
+            )["imdb_link"]
+
+        self.assertIn('belongs to "Amélie"', message("tt0211915"))
+        self.assertIn("you can still submit", message("tt0211915"))
+        self.assertNotIn(
+            "you can still submit",
+            self.conflicts(
+                resource_title="Other",
+                imdb_link="https://www.imdb.com/title/tt0211915/",
+            )["imdb_link"],
+        )
+        self.assertIn("already requested", message("tt76543210"))
+        self.assertEqual(message("tt7654321"), "")
+
 
 class ResourceWhitespaceTests(TestCase):
     def test_saving_collapses_and_strips_whitespace_in_text_fields(self):

@@ -52,6 +52,7 @@ from .forms import PlaylistSettingsForm
 from .forms import ResourceIntakeRequestForm
 from .intake_approval import RequestAlreadyProcessed
 from .intake_approval import ResourceIntakeApprovalForm
+from .intake_approval import intake_conflicts
 from .middleware import keep_form_on_back
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
@@ -1830,7 +1831,6 @@ def _resource_request_playlist_id(request):
 def request_resource(request):
     playlist_id = _resource_request_playlist_id(request)
     query = normalize_whitespace(request.GET.get("q", ""))
-    title_collision_error = False
     if request.method == "POST":
         form = ResourceIntakeRequestForm(request.POST)
         if form.is_valid():
@@ -1846,31 +1846,26 @@ def request_resource(request):
             )
             params = {"playlist_id": playlist_id} if playlist_id else None
             return redirect(reverse("request_resource", query=params))
-        else:
-            title_collision_error = form.has_error(
-                NON_FIELD_ERRORS, code="unique_together"
-            )
-
-        invalid_fields = [name for name in form.errors if name in form.fields]
-        if title_collision_error:
-            title_fields = ["resource_title", "resource_name_disambiguator"]
-            invalid_fields += title_fields
-            for field_name in title_fields:
-                form.fields[field_name].widget.attrs.update(
-                    {
-                        "aria-describedby": "title-collision-error",
-                        "aria-invalid": "true",
-                    }
-                )
+        if form.has_error(NON_FIELD_ERRORS, code="unique_together"):
             # The page reloads at the top, far from the form.
             form.fields["resource_title"].widget.attrs["autofocus"] = True
-        for field_name in invalid_fields:
-            widget = form.fields[field_name].widget
-            widget.attrs["class"] = (
-                f"{widget.attrs.get('class', '')} invalid-input".strip()
-            )
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
+
+    conflicts = intake_conflicts(
+        form["resource_title"].value() or "",
+        form["resource_name_disambiguator"].value() or "",
+        form["imdb_link"].value() or "",
+    )
+    invalid_fields = {name for name in form.errors if name in form.fields}
+    if conflicts["title"]:
+        invalid_fields |= {"resource_title", "resource_name_disambiguator"}
+    if conflicts["imdb_link"]:
+        invalid_fields.add("imdb_link")
+    for field_name in invalid_fields:
+        form.fields[field_name].widget.attrs.update(
+            {"class": "invalid-input", "aria-invalid": "true"}
+        )
 
     results = _search_resources(request.user, query) if query else []
     return render(
@@ -1878,7 +1873,7 @@ def request_resource(request):
         "core/partials/resource_intake_request.html",
         {
             "form": form,
-            "title_collision_error": title_collision_error,
+            "conflicts": conflicts,
             "query": query,
             "playlist_id": playlist_id,
             "results": results,
@@ -1890,6 +1885,18 @@ def request_resource(request):
             "my_requests": _requests_by(request.user),
             "breadcrumbs": breadcrumb_trail(("Request a resource", None)),
         },
+    )
+
+
+@require_GET
+@instructor_required
+def resource_intake_conflicts(request):
+    return JsonResponse(
+        intake_conflicts(
+            request.GET.get("resource_title", ""),
+            request.GET.get("resource_name_disambiguator", ""),
+            request.GET.get("imdb_link", ""),
+        )
     )
 
 

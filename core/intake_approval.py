@@ -88,6 +88,83 @@ def resource_match_candidates(intake_request):
     )
 
 
+CHANGE_DISAMBIGUATOR = (
+    "add or change the title disambiguator (for example, the release year or director)."
+)
+USE_EXISTING = "Search for it in Step 1 to use it or request access."
+# Staff can add a file to a resource that is already in the library.
+SUBMIT_FOR_ANOTHER_VERSION = (
+    "If you need it in another language or version, you can still submit this request."
+)
+
+
+def intake_conflicts(title, disambiguator, imdb_link):
+    """Explain what would stop staff from creating the requested resource.
+
+    Maps each part of the request to a message, which is empty if nothing conflicts.
+    """
+    title = normalize_whitespace(title)
+    disambiguator = normalize_whitespace(disambiguator)
+    # The form rejects a title that has already been requested.
+    title_requested = (
+        ResourceIntakeRequest.objects.filter(
+            resource_title=title, resource_name_disambiguator=disambiguator
+        )
+        .exclude(status=ResourceIntakeRequest.Status.DENIED)
+        .exists()
+    )
+    return {
+        "title": _title_conflict(title, disambiguator, title_requested),
+        "imdb_link": _imdb_conflict(extract_imdb_id(imdb_link), title_requested),
+    }
+
+
+def _title_conflict(title, disambiguator, title_requested):
+    if not title:
+        return ""
+    resource = Resource.objects.filter(
+        name=title, name_disambiguator=disambiguator
+    ).first()
+    if resource and resource.media_type == Resource.MediaType.WEB:
+        return (
+            f'"{resource}" is already in Y-Video as a web video. '
+            f"To request a physical copy, {CHANGE_DISAMBIGUATOR}"
+        )
+    if resource:
+        message = (
+            f'"{resource}" is already in Y-Video. {USE_EXISTING} '
+            f"If yours is a different resource, {CHANGE_DISAMBIGUATOR}"
+        )
+        return message if title_requested else f"{message} {SUBMIT_FOR_ANOTHER_VERSION}"
+    if title_requested:
+        return (
+            "Someone has already requested a resource with this title. "
+            f"If yours is a different resource, {CHANGE_DISAMBIGUATOR}"
+        )
+    return ""
+
+
+def _imdb_conflict(imdb_id, title_requested):
+    if not imdb_id:
+        return ""
+    if resource := Resource.objects.filter(imdb_id__iexact=imdb_id).first():
+        message = (
+            f'This IMDb link belongs to "{resource}", which is already in Y-Video. '
+            f"{USE_EXISTING}"
+        )
+        return message if title_requested else f"{message} {SUBMIT_FOR_ANOTHER_VERSION}"
+    pending_links = ResourceIntakeRequest.objects.filter(
+        status=ResourceIntakeRequest.Status.PENDING, imdb_link__icontains=imdb_id
+    ).values_list("imdb_link", flat=True)
+    # A longer ID can contain this one.
+    if any(extract_imdb_id(link) == imdb_id for link in pending_links):
+        return (
+            "Someone has already requested a resource with this IMDb link. "
+            "Check that the link is for the right title."
+        )
+    return ""
+
+
 def _language_matches_request(language, requested_language):
     """A request that names no language accepts any."""
     return requested_language is None or language == requested_language

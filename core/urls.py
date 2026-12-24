@@ -108,6 +108,11 @@ urlpatterns = [
         name="request_resource",
     ),
     path(
+        "resource-intake-request/conflicts/",
+        views.resource_intake_conflicts,
+        name="resource_intake_conflicts",
+    ),
+    path(
         "resources/<int:resource_id>/request-access/",
         views.request_resource_access,
         name="request_resource_access",
