@@ -60,7 +60,7 @@ export class AnnotationPlayer {
         this.captionLayer,
         Array.from(this.videoElem.textTracks)
           .filter((track) => track.mode === 'showing')
-          .flatMap((track) => Array.from(track.activeCues)),
+          .flatMap((track) => Array.from(track.activeCues ?? [])),
       );
       // cuechange doesn't bubble, but capturing on the <video> catches it from each <track> child.
       this.videoElem.addEventListener('cuechange', drawShowingCues, true);
@@ -1820,6 +1820,7 @@ export class AnnotationPlayer {
       this.renderSkipsOnScrubber();
       this._conditionallyUpdateControlsIconVisibility();
       this._setVideoAspect();
+      this.updateTimeDisplay();
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
@@ -1870,9 +1871,6 @@ export class AnnotationPlayer {
     });
     // Browser menus and the iPhone's system player can change the speed without our controls.
     this.videoElem.addEventListener('ratechange', () => {
-      // Fast-forwarding in the iPhone's player leaves the default speed alone, and returns to it.
-      if (this.videoElem.webkitDisplayingFullscreen &&
-          this.videoElem.defaultPlaybackRate === this.state.playbackRate) return;
       // While paused, the iPhone's player changes only the default speed.
       const newRate = [this.videoElem.defaultPlaybackRate, this.videoElem.playbackRate]
         .find((rate) => rate !== this.state.playbackRate);

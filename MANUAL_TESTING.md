@@ -76,6 +76,7 @@ proves nothing about iOS.
 
 **On a physical iPhone**, at `/player/<content_id>/` for *Birds Overview*:
 
+- [ ] Before you tap play, the first frame and the video's length are showing.
 - [ ] Tap play. Playback stays **inside the page**; iOS does not take over the screen.
 - [ ] The *Bird Watermark* blur is visible over the video while it plays.
 - [ ] The *Bird Flight Path* blur **moves** with the bird rather than jumping between three

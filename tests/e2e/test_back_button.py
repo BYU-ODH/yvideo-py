@@ -181,7 +181,7 @@ def test_back_returns_to_the_same_place_in_the_video(open_player, page, live_ser
 
     page.goto(f"{live_server.url}/about/")
     open_player(content)
-    expect(video).to_have_js_property("currentTime", 0)
+    expect(page.locator(".play-time")).to_contain_text("0:00:00.00 / 0:00:20")
 
 
 def test_back_from_another_site_returns_to_the_same_place(open_player, page):
