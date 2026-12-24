@@ -1332,9 +1332,10 @@ export class AnnotationPlayer {
       const enabled = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
         document.mozFullScreenEnabled || document.msFullscreenEnabled;
       if (!enabled) {
-        // The system player opens only from a tap, has nothing to show for audio, and would hide
-        // the subtitle sidebar.
-        if (fromTap && !this._mustPlayInPage && !this.subtitleSidebar?.visible &&
+        // The system player opens only from a tap and has nothing to show for audio. It would hide
+        // the subtitle sidebar, and its menu says subtitles are off when we turned them on, so they
+        // could not be turned off there.
+        if (fromTap && !this._mustPlayInPage && !this._getActiveTrack() &&
             this.videoElem.webkitSupportsFullscreen && this.videoElem.videoWidth > 0) {
           this.videoElem.webkitEnterFullscreen();
           return;

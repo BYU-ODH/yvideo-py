@@ -506,6 +506,11 @@ def test_player_fills_the_viewport_when_the_fullscreen_api_is_unavailable(
     _assert_relative_positions_match(before, _blur_position_relative_to_video(page))
 
 
+def _turn_subtitles_off(page):
+    page.locator(".captions-btn").click()
+    page.locator(".caption-option", has_text="Off").click()
+
+
 def _simulate_iphone_system_player(page):
     _simulate_iphone_safari(page)
     page.add_init_script(
@@ -552,7 +557,7 @@ def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_rest
     ],
     ids=["upright", "large-upright", "sideways"],
 )
-def test_iphone_fullscreen_keeps_an_open_subtitle_sidebar(
+def test_iphone_fullscreen_stays_in_the_page_while_subtitles_are_on(
     page, open_player, demo_content, viewport
 ):
     _simulate_iphone_system_player(page)
@@ -571,6 +576,13 @@ def test_iphone_fullscreen_keeps_an_open_subtitle_sidebar(
     page.locator(".subtitle-sidebar-close").click()
     page.locator(".fullscreen-btn").click()
 
+    assert _in_any_fullscreen(page)
+    assert not page.evaluate("() => !!window.systemPlayerOpened")
+
+    page.locator(".fullscreen-btn").click()
+    _turn_subtitles_off(page)
+    page.locator(".fullscreen-btn").click()
+
     assert page.evaluate("() => !!window.systemPlayerOpened")
 
 
@@ -582,7 +594,8 @@ def test_choices_made_in_the_iphone_system_player_show_in_our_controls(
     demo_content.save()
     open_player(viewport={"width": 844, "height": 390})
     page.wait_for_function("() => window.videoPlayer?.subtitleTracksReady === true")
-    expect(page.locator(".subtitle-sidebar-btn")).to_be_enabled()
+    _turn_subtitles_off(page)
+    expect(page.locator(".subtitle-sidebar-btn")).to_be_disabled()
 
     sound_on_icon = page.locator(".volume-btn").inner_html()
     page.locator(".fullscreen-btn").click()
@@ -592,7 +605,7 @@ def test_choices_made_in_the_iphone_system_player_show_in_our_controls(
             // What the iPhone's player changes when a speed is chosen while paused.
             video.defaultPlaybackRate = 1.5;
             video.muted = true;
-            for (const track of video.textTracks) track.mode = 'disabled';
+            video.textTracks[0].mode = 'showing';
         }"""
     )
 
@@ -602,8 +615,8 @@ def test_choices_made_in_the_iphone_system_player_show_in_our_controls(
         page.evaluate("() => document.querySelector('#video-player').playbackRate")
         == 1.5
     )
-    expect(page.locator(".caption-option.active-value")).to_have_text("Off")
-    expect(page.locator(".subtitle-sidebar-btn")).to_be_disabled()
+    expect(page.locator(".caption-option.active-value")).to_contain_text("English")
+    expect(page.locator(".subtitle-sidebar-btn")).to_be_enabled()
     assert page.locator(".volume-btn").inner_html() != sound_on_icon
     expect(page.locator(".volume-slider")).to_have_value("0")
 

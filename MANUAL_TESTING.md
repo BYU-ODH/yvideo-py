@@ -90,17 +90,17 @@ proves nothing about iOS.
 - [ ] Leave fullscreen. Still aligned.
 - [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen on its own.
       Turn it upright: it leaves. The blur stays aligned with the picture throughout.
-- [ ] Open a video with no overlay and no playback restrictions, and tap fullscreen. It opens in
-      the iPhone's own player, and any subtitles you turned on still show. Close it: the video is
+- [ ] Open a video with no overlay and no playback restrictions, turn its subtitles off, and tap
+      fullscreen. It opens in the iPhone's own player. Close it: the video is
       back in the page and still plays. Repeat, turning the phone sideways before closing it: the
       video is back in the page, not in a second fullscreen.
-- [ ] On a video like that one with subtitles turned on, tap fullscreen, then change the speed,
-      mute the sound and turn subtitles off in the iPhone's player. Close it: the player's speed
+- [ ] On a video like that one, with subtitles off, tap fullscreen, then change the speed, mute the
+      sound and turn subtitles on in the iPhone's player. Close it: the player's speed
       button, volume button, captions menu and subtitle sidebar button match what you chose.
       Repeat, changing the speed while paused. The phone's volume buttons do not count: they change
-      the phone's volume, which the page cannot see. The iPhone's subtitle menu may say subtitles
-      are off or automatic while they are showing, until you choose something in it. It follows the
-      phone's own caption setting, which the page cannot change.
+      the phone's volume, which the page cannot see.
+- [ ] With subtitles on, tap fullscreen. The player fills the page. It does not open the iPhone's
+      player, whose menu says subtitles are off even while the ones we turned on are showing.
 - [ ] Upright, open the subtitle sidebar. It sits under the picture, with the player's controls still
       in reach.
 - [ ] On the same video, turn the phone sideways and leave the fullscreen this starts. Open the
