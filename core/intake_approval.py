@@ -25,10 +25,6 @@ FUZZY_RESOURCE_MATCH_THRESHOLD = 80
 MAX_FUZZY_RESOURCE_MATCHES = 5
 
 
-class RequestAlreadyProcessed(Exception):
-    pass
-
-
 def extract_imdb_id(value):
     match = IMDB_ID_PATTERN.search(value or "")
     return match.group(0).lower() if match else ""
@@ -72,11 +68,16 @@ def resource_match_candidates(intake_request):
     for score, resource in fuzzy_matches[:MAX_FUZZY_RESOURCE_MATCHES]:
         if resource.pk in candidates_by_id:
             continue
+        same_title = _normalize_match_value(resource.name) == normalized_title
+        description = "Same title" if same_title else "Similar title"
+        # Resources with the same IMDb ID are already in the list.
+        if requested_imdb_id and extract_imdb_id(resource.imdb_id):
+            description += ", but a different IMDb ID"
         candidates_by_id[resource.pk] = {
             "resource": resource,
             "match_type": "name",
             "score": score,
-            "description": f"Similar title ({score}% match)",
+            "description": description,
         }
 
     return sorted(
@@ -456,14 +457,9 @@ class FileApprovalForm(forms.Form):
         Run inside a transaction, so a failure part way through leaves nothing behind.
         """
         file_request = self.file_request
-        # Claim the request first, so a second, simultaneous approval stops before
-        # copying any files.
-        if (
-            not type(file_request)
-            .objects.filter(pk=file_request.pk, status=file_request.Status.PENDING)
-            .update(status=file_request.Status.APPROVED)
-        ):
-            raise RequestAlreadyProcessed
+        # This comes first so a second, simultaneous approval stops before copying
+        # any files.
+        file_request.record_review(file_request.Status.APPROVED)
         resource = self.cleaned_data["selected_resource"] or self._create_resource()
 
         resource_file = self.cleaned_data["pending_resource_file"]
@@ -478,7 +474,6 @@ class FileApprovalForm(forms.Form):
         )
         file_request.approval_draft = {}
         file_request.save(update_fields=["approval_draft"])
-        file_request.record_review(file_request.Status.APPROVED)
         return resource, resource_file
 
 

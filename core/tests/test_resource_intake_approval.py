@@ -12,10 +12,10 @@ from django.utils import timezone
 from core.factories import UserFactory
 from core.intake_approval import BYU_OWNERSHIP_FIELDS
 from core.intake_approval import CONTENT_ADVISORY_FIELDS
-from core.intake_approval import RequestAlreadyProcessed
 from core.intake_approval import ResourceIntakeApprovalForm
 from core.intake_approval import extract_imdb_id
 from core.models import Language
+from core.models import RequestAlreadyProcessed
 from core.models import Resource
 from core.models import ResourceAccess
 from core.models import ResourceAccessRequest
@@ -143,6 +143,15 @@ class ResourceIntakeApprovalTests(TestCase):
         self.assertContains(response, f"Use existing: {imdb_match}")
         self.assertContains(response, "https://www.imdb.com/title/tt2278388/")
         self.assertContains(response, f"Use existing: {fuzzy_match}")
+
+    def test_page_says_how_each_existing_resource_matches(self):
+        self.create_resource(name="The Grand Budapest Hotel!", imdb_id="tt7654321")
+        self.create_resource(name="Grand Budapest Hotel", imdb_id="BYU0000000001")
+
+        response = self.client.get(self.change_url(self.create_request()))
+
+        self.assertContains(response, "Same title, but a different IMDb ID.")
+        self.assertContains(response, "Similar title.")
 
     def test_approve_requires_proof_of_ownership(self):
         intake_request = self.create_request()

@@ -50,7 +50,6 @@ from .forms import PlaylistSettingsForm
 from .forms import ResourceAccessRequestForm
 from .forms import ResourceIntakeRequestForm
 from .intake_approval import FileApprovalForm
-from .intake_approval import RequestAlreadyProcessed
 from .intake_approval import ResourceIntakeApprovalForm
 from .intake_approval import intake_conflicts
 from .middleware import keep_form_on_back
@@ -61,6 +60,7 @@ from .models import Content
 from .models import Playlist
 from .models import PlaylistRole
 from .models import PlaylistUserAccess
+from .models import RequestAlreadyProcessed
 from .models import Resource
 from .models import ResourceAccessRequest
 from .models import ResourceFile
@@ -1666,6 +1666,8 @@ def request_resource_access(request, resource_id):
             "(HLC) in 1141 JFSB as proof of ownership. If BYU owns the copy, please "
             "bring us that copy.",
         )
+    elif pending.exists():
+        messages.info(request, f"You already have a pending request for {resource}.")
     params = {"q": request.POST.get("q") or resource.name}
     if playlist_id := request.POST.get("playlist_id"):
         params["playlist_id"] = playlist_id
@@ -1710,14 +1712,34 @@ def resource_access_requests(request):
     )
 
 
+REASON_REQUIRED_MESSAGE = "Give a reason, so the instructor knows why."
+ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
+
+
+def explain_already_processed(view):
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except RequestAlreadyProcessed:
+            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+
+    return wrapper
+
+
+def _pending_request(model, pk):
+    # An instructor's newer request replaces the old one, so it may also be gone.
+    pending = model.objects.filter(pk=pk, status=model.Status.PENDING).first()
+    if pending is None:
+        raise RequestAlreadyProcessed
+    return pending
+
+
 @require_POST
 @lab_assistant_required
+@explain_already_processed
 def approve_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(
-        ResourceAccessRequest,
-        pk=access_request_id,
-        status=ResourceAccessRequest.Status.PENDING,
-    )
+    access_request = _pending_request(ResourceAccessRequest, access_request_id)
     reason = request.POST.get("denial_reason", "").strip()
     if access_request.needs_new_file and not reason:
         return _back_to_resource_requests(
@@ -1754,12 +1776,9 @@ def _deny_request(request, pending_request, description):
 
 @require_POST
 @lab_assistant_required
+@explain_already_processed
 def deny_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(
-        ResourceAccessRequest,
-        pk=access_request_id,
-        status=ResourceAccessRequest.Status.PENDING,
-    )
+    access_request = _pending_request(ResourceAccessRequest, access_request_id)
     return _deny_request(
         request,
         access_request,
@@ -1771,19 +1790,12 @@ def deny_resource_access_request(request, access_request_id):
 
 @require_POST
 @lab_assistant_required
+@explain_already_processed
 def deny_resource_intake_request(request, intake_request_id):
-    intake_request = get_object_or_404(
-        ResourceIntakeRequest,
-        pk=intake_request_id,
-        status=ResourceIntakeRequest.Status.PENDING,
-    )
+    intake_request = _pending_request(ResourceIntakeRequest, intake_request_id)
     return _deny_request(
         request, intake_request, f"the request for {intake_request.resource_title}"
     )
-
-
-REASON_REQUIRED_MESSAGE = "Give a reason, so the instructor knows why."
-ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
 
 
 @require_http_methods(["GET", "POST"])

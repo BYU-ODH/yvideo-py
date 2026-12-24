@@ -248,7 +248,17 @@ REVIEW_FIELDSETS = (
         "Legal compliance",
         {"fields": (("acknowledged_compliance", "acknowledged_fair_use_limitation"),)},
     ),
-    ("Review", {"fields": ("status", "reviewed_at", "denial_reason")}),
+    (
+        "Review",
+        {
+            "description": (
+                "The instructor sees the denial reason. On an approved request for a "
+                "new file of an existing resource, adding a reason tells them the file "
+                "was declined, and clearing it tells them it was not."
+            ),
+            "fields": ("status", "reviewed_at", "denial_reason"),
+        },
+    ),
 )
 
 
@@ -582,7 +592,7 @@ class ResourceAccessRequestAdmin(LabAssistantReviewAdmin):
         "created_at",
     )
     list_filter = ("status", "needs_new_file", "created_at")
-    actions = ("approve_selected", "deny_selected")
+    actions = ("approve_selected",)
     requester_fields = ("user", "resource")
     search_fields = ("user__netid", "user__username", "resource__name")
     autocomplete_fields = ("user", "resource")
@@ -593,35 +603,22 @@ class ResourceAccessRequestAdmin(LabAssistantReviewAdmin):
         *REVIEW_FIELDSETS,
     )
 
-    def _pending_without_file(self, request, queryset):
-        """Leave out requests for a new file, which need an upload or a reason."""
+    @admin.action(description="Approve selected pending requests for access")
+    def approve_selected(self, request, queryset):
         pending = queryset.filter(status=ResourceAccessRequest.Status.PENDING)
-        if skipped := pending.filter(needs_new_file=True).count():
+        # A new file needs an upload, or a reason for declining it.
+        skipped = pending.filter(needs_new_file=True).count()
+        access_only = list(pending.filter(needs_new_file=False))
+        for access_request in access_only:
+            access_request.approve_access()
+        self.message_user(request, f"Approved {len(access_only)} request(s).")
+        if skipped:
             self.message_user(
                 request,
                 f"Skipped {skipped} request(s) for a new file. Use the Resource "
                 "Requests page to upload the file or give a reason for declining it.",
                 messages.WARNING,
             )
-        return list(pending.filter(needs_new_file=False))
-
-    @admin.action(description="Approve selected pending requests for access")
-    def approve_selected(self, request, queryset):
-        pending = self._pending_without_file(request, queryset)
-        for access_request in pending:
-            access_request.approve_access()
-        self.message_user(request, f"Approved {len(pending)} request(s).")
-
-    @admin.action(description="Deny selected pending requests for access")
-    def deny_selected(self, request, queryset):
-        pending = self._pending_without_file(request, queryset)
-        for access_request in pending:
-            access_request.deny()
-        self.message_user(
-            request,
-            f"Denied {len(pending)} request(s). To tell the instructor why, deny "
-            "from the Resource Requests page instead.",
-        )
 
 
 @admin.register(PlaylistUserAccess)

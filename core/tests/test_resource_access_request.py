@@ -16,6 +16,7 @@ from ..factories import ResourceFactory
 from ..factories import ResourceFileFactory
 from ..factories import UserFactory
 from ..models import Language
+from ..models import RequestAlreadyProcessed
 from ..models import Resource
 from ..models import ResourceAccess
 from ..models import ResourceAccessRequest
@@ -254,7 +255,7 @@ class ResourceAccessRequestTests(TestCase):
         response = self.client.get(reverse("resource_access_requests"))
         self.assertNotContains(response, "Approve access only")
 
-    def test_bulk_actions_in_the_admin_leave_new_file_requests_pending(self):
+    def test_bulk_approval_in_the_admin_leaves_new_file_requests_pending(self):
         access_request = ResourceAccessRequest.objects.create(
             user=self.instructor,
             resource=self.resource,
@@ -264,11 +265,10 @@ class ResourceAccessRequestTests(TestCase):
         )
         self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
 
-        for action in ["approve_selected", "deny_selected"]:
-            self.client.post(
-                reverse("admin:core_resourceaccessrequest_changelist"),
-                {"action": action, "_selected_action": [access_request.pk]},
-            )
+        self.client.post(
+            reverse("admin:core_resourceaccessrequest_changelist"),
+            {"action": "approve_selected", "_selected_action": [access_request.pk]},
+        )
 
         access_request.refresh_from_db()
         self.assertEqual(access_request.status, ResourceAccessRequest.Status.PENDING)
@@ -326,34 +326,39 @@ class ResourceAccessRequestTests(TestCase):
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
 
         response = self.client.post(
-            reverse("approve_resource_access_request", args=[access_request.pk])
+            reverse("approve_resource_access_request", args=[access_request.pk]),
+            follow=True,
         )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, "already been processed")
         self.assertFalse(self.instructor.can_access_resource(self.resource))
 
-    def test_admin_can_approve_and_deny_from_the_django_admin(self):
-        other = ResourceFactory(name="Delicatessen")
+    def test_a_denial_does_not_overwrite_a_simultaneous_approval(self):
         self.request_access(self.resource)
-        self.request_access(other)
-        to_approve = ResourceAccessRequest.objects.get(resource=self.resource)
-        to_deny = ResourceAccessRequest.objects.get(resource=other)
+        seen_by_denier = ResourceAccessRequest.objects.get()
+        ResourceAccessRequest.objects.get().approve_access()
+
+        with self.assertRaises(RequestAlreadyProcessed):
+            seen_by_denier.deny("Too late")
+
+        self.assertEqual(
+            ResourceAccessRequest.objects.get().status,
+            ResourceAccessRequest.Status.APPROVED,
+        )
+
+    def test_admin_can_approve_from_the_django_admin(self):
+        self.request_access(self.resource)
         self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
-        changelist = reverse("admin:core_resourceaccessrequest_changelist")
 
         self.client.post(
-            changelist,
-            {"action": "approve_selected", "_selected_action": [to_approve.pk]},
-        )
-        self.client.post(
-            changelist,
-            {"action": "deny_selected", "_selected_action": [to_deny.pk]},
+            reverse("admin:core_resourceaccessrequest_changelist"),
+            {
+                "action": "approve_selected",
+                "_selected_action": [ResourceAccessRequest.objects.get().pk],
+            },
         )
 
         self.assertTrue(self.instructor.can_access_resource(self.resource))
-        self.assertFalse(self.instructor.can_access_resource(other))
-        to_deny.refresh_from_db()
-        self.assertEqual(to_deny.status, ResourceAccessRequest.Status.DENIED)
 
     def test_lab_assistants_review_requests_but_nothing_else_in_the_django_admin(self):
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))

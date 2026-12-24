@@ -399,6 +399,7 @@ def test_declining_a_new_file_requires_a_reason(logged_in_page, live_server):
     page.get_by_role("button", name="Approve access only").click()
     modal = page.locator("#deny-request-modal")
     submit = modal.get_by_role("button", name="Approve access only")
+    expect(submit).to_have_class("blue-button")
 
     submit.click()
 

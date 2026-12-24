@@ -108,10 +108,12 @@
     {% if form.subtitle_fields or file_request.subtitle_track_languages_other %}
         <fieldset class="intake-approval-step">
             <legend>Subtitle tracks</legend>
-            <p>
-                Upload the subtitles the instructor asked for, as .vtt or .srt files. You can approve without
-                them, for example if the physical copy has none. The instructor will own them and can edit them.
-            </p>
+            {% if form.subtitle_fields %}
+                <p>
+                    Upload the subtitles the instructor asked for, as .vtt or .srt files. You can approve without
+                    them, for example if the physical copy has none. The instructor will own them and can edit them.
+                </p>
+            {% endif %}
             {% for field in form.subtitle_fields %}
                 <div class="intake-approval-field">
                     <label for="{{ field.id_for_label }}">{{ field.label }}</label>
@@ -121,7 +123,7 @@
             {% endfor %}
             {% if file_request.subtitle_track_languages_other %}
                 <p>
-                    Also requested, but not in the language list, so they cannot be uploaded here:
+                    Requested, but not in the language list, so they cannot be uploaded here:
                     {{ file_request.subtitle_track_languages_other }}
                 </p>
             {% endif %}

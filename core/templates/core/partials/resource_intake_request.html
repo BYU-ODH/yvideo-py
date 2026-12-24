@@ -261,7 +261,7 @@
                                     <td>{{ my_request.created_at|date }}</td>
                                     <td>{{ my_request.reviewed_at|date }}</td>
                                     <td>
-                                        {% if my_request.file_was_declined %}Access approved. New file declined: {{ my_request.denial_reason }}{% else %}{{ my_request.get_status_display }}{% endif %}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
+                                        {% if my_request.file_was_declined %}Access approved. New file declined{% else %}{{ my_request.get_status_display }}{% endif %}{% if my_request.file_was_declined or my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
                                         {% if my_request.status == "pending" %}
                                             <button type="button"
                                                     class="info-button pending-info-button"

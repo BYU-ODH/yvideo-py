@@ -117,6 +117,10 @@ def one_byu_owner_constraint(model_name):
     )
 
 
+class RequestAlreadyProcessed(Exception):
+    pass
+
+
 class ReviewedRequest(models.Model):
     """A request that HLC staff approve or deny.
 
@@ -140,6 +144,12 @@ class ReviewedRequest(models.Model):
         abstract = True
 
     def record_review(self, status, denial_reason=""):
+        # Only one of two simultaneous decisions finds the request still pending.
+        still_pending = type(self).objects.filter(
+            pk=self.pk, status=self.Status.PENDING
+        )
+        if not still_pending.update(status=status):
+            raise RequestAlreadyProcessed
         self.status = status
         self.denial_reason = denial_reason
         self.reviewed_at = timezone.now()
@@ -601,18 +611,20 @@ class ResourceAccessRequest(FileRequest):
     @property
     def file_was_declined(self):
         """Whether the instructor got access but not the new file they asked for."""
-        return self.needs_new_file and bool(
-            self.status == self.Status.APPROVED and self.denial_reason
+        return (
+            self.needs_new_file
+            and self.status == self.Status.APPROVED
+            and self.denial_reason != ""
         )
 
     def approve_access(self, file_denial_reason=""):
         """Give access without making a file, saying why if one was requested."""
+        self.record_review(self.Status.APPROVED, file_denial_reason)
         ResourceAccess.objects.update_or_create(
             user_id=self.user_id,
             resource_id=self.resource_id,
             defaults={"last_verified": timezone.now()},
         )
-        self.record_review(self.Status.APPROVED, file_denial_reason)
 
 
 class Playlist(models.Model):
