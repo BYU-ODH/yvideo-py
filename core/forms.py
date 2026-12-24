@@ -8,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.formats import date_format
+from django.utils.functional import cached_property
 import requests
 
 from .api import Api
@@ -585,6 +586,14 @@ class ResourceIntakeRequestForm(FileRequestForm):
         }.items():
             self.fields[name].widget.attrs["aria-describedby"] = message_id
 
+    @cached_property
+    def conflicts(self):
+        return intake_conflicts(
+            self["resource_title"].value() or "",
+            self["resource_name_disambiguator"].value() or "",
+            self["imdb_link"].value() or "",
+        )
+
     def clean(self):
         cleaned_data = super().clean()
         # Staff look up library call numbers, but only the requester can name another
@@ -597,14 +606,9 @@ class ResourceIntakeRequestForm(FileRequestForm):
             "owned_by_byu_collection"
         ):
             self.add_error("owned_by_byu_collection", ONE_BYU_OWNER_MESSAGE)
-        conflicts = intake_conflicts(
-            cleaned_data.get("resource_title", ""),
-            cleaned_data.get("resource_name_disambiguator", ""),
-            cleaned_data.get("imdb_link", ""),
-        )
         for name, conflict in (
-            ("resource_title", conflicts["title"]),
-            ("imdb_link", conflicts["imdb_link"]),
+            ("resource_title", self.conflicts["title"]),
+            ("imdb_link", self.conflicts["imdb_link"]),
         ):
             if conflict["invalid"]:
                 self.add_error(name, conflict["message"])

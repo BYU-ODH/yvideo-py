@@ -182,7 +182,7 @@ class ResourceAccessRequestTests(TestCase):
             response,
             reverse("process_resource_access_request", args=[access_request.pk]),
         )
-        self.assertContains(response, "Approve access only")
+        self.assertContains(response, "Approve access only: ")
 
         approve = reverse("approve_resource_access_request", args=[access_request.pk])
         self.client.post(approve)
@@ -253,26 +253,7 @@ class ResourceAccessRequestTests(TestCase):
 
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
         response = self.client.get(reverse("resource_access_requests"))
-        self.assertNotContains(response, "Approve access only")
-
-    def test_bulk_approval_in_the_admin_leaves_new_file_requests_pending(self):
-        access_request = ResourceAccessRequest.objects.create(
-            user=self.instructor,
-            resource=self.resource,
-            needs_new_file=True,
-            acknowledged_compliance=True,
-            acknowledged_fair_use_limitation=True,
-        )
-        self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
-
-        self.client.post(
-            reverse("admin:core_resourceaccessrequest_changelist"),
-            {"action": "approve_selected", "_selected_action": [access_request.pk]},
-        )
-
-        access_request.refresh_from_db()
-        self.assertEqual(access_request.status, ResourceAccessRequest.Status.PENDING)
-        self.assertTrue(access_request.needs_new_file)
+        self.assertNotContains(response, "Approve access only: ")
 
     def test_denied_request_shows_reason_and_can_be_requested_again(self):
         self.request_access(self.resource)
@@ -333,6 +314,13 @@ class ResourceAccessRequestTests(TestCase):
         self.assertContains(response, "already been processed")
         self.assertFalse(self.instructor.can_access_resource(self.resource))
 
+        process_url = reverse(
+            "process_resource_access_request", args=[access_request.pk]
+        )
+        access_request.delete()
+        response = self.client.get(process_url, follow=True)
+        self.assertContains(response, "already been processed")
+
     def test_a_denial_does_not_overwrite_a_simultaneous_approval(self):
         self.request_access(self.resource)
         seen_by_denier = ResourceAccessRequest.objects.get()
@@ -346,19 +334,30 @@ class ResourceAccessRequestTests(TestCase):
             ResourceAccessRequest.Status.APPROVED,
         )
 
-    def test_admin_can_approve_from_the_django_admin(self):
+    def test_bulk_approval_in_the_admin_skips_requests_for_a_new_file(self):
         self.request_access(self.resource)
+        new_file = ResourceAccessRequest.objects.create(
+            user=self.instructor,
+            resource=ResourceFactory(name="Delicatessen"),
+            needs_new_file=True,
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        )
         self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
 
         self.client.post(
             reverse("admin:core_resourceaccessrequest_changelist"),
             {
                 "action": "approve_selected",
-                "_selected_action": [ResourceAccessRequest.objects.get().pk],
+                "_selected_action": list(
+                    ResourceAccessRequest.objects.values_list("pk", flat=True)
+                ),
             },
         )
 
         self.assertTrue(self.instructor.can_access_resource(self.resource))
+        new_file.refresh_from_db()
+        self.assertEqual(new_file.status, ResourceAccessRequest.Status.PENDING)
 
     def test_lab_assistants_review_requests_but_nothing_else_in_the_django_admin(self):
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))

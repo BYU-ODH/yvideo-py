@@ -49,7 +49,10 @@
         {% include "core/partials/intake_approval_resource.html" %}
 
     {% else %}
-        <section class="intake-approval-step" aria-label="What Y-Video already has">
+        <section class="intake-approval-step"
+                 aria-label="What Y-Video already has"
+                 tabindex="0"
+                 data-files>
             {% include "core/partials/resource_files.html" with resource=file_request.resource %}
         </section>
     {% endif %}

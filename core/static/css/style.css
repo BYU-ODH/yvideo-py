@@ -1785,11 +1785,12 @@ button:hover {
     background-color: var(--selectable-grey);
 }
 
-.user-view-modal [data-files] {
+[data-files] {
     overflow-x: auto;
 }
 
-.request-table .row-flex {
+.request-table .row-flex,
+#intake-approval-form .row-flex {
     flex-wrap: wrap;
 }
 
@@ -1884,19 +1885,25 @@ button:hover {
     margin: 0.25rem 0 0;
 }
 
+.intake-approval-step,
 .file-request-subtitle-tracks,
 .file-request-question,
 .file-request-section {
     display: flex;
     flex-direction: column;
     row-gap: 0.5rem;
-    align-items: flex-start;
 
     min-width: 0;
     margin: 0;
     padding: 0.75rem 1rem 1rem;
     border: 1px solid var(--light-grey);
     border-radius: var(--basic-border-radius);
+}
+
+.file-request-subtitle-tracks,
+.file-request-question,
+.file-request-section {
+    align-items: flex-start;
 }
 
 .file-request-section[hidden],
@@ -2449,17 +2456,6 @@ button:hover {
 .intake-approval-summary dd {
     margin: 0;
     overflow-wrap: anywhere;
-}
-
-.intake-approval-step {
-    display: flex;
-    flex-direction: column;
-    row-gap: 0.5rem;
-
-    margin: 0;
-    padding: 0.75rem 1rem 1rem;
-    border: 1px solid var(--light-grey);
-    border-radius: var(--basic-border-radius);
 }
 
 .intake-approval-step > legend {

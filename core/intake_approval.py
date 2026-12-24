@@ -3,8 +3,10 @@ from functools import cached_property
 import re
 
 from django import forms
+from django.core.exceptions import NON_FIELD_ERRORS
 from django.core.exceptions import ValidationError
 from django.core.files import File
+from django.utils import timezone
 
 from .models import BYU_CALL_NUMBER_LABEL
 from .models import BYU_COLLECTION_LABEL
@@ -47,8 +49,6 @@ def resource_match_candidates(intake_request):
         if requested_imdb_id and extract_imdb_id(resource.imdb_id) == requested_imdb_id:
             candidates_by_id[resource.pk] = {
                 "resource": resource,
-                "match_type": "imdb",
-                "score": 100,
                 "description": "Same IMDb ID as the request",
             }
 
@@ -65,7 +65,7 @@ def resource_match_candidates(intake_request):
                 fuzzy_matches.append((score, resource))
 
     fuzzy_matches.sort(key=lambda match: (-match[0], match[1].name.casefold()))
-    for score, resource in fuzzy_matches[:MAX_FUZZY_RESOURCE_MATCHES]:
+    for _, resource in fuzzy_matches[:MAX_FUZZY_RESOURCE_MATCHES]:
         if resource.pk in candidates_by_id:
             continue
         same_title = _normalize_match_value(resource.name) == normalized_title
@@ -75,19 +75,10 @@ def resource_match_candidates(intake_request):
             description += ", but a different IMDb ID"
         candidates_by_id[resource.pk] = {
             "resource": resource,
-            "match_type": "name",
-            "score": score,
             "description": description,
         }
 
-    return sorted(
-        candidates_by_id.values(),
-        key=lambda candidate: (
-            {"imdb": 0, "name": 1}[candidate["match_type"]],
-            -candidate["score"],
-            candidate["resource"].name.casefold(),
-        ),
-    )
+    return list(candidates_by_id.values())
 
 
 CHANGE_DISAMBIGUATOR = (
@@ -387,18 +378,6 @@ class FileApprovalForm(forms.Form):
             )
             return None
 
-        version = cleaned_data.get("new_resource_file_version") or ""
-        if (
-            selected_resource
-            and selected_resource.resource_files.filter(version=version).exists()
-        ):
-            self.add_error(
-                "new_resource_file_version",
-                "This resource already has a file with the same version. Enter "
-                "something that tells the two apart, such as the language.",
-            )
-            return None
-
         file_has_no_barcode = cleaned_data.get("new_resource_file_has_no_barcode")
         barcode = (
             None
@@ -439,6 +418,8 @@ class FileApprovalForm(forms.Form):
 
     def _add_resource_file_validation_errors(self, error):
         field_map = {
+            # The only rule that can fail here is that versions differ.
+            NON_FIELD_ERRORS: "new_resource_file_version",
             "file": "new_resource_file",
             "version": "new_resource_file_version",
             "audio_language": "new_resource_file_audio_language",
@@ -469,8 +450,10 @@ class FileApprovalForm(forms.Form):
             subtitle.resource = resource
             subtitle.save()
 
-        ResourceAccess.objects.get_or_create(
-            user=file_request.requester, resource=resource
+        ResourceAccess.objects.update_or_create(
+            user=file_request.requester,
+            resource=resource,
+            defaults={"last_verified": timezone.now()},
         )
         file_request.approval_draft = {}
         file_request.save(update_fields=["approval_draft"])

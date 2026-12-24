@@ -20,6 +20,7 @@ from django.db.models import Count
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
 from django.db.models import Q
+from django.db.models import prefetch_related_objects
 from django.db.models.functions import Lower
 from django.http import Http404
 from django.http import HttpResponse
@@ -1801,13 +1802,9 @@ def deny_resource_intake_request(request, intake_request_id):
 @require_http_methods(["GET", "POST"])
 @lab_assistant_required
 @keep_form_on_back
+@explain_already_processed
 def approve_resource_intake_request(request, intake_request_id):
-    intake_request = get_object_or_404(
-        ResourceIntakeRequest.objects.select_related(
-            "owner", "audio_language", "subtitle_language"
-        ),
-        pk=intake_request_id,
-    )
+    intake_request = _pending_request(ResourceIntakeRequest, intake_request_id)
     return _process_file_request(
         request,
         intake_request,
@@ -1819,21 +1816,16 @@ def approve_resource_intake_request(request, intake_request_id):
 @require_http_methods(["GET", "POST"])
 @lab_assistant_required
 @keep_form_on_back
+@explain_already_processed
 def process_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(
-        ResourceAccessRequest.objects.select_related(
-            "user", "resource", "audio_language", "subtitle_language"
-        ).prefetch_related(*_files_and_subtitles("resource__")),
-        pk=access_request_id,
-    )
+    access_request = _pending_request(ResourceAccessRequest, access_request_id)
+    prefetch_related_objects([access_request], *_files_and_subtitles("resource__"))
     return _process_file_request(
         request, access_request, FileApprovalForm, str(access_request.resource)
     )
 
 
 def _process_file_request(request, file_request, form_class, title):
-    if file_request.status != file_request.Status.PENDING:
-        return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
     if "save_draft" in request.POST:
         file_request.approval_draft = form_class.draft_from(request.POST)
         file_request.save(update_fields=["approval_draft"])
@@ -1854,8 +1846,6 @@ def _process_file_request(request, file_request, form_class, title):
                 resource, _ = form.approve()
                 reversion.set_user(_spoof_actor(request))
                 reversion.set_comment(f"Approved {file_request.kind.lower()} request")
-        except RequestAlreadyProcessed:
-            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
         except IntegrityError:
             logger.exception(
                 "Could not approve %s %s",
@@ -1948,24 +1938,14 @@ def request_resource(request):
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
 
-    conflicts = intake_conflicts(
-        form["resource_title"].value() or "",
-        form["resource_name_disambiguator"].value() or "",
-        form["imdb_link"].value() or "",
-    )
+    # The page reloads at the top, far from the form.
+    for field_name in ("resource_title", "imdb_link"):
+        if form.has_error(field_name):
+            form.fields[field_name].widget.attrs["autofocus"] = True
+            break
     invalid_fields = {name for name in form.errors if name in form.fields}
-    if request.method == "POST" and (
-        conflicts["title"]["invalid"] or conflicts["imdb_link"]["invalid"]
-    ):
-        # The page reloads at the top, far from the form.
-        first_invalid = (
-            "resource_title" if conflicts["title"]["invalid"] else "imdb_link"
-        )
-        form.fields[first_invalid].widget.attrs["autofocus"] = True
-    if conflicts["title"]["invalid"]:
+    if form.conflicts["title"]["invalid"]:
         invalid_fields |= {"resource_title", "resource_name_disambiguator"}
-    if conflicts["imdb_link"]["invalid"]:
-        invalid_fields.add("imdb_link")
     for field_name in invalid_fields:
         form.fields[field_name].widget.attrs.update(
             {"class": "invalid-input", "aria-invalid": "true"}
@@ -1977,7 +1957,7 @@ def request_resource(request):
         "core/partials/resource_intake_request.html",
         {
             "form": form,
-            "conflicts": conflicts,
+            "conflicts": form.conflicts,
             "query": query,
             "playlist_id": playlist_id,
             "results": results,

@@ -397,7 +397,7 @@ def test_declining_a_new_file_requires_a_reason(logged_in_page, live_server):
     page = logged_in_page
     page.goto(f"{live_server.url}/resource-access-requests/")
     page.get_by_role("button", name="Approve access only").click()
-    modal = page.locator("#deny-request-modal")
+    modal = page.locator("#decline-file-modal")
     submit = modal.get_by_role("button", name="Approve access only")
     expect(submit).to_have_class("blue-button")
 

@@ -52,8 +52,7 @@
                                             Process
                                         {% endif %}
                                     </a>
-                                {% endif %}
-                                {% if not access_request.needs_new_file %}
+                                {% else %}
                                     <form method="post"
                                           action="{% url 'approve_resource_access_request' access_request.pk %}">
                                         {% csrf_token %}
@@ -63,14 +62,12 @@
                                             Approve
                                         </button>
                                     </form>
-                                {% elif not access_request.has_access %}
+                                {% endif %}
+                                {% if access_request.needs_new_file and not access_request.has_access %}
                                     <button class="white-button-with-border"
                                             type="button"
                                             command="show-modal"
-                                            commandfor="deny-request-modal"
-                                            data-heading="Approve access, decline new file"
-                                            data-submit="Approve access only"
-                                            data-submit-class="blue-button"
+                                            commandfor="decline-file-modal"
                                             data-action="{% url 'approve_resource_access_request' access_request.pk %}"
                                             data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
                                             data-request="{{ access_request.kind }}: {{ access_request.resource }}"
@@ -83,9 +80,6 @@
                                         type="button"
                                         command="show-modal"
                                         commandfor="deny-request-modal"
-                                        data-heading="Deny request"
-                                        data-submit="Deny"
-                                        data-submit-class="red-button"
                                         data-action="{% url 'deny_resource_access_request' access_request.pk %}"
                                         data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
                                         data-request="{{ access_request.kind }}: {{ access_request.resource }}"
@@ -146,9 +140,6 @@
                                         type="button"
                                         command="show-modal"
                                         commandfor="deny-request-modal"
-                                        data-heading="Deny request"
-                                        data-submit="Deny"
-                                        data-submit-class="red-button"
                                         data-action="{% url 'deny_resource_intake_request' intake_request.pk %}"
                                         data-instructor="{% if intake_request.owner %}{{ intake_request.owner.get_full_name }} ({{ intake_request.owner.netid }}){% endif %}"
                                         data-request="New resource: {{ intake_request.resource_title }}{% if intake_request.resource_name_disambiguator %} ({{ intake_request.resource_name_disambiguator }}){% endif %}"
@@ -164,7 +155,8 @@
                 {% endfor %}
             </tbody>
         </table>
-        {% include "core/partials/modals/deny_request.html" with dialog_id="deny-request-modal" %}
+        {% include "core/partials/modals/deny_request.html" with dialog_id="deny-request-modal" heading="Deny request" submit="Deny" submit_class="red-button" %}
+        {% include "core/partials/modals/deny_request.html" with dialog_id="decline-file-modal" heading="Approve access, decline new file" submit="Approve access only" submit_class="blue-button" %}
     </div>
     <script type="module" src="{% static 'js/request_modal.js' %}"></script>
 {% endblock %}

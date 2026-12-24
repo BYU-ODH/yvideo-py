@@ -18,9 +18,6 @@ for (const dialog of document.querySelectorAll("dialog.request-modal")) {
     for (const field of dialog.querySelectorAll("[data-field]")) {
       field.textContent = details[field.dataset.field];
     }
-    if (details.submitClass) {
-      form.querySelector('[type="submit"]').className = details.submitClass;
-    }
     const files = dialog.querySelector("[data-files]");
     if (files) {
       files.replaceChildren(document.getElementById(details.files).content.cloneNode(true));
