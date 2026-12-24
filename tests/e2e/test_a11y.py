@@ -1058,14 +1058,20 @@ def test_the_request_access_modal_has_no_a11y_violations(
     modal = page.locator("#request-access-modal")
     confirm = modal.get_by_role("button", name="Request access")
 
-    expect(confirm).to_be_disabled()
     assert_no_violations(
         page, "request access modal before agreeing", include=["#request-access-modal"]
     )
 
+    flagged = modal.locator(".resource-intake-field-error")
+    confirm.click()
+    expect(flagged).to_have_count(2)
+    assert_no_violations(
+        page, "request access modal with errors", include=["#request-access-modal"]
+    )
+
     for checkbox in modal.locator("input[type=checkbox]").all():
         checkbox.check()
-    expect(confirm).to_be_enabled()
+    expect(flagged).to_have_count(0)
     assert_no_violations(
         page, "request access modal after agreeing", include=["#request-access-modal"]
     )
