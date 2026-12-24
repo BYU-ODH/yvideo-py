@@ -10,14 +10,16 @@ below exists rather than just a list of URLs:
   seven different forms depending on the annotation type; the editor draws nothing at all
   without an overlay; the clips-only warning needs a content that has no clips. Hence
   `content_with_every_annotation_type` and the deliberately awkward contents built alongside it.
-* a rule can only fail against the state that is on screen. Hover backgrounds, the spoofing
-  banner and a form's error state are each a different set of colours and elements from the
-  resting page, so they are visited on purpose.
+* a rule can only fail against the state that is on screen. The spoofing banner, a selected
+  item and a form's error state are each a different set of colours and elements from the
+  resting page, so they are visited on purpose. Hover styles are the exception:
+  assert_no_violations checks them in every state it is given.
 
 test_every_template_is_audited_or_explained is the guard that keeps this honest: it fails when
 a template exists that no test here renders and no exclusion explains.
 """
 
+from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import Page
@@ -68,16 +70,42 @@ YOUTUBE_READY = (
 READY_TIMEOUT_MS = 10_000
 
 
-def _run_axe(page: Page, include=None, exclude=None, rules=None) -> dict:
+def _run_axe(page: Page, include=None, exclude=None) -> dict:
     page.add_script_tag(content=AXE_MIN_JS.read_text(encoding="utf-8"))
-    options = {}
-    if include:
-        options["include"] = [[selector] for selector in include]
+    context = {"include": [[selector] for selector in include or ["html"]]}
     if exclude:
-        options["exclude"] = [[selector] for selector in exclude]
-    if rules:
-        options["runOnly"] = {"type": "rule", "values": rules}
-    return page.evaluate("async (options) => await axe.run(options)", options)
+        context["exclude"] = [[selector] for selector in exclude]
+    # A colour that is still fading in is neither the old state's nor the new one's.
+    return page.evaluate(
+        """async (context) => {
+            for (const animation of document.getAnimations()) {
+                if (animation instanceof CSSTransition) animation.finish();
+            }
+            return await axe.run(context);
+        }""",
+        context,
+    )
+
+
+@contextmanager
+def _everything_hovered(page: Page):
+    """Apply every :hover style at once, like ticking :hover in the browser's dev tools."""
+    devtools = page.context.new_cdp_session(page)
+    try:
+        devtools.send("DOM.enable")
+        devtools.send("CSS.enable")
+        root = devtools.send("DOM.getDocument")["root"]["nodeId"]
+        elements = devtools.send(
+            "DOM.querySelectorAll", {"nodeId": root, "selector": "body *"}
+        )["nodeIds"]
+        for element in elements:
+            devtools.send(
+                "CSS.forcePseudoState",
+                {"nodeId": element, "forcedPseudoClasses": ["hover"]},
+            )
+        yield
+    finally:
+        devtools.detach()
 
 
 def _format_violations(violations: list[dict], where: str) -> str:
@@ -97,8 +125,16 @@ def _format_violations(violations: list[dict], where: str) -> str:
 
 
 def assert_no_violations(page: Page, where: str, include=None, exclude=None) -> None:
-    results = _run_axe(page, include=include, exclude=exclude)
-    assert not results["violations"], _format_violations(results["violations"], where)
+    """Audit what is on screen, first with nothing hovered and then with everything hovered."""
+    # After a click the mouse is still over what it clicked, and that element's hover style
+    # would hide its selected or open style from the audit.
+    page.mouse.move(0, 0)
+    violations = _run_axe(page, include=include, exclude=exclude)["violations"]
+    assert not violations, _format_violations(violations, where)
+
+    with _everything_hovered(page):
+        violations = _run_axe(page, include=include, exclude=exclude)["violations"]
+    assert not violations, _format_violations(violations, f"{where} (hovered)")
 
 
 # ---------------------------------------------------------------------------- fixtures
@@ -361,17 +397,9 @@ def test_message_levels_have_no_color_contrast_violations(
     message = page.locator(f"#django-messages-container .django-message.{level}")
     message.wait_for(state="visible")
 
-    for state in ("default", "hover"):
-        if state == "hover":
-            message.hover()
-        results = _run_axe(
-            page,
-            include=["#django-messages-container"],
-            rules=["color-contrast"],
-        )
-        assert not results["violations"], _format_violations(
-            results["violations"], f"the {level} message ({state})"
-        )
+    assert_no_violations(
+        page, f"the {level} message", include=["#django-messages-container"]
+    )
 
 
 def test_the_playlists_page_states_have_no_a11y_violations(
@@ -619,6 +647,12 @@ def test_the_player_controls_and_menus_have_no_a11y_violations(
 
     page.locator(".subtitle-sidebar-btn").click()
     assert_no_violations(page, "the subtitle sidebar")
+
+    page.locator(".subtitle-cue-seek").nth(1).click()
+    page.wait_for_selector(".subtitle-cue.active")
+    # Seeking starts playback, which would soon move past the cue.
+    page.evaluate("() => window.videoPlayer.videoElem.pause()")
+    assert_no_violations(page, "the subtitle sidebar with a current cue")
 
 
 def test_the_clips_only_notice_has_no_a11y_violations(
@@ -913,15 +947,13 @@ def test_the_editor_timeline_controls_have_no_a11y_violations(
     assert_no_violations(page, "a track's rename field", include=[".track-row"])
 
 
-def test_the_editor_hover_states_have_no_a11y_violations(
+def test_the_editor_panel_items_have_no_a11y_violations(
     logged_in_page: Page, live_server, content_with_every_annotation_type
 ):
-    """Hovered and selected panel items, and a hovered timeline item.
+    """Panel items before and after they are selected.
 
-    Each repaints its own background - the panel item's from the annotation type's colour at
-    31% (hover) or 46% (selected) over the dark panel - so the white label on it sits on a
-    colour that exists in no other state. A hover or selected state has to meet contrast like
-    any other, and both are blends, which is the way to get one wrong without noticing.
+    Hovering or selecting an item blends its annotation type's colour into the dark panel, so
+    the white label sits on a colour that exists in no other state.
     """
     page = logged_in_page
     page.goto(
@@ -936,10 +968,10 @@ def test_the_editor_hover_states_have_no_a11y_violations(
         panel_item = page.locator(
             f"#{annotation_type}-annotation-items-list .panel-item"
         ).first
-        panel_item.hover()
+        expect(panel_item).to_be_visible()
         assert_no_violations(
             page,
-            f"a hovered {annotation_type} panel item",
+            f"an unselected {annotation_type} panel item",
             include=["#editor-annotation-panel"],
         )
 
@@ -950,9 +982,6 @@ def test_the_editor_hover_states_have_no_a11y_violations(
             f"a selected {annotation_type} panel item",
             include=["#editor-annotation-panel"],
         )
-
-    page.locator('.track-item[data-annotation-type="comment"]').first.hover()
-    assert_no_violations(page, "a hovered timeline item", include=["#timeline-wrapper"])
 
 
 def test_the_subtitle_editor_panel_has_no_a11y_violations(
@@ -1001,6 +1030,14 @@ def test_the_subtitle_editor_panel_has_no_a11y_violations(
     page.wait_for_selector(".editor-subtitle-cue")
     assert_no_violations(
         page, "the subtitle cue editor", include=["#subtitle-editor-panel"]
+    )
+
+    page.locator(".editor-subtitle-cue").first.evaluate(
+        "cue => { window.videoPlayer.videoElem.currentTime = Number(cue.dataset.startTime) + 0.1; }"
+    )
+    page.wait_for_selector(".editor-subtitle-cue-active")
+    assert_no_violations(
+        page, "the current subtitle cue", include=["#subtitle-editor-panel"]
     )
 
     page.locator("#subtitle-track-menu-button").click()
@@ -1348,5 +1385,4 @@ def test_ic_pages_are_accessible(logged_in_page, live_server, ic_program, path):
         program=ic_program["program"].pk, resource=ic_program["feature"].resource_id
     )
     logged_in_page.goto(f"{live_server.url}{url}")
-    violations = _run_axe(logged_in_page)["violations"]
-    assert not violations, _format_violations(violations, url)
+    assert_no_violations(logged_in_page, url)
