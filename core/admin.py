@@ -229,6 +229,29 @@ class ResourceAdmin(CaseInsensitiveSortAdmin, AutocompleteTargetAdmin):
         ResourceAccess.objects.get_or_create(user=user, resource=obj)
 
 
+FILE_REQUEST_FIELDSET = (
+    "New file",
+    {
+        "description": "The file to make from the physical copy, and its subtitles.",
+        "fields": (
+            ("audio_language", "audio_language_other"),
+            ("subtitle_language", "subtitle_language_other"),
+            "subtitle_track_languages",
+            "subtitle_track_languages_other",
+            "date_needed",
+            "special_requests",
+        ),
+    },
+)
+REVIEW_FIELDSETS = (
+    (
+        "Legal compliance",
+        {"fields": (("acknowledged_compliance", "acknowledged_fair_use_limitation"),)},
+    ),
+    ("Review", {"fields": ("status", "reviewed_at", "denial_reason")}),
+)
+
+
 class LabAssistantReviewAdmin(VersionAdmin):
     """Admin for requests that lab assistants approve or deny."""
 
@@ -291,22 +314,17 @@ class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
     class Media:
         js = ("js/admin_call_number.js",)
 
+    filter_horizontal = ("subtitle_track_languages",)
     fieldsets = (
+        (None, {"fields": ("owner",)}),
         (
-            None,
+            "Resource",
             {
+                "description": "The work itself, such as a film or album.",
                 "fields": (
-                    ("owner", "date_needed"),
                     "resource_title",
                     "resource_name_disambiguator",
                     "imdb_link",
-                    ("audio_language", "audio_language_other"),
-                    ("subtitle_language", "subtitle_language_other"),
-                    (
-                        "owned_by_byu_library",
-                        "owned_by_byu_collection",
-                    ),
-                    "byu_call_number",
                     (
                         "violence_or_blood_and_gore",
                         "nudity_or_sexual_content",
@@ -316,15 +334,16 @@ class ResourceIntakeRequestAdmin(LabAssistantReviewAdmin):
                         "self_harm_or_suicide",
                         "drug_use",
                     ),
-                    "special_requests",
                     (
-                        "acknowledged_compliance",
-                        "acknowledged_fair_use_limitation",
+                        "owned_by_byu_library",
+                        "owned_by_byu_collection",
                     ),
-                )
+                    "byu_call_number",
+                ),
             },
         ),
-        ("Review", {"fields": ("status", "reviewed_at", "denial_reason")}),
+        FILE_REQUEST_FIELDSET,
+        *REVIEW_FIELDSETS,
     )
 
     @admin.display(description="Existing matches")
@@ -556,27 +575,46 @@ class ResourceAccessRequestAdmin(LabAssistantReviewAdmin):
     list_display = (
         "user",
         "resource",
+        "needs_new_file",
         "status",
         "acknowledged_compliance",
         "acknowledged_fair_use_limitation",
         "created_at",
     )
-    list_filter = ("status", "created_at")
+    list_filter = ("status", "needs_new_file", "created_at")
     actions = ("approve_selected", "deny_selected")
     requester_fields = ("user", "resource")
     search_fields = ("user__netid", "user__username", "resource__name")
     autocomplete_fields = ("user", "resource")
+    filter_horizontal = ("subtitle_track_languages",)
+    fieldsets = (
+        (None, {"fields": ("user", "resource", "needs_new_file")}),
+        FILE_REQUEST_FIELDSET,
+        *REVIEW_FIELDSETS,
+    )
 
-    @admin.action(description="Approve selected pending requests")
-    def approve_selected(self, request, queryset):
+    def _pending_without_file(self, request, queryset):
+        """Leave out requests for a new file, which need an upload or a reason."""
         pending = queryset.filter(status=ResourceAccessRequest.Status.PENDING)
+        if skipped := pending.filter(needs_new_file=True).count():
+            self.message_user(
+                request,
+                f"Skipped {skipped} request(s) for a new file. Use the Resource "
+                "Requests page to upload the file or give a reason for declining it.",
+                messages.WARNING,
+            )
+        return list(pending.filter(needs_new_file=False))
+
+    @admin.action(description="Approve selected pending requests for access")
+    def approve_selected(self, request, queryset):
+        pending = self._pending_without_file(request, queryset)
         for access_request in pending:
-            access_request.approve()
+            access_request.approve_access()
         self.message_user(request, f"Approved {len(pending)} request(s).")
 
-    @admin.action(description="Deny selected pending requests")
+    @admin.action(description="Deny selected pending requests for access")
     def deny_selected(self, request, queryset):
-        pending = queryset.filter(status=ResourceAccessRequest.Status.PENDING)
+        pending = self._pending_without_file(request, queryset)
         for access_request in pending:
             access_request.deny()
         self.message_user(

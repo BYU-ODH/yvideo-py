@@ -1,0 +1,39 @@
+<dt>Audio</dt>
+<dd>
+    {% if file_request.audio_language_other %}
+        {{ file_request.audio_language_other }} (not in the language list)
+    {% else %}
+        {{ file_request.audio_language|default:"Not given" }}
+    {% endif %}
+</dd>
+<dt>Subtitle tracks</dt>
+<dd>
+    {% for language in file_request.subtitle_track_languages.all %}
+        {{ language }}
+        {% if not forloop.last %}<br>{% endif %}
+    {% endfor %}
+    {% if file_request.subtitle_track_languages_other %}
+        {% if file_request.subtitle_track_languages.all %}<br>{% endif %}
+        {{ file_request.subtitle_track_languages_other }} (not in the language list)
+    {% elif not file_request.subtitle_track_languages.all %}
+        None
+    {% endif %}
+</dd>
+<dt>Burned-in subtitles</dt>
+<dd>
+    {% if file_request.subtitle_language_other %}
+        {{ file_request.subtitle_language_other }} (not in the language list)
+    {% else %}
+        {{ file_request.subtitle_language|default:"None" }}
+    {% endif %}
+</dd>
+<dt>Needed by</dt>
+<dd>
+    {{ file_request.date_needed|date }}
+</dd>
+{% if file_request.special_requests %}
+    <dt>Special requests</dt>
+    <dd>
+        {{ file_request.special_requests|linebreaksbr }}
+    </dd>
+{% endif %}

@@ -6,6 +6,8 @@ DEV_QUICK_LOGIN_ENABLED = False
 # Development-only fallback so local runs and CI tests work without secret_settings.py.
 SECRET_KEY = "dev-only-insecure-secret-key"
 TIME_ZONE = "America/Denver"
+# How many days ahead an instructor must ask for a new file.
+# FILE_REQUEST_MIN_DAYS = 5
 API_CLIENT_ID = ""
 API_CLIENT_SECRET = ""
 

@@ -18,9 +18,13 @@ from core.intake_approval import extract_imdb_id
 from core.models import Language
 from core.models import Resource
 from core.models import ResourceAccess
+from core.models import ResourceAccessRequest
 from core.models import ResourceFile
 from core.models import ResourceIntakeRequest
+from core.models import Subtitle
 from core.models import User
+
+SRT = b"1\n00:00:01,000 --> 00:00:02,000\nBonjour\n"
 
 
 @modify_settings(
@@ -810,7 +814,7 @@ class ResourceIntakeApprovalTests(TestCase):
         form = ResourceIntakeApprovalForm(
             self.change_payload(intake_request, resource_to_use=str(resource.pk)),
             {"new_resource_file": self.upload("new.mp4")},
-            intake_request=intake_request,
+            file_request=intake_request,
         )
         self.assertTrue(form.is_valid())
         ResourceIntakeRequest.objects.filter(pk=intake_request.pk).update(
@@ -858,3 +862,99 @@ class ResourceIntakeApprovalTests(TestCase):
         intake_request.refresh_from_db()
         self.assertEqual(intake_request.status, ResourceIntakeRequest.Status.APPROVED)
         self.assertEqual(intake_request.approval_draft, {})
+
+    def test_requested_subtitles_are_added_to_the_resource(self):
+        intake_request = self.create_request()
+        intake_request.subtitle_track_languages.set([self.french, self.spanish])
+
+        self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                new_resource_file=self.upload("subtitled.mp4"),
+                **{f"subtitle_{self.french.pk}": self.upload("french.srt", SRT)},
+            ),
+        )
+
+        subtitle = Subtitle.objects.get()
+        self.assertEqual(subtitle.resource, Resource.objects.get())
+        self.assertEqual(subtitle.language, self.french)
+        self.assertEqual(subtitle.owner, self.owner)
+
+    def test_an_unreadable_subtitle_file_stops_the_approval(self):
+        intake_request = self.create_request()
+        intake_request.subtitle_track_languages.set([self.french])
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use="create-resource",
+                new_resource_file=self.upload("subtitled.mp4"),
+                **{f"subtitle_{self.french.pk}": self.upload("french.pdf", b"no")},
+            ),
+        )
+
+        self.assertIn(f"subtitle_{self.french.pk}", response.context["form"].errors)
+        self.assertFalse(Resource.objects.exists())
+
+    def test_a_requested_file_is_added_to_the_existing_resource(self):
+        resource = self.create_resource()
+        self.create_resource_file(resource, "aaaaaaaaaaaaaaaa")
+        access_request = ResourceAccessRequest.objects.create(
+            user=self.owner,
+            resource=resource,
+            needs_new_file=True,
+            audio_language=self.french,
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        )
+        access_request.subtitle_track_languages.set([self.english])
+        Subtitle.objects.create(
+            resource=resource, owner=self.owner, language=self.english, name="English"
+        )
+        url = reverse("process_resource_access_request", args=[access_request.pk])
+
+        response = self.client.get(url)
+        self.assertContains(response, "<td>aaaaaaaaaaaaaaaa</td>", html=True)
+        self.assertNotContains(response, "Create a new resource")
+
+        self.client.post(
+            url,
+            {
+                "new_resource_file": self.upload("french.mp4"),
+                "new_resource_file_audio_language": self.french.pk,
+                "new_resource_file_full_video": "on",
+                "new_resource_file_has_no_barcode": "on",
+                "user_has_shown_proof_of_ownership": "on",
+                f"subtitle_{self.english.pk}": self.upload("english.srt", SRT),
+            },
+        )
+
+        self.assertEqual(resource.resource_files.count(), 2)
+        self.assertTrue(resource.resource_files.filter(audio_language=self.french))
+        self.assertCountEqual(
+            resource.subtitles.values_list("name", flat=True), ["English", "English 2"]
+        )
+        self.assertTrue(self.owner.can_access_resource(resource))
+        access_request.refresh_from_db()
+        self.assertEqual(access_request.status, ResourceAccessRequest.Status.APPROVED)
+
+    def test_a_second_file_must_be_told_apart_from_the_first(self):
+        resource = self.create_resource()
+        self.create_resource_file(resource, "aaaaaaaaaaaaaaaa", version="")
+        intake_request = self.create_request(audio_language=self.french)
+
+        response = self.client.post(
+            self.change_url(intake_request),
+            self.change_payload(
+                intake_request,
+                resource_to_use=str(resource.pk),
+                new_resource_file_audio_language=self.french.pk,
+                new_resource_file=self.upload("second.mp4"),
+            ),
+        )
+
+        self.assertIn("new_resource_file_version", response.context["form"].errors)
+        self.assertEqual(resource.resource_files.count(), 1)

@@ -2,10 +2,10 @@
 
 {% load static %}
 
-{% block title %}Process new resource request{% endblock %}
+{% block title %}Process {{ file_request.kind|lower }} request{% endblock %}
 {% block content %}
     <div class="main-content intake-approval-page">
-        <h2>Process new resource request</h2>
+        <h2>Process {{ file_request.kind|lower }} request</h2>
         <p id="intake-approval-failure"
            class="intake-approval-alert"
            role="alert"

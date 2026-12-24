@@ -133,6 +133,11 @@ urlpatterns = [
         name="deny_resource_access_request",
     ),
     path(
+        "resource-access-requests/<int:access_request_id>/process/",
+        views.process_resource_access_request,
+        name="process_resource_access_request",
+    ),
+    path(
         "resource-intake-requests/<int:intake_request_id>/approve/",
         views.approve_resource_intake_request,
         name="approve_resource_intake_request",

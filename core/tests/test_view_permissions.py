@@ -44,6 +44,7 @@ UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 FORM_VIEWS = {
     "request_resource",
     "approve_resource_intake_request",
+    "process_resource_access_request",
     "ic_program_new",
     "ic_program_edit",
     "ic_film_add",

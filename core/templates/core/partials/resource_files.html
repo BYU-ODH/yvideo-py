@@ -1,0 +1,46 @@
+<table class="request-table">
+    <caption>Existing files</caption>
+    <thead>
+        <tr>
+            <th scope="col">Version</th>
+            <th scope="col">Audio</th>
+            <th scope="col">Burned-in subtitles</th>
+            <th scope="col">Full work</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for resource_file in resource.viewable_files %}
+            <tr>
+                <td>{{ resource_file.version }}</td>
+                <td>{{ resource_file.audio_language|default:"Not recorded" }}</td>
+                <td>{{ resource_file.burned_in_subtitles_language|default:"None" }}</td>
+                <td>{{ resource_file.full_video|yesno:"Yes,No" }}</td>
+            </tr>
+        {% empty %}
+            <tr>
+                <td colspan="4">No files yet.</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<table class="request-table">
+    <caption>Existing subtitle tracks</caption>
+    <thead>
+        <tr>
+            <th scope="col">Language</th>
+            <th scope="col">Name</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for subtitle in resource.subtitle_tracks %}
+            <tr>
+                <td>{{ subtitle.language }}</td>
+                <td>{{ subtitle.name }}</td>
+            </tr>
+        {% empty %}
+            <tr>
+                <td colspan="2">No subtitle tracks yet.</td>
+            </tr>
+        {% endfor %}
+    </tbody>
+</table>

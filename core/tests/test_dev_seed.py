@@ -10,6 +10,7 @@ from django.urls import reverse
 
 from core.dev_features import DEMO_ADMIN_USERNAME
 from core.dev_seed import seed_demo_data
+from core.factories import ResourceFactory
 from core.models import BlurAnnotation
 from core.models import CommentAnnotation
 from core.models import Content
@@ -236,6 +237,21 @@ class DemoSeedDataTests(TestCase):
         response = client.get(reverse("dev_quick_login"))
         self.assertEqual(response.status_code, 404)
 
+    def test_seed_works_when_a_real_resource_has_a_demo_films_imdb_id(self):
+        films_dir = Path(self._media_root) / "films-in-library"
+        films_dir.mkdir()
+        (films_dir / "his_girl_friday.mp4").write_bytes(b"stand-in for the film")
+        ResourceFactory(name="His Girl Friday", imdb_id="tt0032599")
+
+        with self.settings(DEMO_FILMS_DIR=films_dir):
+            seed_demo_data()
+
+        self.assertTrue(
+            Resource.objects.filter(
+                name="His Girl Friday", name_disambiguator="1940, public-domain demo"
+            ).exists()
+        )
+
     def test_seed_links_cached_demo_films_and_skips_missing_ones(self):
         films_dir = Path(self._media_root) / "films"
         films_dir.mkdir()
@@ -249,11 +265,12 @@ class DemoSeedDataTests(TestCase):
         content = Content.objects.get(
             playlist=playlist, resource__media_type=Resource.MediaType.VIDEO
         )
-        self.assertEqual(content.title, "His Girl Friday (1940)")
+        self.assertEqual(content.title, "His Girl Friday")
         self.assertEqual(
             str(content.resource_file.resource),
-            "His Girl Friday (1940) (public-domain demo)",
+            "His Girl Friday (1940, public-domain demo)",
         )
+        self.assertEqual(content.resource.imdb_id, "tt0032599")
         self.assertEqual(
             set(
                 PlaylistUserAccess.objects.filter(playlist=playlist).values_list(

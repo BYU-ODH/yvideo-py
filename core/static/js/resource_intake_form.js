@@ -1,19 +1,10 @@
+import { setupFileRequestFields } from "./file_request_fields.js";
 import { flagField, flagInvalidFields, keepOneByuOwner } from "./utils.js";
 
 const form = document.getElementById("resource-intake-form");
 if (form) {
   const groupSelector = ".resource-intake-form-group, .resource-intake-choice-group";
-  for (const name of ["audio_language", "subtitle_language"]) {
-    const select = form.elements[name];
-    const other = form.elements[`${name}_other`];
-    const sync = () => {
-      const choseOther = select.value === "other";
-      other.closest(groupSelector).hidden = !choseOther;
-      other.required = choseOther;
-    };
-    select.addEventListener("change", sync);
-    sync();
-  }
+  setupFileRequestFields(form);
   const otherCollection = form.elements.owned_by_byu_collection;
   const collectionName = form.elements.byu_call_number;
   const syncCollectionName = () => {
@@ -29,12 +20,14 @@ if (form) {
 
   const { resource_title: title, resource_name_disambiguator: disambiguator, imdb_link: imdbLink } = form.elements;
   const checkedFields = [title, disambiguator, imdbLink];
-  const showConflict = (messageId, message, fields) => {
-    const messageElement = document.getElementById(messageId);
-    // Rewriting the same text would make screen readers repeat it.
-    if (messageElement.textContent !== message) messageElement.textContent = message;
+  const showConflict = (containerId, { html, invalid }, fields) => {
+    const container = document.getElementById(containerId);
+    const updated = container.cloneNode();
+    updated.innerHTML = html;
+    // Rewriting the same content would make screen readers repeat it.
+    if (container.innerHTML.trim() !== updated.innerHTML.trim()) container.innerHTML = html;
     for (const field of fields) {
-      if (message) {
+      if (invalid) {
         flagField(field, true);
         field.classList.add("invalid-input");
       } else if (field.checkValidity()) {
@@ -48,7 +41,7 @@ if (form) {
   };
   const checkConflicts = async () => {
     const url = conflictsUrl();
-    // Submitting checks the title again, so a failed check here needs no message.
+    // Submitting checks again, so a failed check here needs no message.
     const response = await fetch(url).catch(() => null);
     if (!response?.ok) return;
     const conflicts = await response.json();

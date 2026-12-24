@@ -150,7 +150,7 @@ def purge_demo_data():
     User.objects.filter(username__in=DEMO_ADMIN_USERNAMES).delete()
     Resource.objects.filter(name__in=DEMO_RESOURCE_NAMES).delete()
     Resource.objects.filter(
-        name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR
+        name_disambiguator__endswith=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR
     ).delete()
 
     for dept, catalog_number, section_number in DEMO_COURSES:
@@ -759,7 +759,13 @@ def create_demo_films(*, owner, collaborators, students, course, language):
     for film in films:
         resource = ResourceFactory(
             name=film.title,
-            name_disambiguator=DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR,
+            name_disambiguator=f"{film.year}, {DEMO_PUBLIC_DOMAIN_DISAMBIGUATOR}",
+            # A real resource may already have the film's ID, which must be unique.
+            imdb_id=(
+                None
+                if Resource.objects.filter(imdb_id=film.imdb_id).exists()
+                else film.imdb_id
+            ),
             requester_username=owner.username,
         )
         ResourceAccessFactory(user=owner, resource=resource)

@@ -1785,6 +1785,18 @@ button:hover {
     background-color: var(--selectable-grey);
 }
 
+.user-view-modal [data-files] {
+    overflow-x: auto;
+}
+
+.request-table .row-flex {
+    flex-wrap: wrap;
+}
+
+:is(.resource-intake-form-group, .user-view-modal) .request-table :is(th, td) {
+    padding: 0.25rem 0.4rem;
+}
+
 #resource-intake-details > summary {
     cursor: pointer;
 }
@@ -1862,19 +1874,59 @@ button:hover {
     cursor: pointer;
 }
 
-/* Filling column by column keeps tab order down the left column first,
-   while shared rows keep the two columns' fields lined up. */
-.resource-intake-group-set {
-    display: grid;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(4, auto);
-    gap: 1rem 60px;
+.file-request-fields {
+    display: flex;
+    flex-direction: column;
+    row-gap: 1rem;
 }
 
-/* Matches the info button's height so every label in the grid is the same
-   height and the inputs line up across columns. */
-.resource-intake-group-set .resource-intake-form-group > label {
-    line-height: 24px;
+.file-request-fields p {
+    margin: 0.25rem 0 0;
+}
+
+.file-request-subtitle-tracks,
+.file-request-question,
+.file-request-section {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.5rem;
+    align-items: flex-start;
+
+    min-width: 0;
+    margin: 0;
+    padding: 0.75rem 1rem 1rem;
+    border: 1px solid var(--light-grey);
+    border-radius: var(--basic-border-radius);
+}
+
+.file-request-section[hidden],
+.file-request-question[hidden] {
+    display: none;
+}
+
+.file-request-subtitle-tracks .resource-intake-form-group {
+    width: 100%;
+}
+
+.file-request-track-rows {
+    row-gap: 0.5rem;
+}
+
+.file-request-details {
+    margin: 0;
+}
+
+.file-request-details dt {
+    font-weight: 600;
+}
+
+.file-request-details dd {
+    margin: 0 0 0.25rem;
+}
+
+.request-table caption {
+    font-weight: 600;
+    text-align: left;
 }
 
 .resource-intake-choice-set {
@@ -2644,11 +2696,6 @@ button:hover {
 }
 
 @media (width <= 640px) {
-    .resource-intake-group-set {
-        grid-auto-flow: row;
-        grid-template-rows: none;
-    }
-
     .add-video-modal-columns {
         flex-direction: column;
         row-gap: 1.5rem;

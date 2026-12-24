@@ -57,16 +57,33 @@
                                             {% else %}
                                                 You already have access.
                                             {% endif %}
-                                        {% elif resource.access_requested %}
-                                            Access requested. Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
-                                        {% else %}
+                                        {% endif %}
+                                        {% if resource.already_requested %}
+                                            {% if resource.file_requested %}
+                                                New file requested.
+                                            {% else %}
+                                                Access requested.
+                                            {% endif %}
+                                            Bring your physical copy to the HLC in 1141 JFSB as proof of ownership.
+                                        {% endif %}
+                                        {% if not resource.file_requested %}
                                             <button class="white-button-with-border"
                                                     type="button"
                                                     command="show-modal"
                                                     commandfor="request-access-modal"
                                                     data-action="{% url 'request_resource_access' resource.pk %}"
                                                     data-resource="{{ resource }}"
-                                                    aria-label="Request access to {{ resource }}">Request access</button>
+                                                    data-files="resource-files-{{ resource.pk }}"
+                                                    {% if resource.user_has_access or resource.already_requested %} data-heading="Request a new file" data-file-only aria-label="Request a new file of {{ resource }}" {% else %} data-heading="Request access" aria-label="Request access to {{ resource }}" {% endif %}>
+                                                {% if resource.user_has_access or resource.already_requested %}
+                                                    Request a new file
+                                                {% else %}
+                                                    Request access
+                                                {% endif %}
+                                            </button>
+                                            <template id="resource-files-{{ resource.pk }}">
+                                                {% include "core/partials/resource_files.html" %}
+                                            </template>
                                         {% endif %}
                                     </td>
                                 </tr>
@@ -102,16 +119,17 @@
                             </p>
                         </div>
                         <div>
-                            <h3>Request information</h3>
-                            <div class="resource-intake-group-set">
-                                <div class="resource-intake-form-group{% if form.resource_title.errors or conflicts.title %} resource-intake-field-error{% endif %}">
-                                    <label for="{{ form.resource_title.id_for_label }}">Resource Title <span class="resource-intake-required-marker">*</span></label>
+                            <h3>Resource</h3>
+                            <p>The work itself, such as a film or album.</p>
+                            <div class="file-request-fields">
+                                <div class="resource-intake-form-group{% if form.resource_title.errors or conflicts.title.invalid %} resource-intake-field-error{% endif %}">
+                                    <label for="{{ form.resource_title.id_for_label }}">Resource Title (exactly as published) <span class="resource-intake-required-marker">*</span></label>
                                     {{ form.resource_title }}
-                                    <p id="title-conflict"
-                                       class="resource-intake-error-message"
-                                       aria-live="polite">{{ conflicts.title }}</p>
+                                    <div id="title-conflict" aria-live="polite">
+                                        {% include "core/partials/intake_conflict.html" with conflict=conflicts.title %}
+                                    </div>
                                 </div>
-                                <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or conflicts.title %} resource-intake-field-error{% endif %}">
+                                <div class="resource-intake-form-group{% if form.resource_name_disambiguator.errors or conflicts.title.invalid %} resource-intake-field-error{% endif %}">
                                     <div class="label-with-info">
                                         <label for="{{ form.resource_name_disambiguator.id_for_label }}">Title disambiguator (optional)</label>
                                         <button type="button"
@@ -131,46 +149,20 @@
                                     </div>
                                     {{ form.resource_name_disambiguator }}
                                 </div>
-                                <div class="resource-intake-form-group{% if form.imdb_link.errors or conflicts.imdb_link %} resource-intake-field-error{% endif %}">
+                                <div class="resource-intake-form-group{% if form.imdb_link.errors or conflicts.imdb_link.invalid %} resource-intake-field-error{% endif %}">
                                     <label for="{{ form.imdb_link.id_for_label }}">IMDb Link (optional)</label>
                                     {{ form.imdb_link }}
-                                    <p id="imdb-link-conflict"
-                                       class="resource-intake-error-message"
-                                       aria-live="polite">{{ conflicts.imdb_link }}</p>
-                                </div>
-                                <div class="resource-intake-form-group">
-                                    <label for="{{ form.date_needed.id_for_label }}">Date Needed (min. 5 days required)</label>
-                                    {{ form.date_needed }}
-                                </div>
-                                <div class="resource-intake-form-group{% if form.audio_language.errors %} resource-intake-field-error{% endif %}">
-                                    <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
-                                    {{ form.audio_language }}
-                                </div>
-                                <div class="resource-intake-form-group{% if form.audio_language_other.errors %} resource-intake-field-error{% endif %}"
-                                     {% if form.audio_language.value != "other" %}hidden{% endif %}>
-                                    <label for="{{ form.audio_language_other.id_for_label }}">Other Audio Language <span class="resource-intake-required-marker">*</span></label>
-                                    {{ form.audio_language_other }}
-                                </div>
-                                <div class="resource-intake-form-group">
-                                    <label for="{{ form.subtitle_language.id_for_label }}">Subtitle Language (optional)</label>
-                                    {{ form.subtitle_language }}
-                                </div>
-                                <div class="resource-intake-form-group{% if form.subtitle_language_other.errors %} resource-intake-field-error{% endif %}"
-                                     {% if form.subtitle_language.value != "other" %}hidden{% endif %}>
-                                    <label for="{{ form.subtitle_language_other.id_for_label }}">Other Subtitle Language <span class="resource-intake-required-marker">*</span></label>
-                                    {{ form.subtitle_language_other }}
+                                    <div id="imdb-link-conflict" aria-live="polite">
+                                        {% include "core/partials/intake_conflict.html" with conflict=conflicts.imdb_link %}
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                        <div class="resource-intake-form-group{% if form.special_requests.errors %} resource-intake-field-error{% endif %}">
-                            <label for="{{ form.special_requests.id_for_label }}">Special Requests (optional)</label>
-                            {{ form.special_requests }}
-                        </div>
                         <div id="resource-intake-request-checks-wrapper">
-                            <h3>Check all that apply</h3>
                             <div id="resource-intake-request-checks">
                                 <div>
-                                    <h4>Content Advisories:</h4>
+                                    <h4>Content advisories</h4>
+                                    <p>Check all that apply.</p>
                                     <div id="content-advisory-choice-set" class="resource-intake-choice-set">
                                         <div class="resource-intake-choice-group">
                                             {{ form.violence_or_blood_and_gore }}
@@ -219,6 +211,11 @@
                                 </div>
                             </div>
                         </div>
+                        <div>
+                            <h3>New file</h3>
+                            <p>The file we will make from your physical copy, and its subtitles.</p>
+                            {% include "core/partials/file_request_fields.html" %}
+                        </div>
                         <div id="resource-intake-legal-compliance-wrapper">
                             <h3>Legal compliance</h3>
                             {% include "core/partials/legal_compliance_checkboxes.html" with form=form %}
@@ -264,7 +261,7 @@
                                     <td>{{ my_request.created_at|date }}</td>
                                     <td>{{ my_request.reviewed_at|date }}</td>
                                     <td>
-                                        {{ my_request.get_status_display }}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
+                                        {% if my_request.file_was_declined %}Access approved. New file declined: {{ my_request.denial_reason }}{% else %}{{ my_request.get_status_display }}{% endif %}{% if my_request.status == "denied" and my_request.denial_reason %}: {{ my_request.denial_reason }}{% endif %}
                                         {% if my_request.status == "pending" %}
                                             <button type="button"
                                                     class="info-button pending-info-button"

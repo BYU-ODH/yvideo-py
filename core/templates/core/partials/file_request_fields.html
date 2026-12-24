@@ -1,0 +1,53 @@
+<div class="file-request-fields">
+    <div class="resource-intake-form-group{% if form.audio_language.errors %} resource-intake-field-error{% endif %}">
+        <label for="{{ form.audio_language.id_for_label }}">Audio Language <span class="resource-intake-required-marker">*</span></label>
+        {{ form.audio_language }}
+    </div>
+    <div class="resource-intake-form-group{% if form.audio_language_other.errors %} resource-intake-field-error{% endif %}"
+         {% if form.audio_language.value != "other" %}hidden{% endif %}>
+        <label for="{{ form.audio_language_other.id_for_label }}">Other Audio Language <span class="resource-intake-required-marker">*</span></label>
+        {{ form.audio_language_other }}
+    </div>
+    <fieldset class="file-request-subtitle-tracks">
+        <legend>Subtitle tracks (optional)</legend>
+        <p id="{{ form.subtitle_track_languages.auto_id }}-help">Viewers can turn these on or off, and you can edit them.</p>
+        <div class="file-request-track-rows resource-intake-form-group">
+            {% for chosen in form.subtitle_track_rows %}
+                <select name="subtitle_track_languages"
+                        aria-label="Subtitle track language {{ forloop.counter }}"
+                        aria-describedby="{{ form.subtitle_track_languages.auto_id }}-help">
+                    <option value="">---------</option>
+                    {% for value, label in form.languages %}
+                        <option value="{{ value }}" {% if value == chosen %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            {% endfor %}
+        </div>
+        <button type="button" class="white-button-with-border" data-add-track>Add another subtitle language</button>
+        <div class="resource-intake-form-group">
+            <label for="{{ form.subtitle_track_languages_other.id_for_label }}">Subtitle languages not in the list</label>
+            {{ form.subtitle_track_languages_other }}
+        </div>
+    </fieldset>
+    <div class="resource-intake-form-group{% if form.subtitle_language.errors %} resource-intake-field-error{% endif %}">
+        <label for="{{ form.subtitle_language.id_for_label }}">Burned-in Subtitle Language (optional)</label>
+        {{ form.subtitle_language }}
+        <p id="{{ form.subtitle_language.auto_id }}-help">
+            Burned-in subtitles become part of the picture. They cannot be edited or turned off.
+        </p>
+    </div>
+    <div class="resource-intake-form-group{% if form.subtitle_language_other.errors %} resource-intake-field-error{% endif %}"
+         {% if form.subtitle_language.value != "other" %}hidden{% endif %}>
+        <label for="{{ form.subtitle_language_other.id_for_label }}">Other Burned-in Subtitle Language <span class="resource-intake-required-marker">*</span></label>
+        {{ form.subtitle_language_other }}
+    </div>
+    <div class="resource-intake-form-group{% if form.date_needed.errors %} resource-intake-field-error{% endif %}">
+        <label for="{{ form.date_needed.id_for_label }}">Date Needed (at least {{ form.min_days }} day{{ form.min_days|pluralize }} from today)</label>
+        {{ form.date_needed }}
+        {{ form.date_needed.errors }}
+    </div>
+    <div class="resource-intake-form-group{% if form.special_requests.errors %} resource-intake-field-error{% endif %}">
+        <label for="{{ form.special_requests.id_for_label }}">Special Requests (optional)</label>
+        {{ form.special_requests }}
+    </div>
+</div>

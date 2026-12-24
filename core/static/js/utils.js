@@ -412,6 +412,11 @@ export function flagField(field, invalid) {
 // reload the page and lose the user's place. The form needs novalidate, or the
 // browser blocks the submit event.
 export function flagInvalidFields(form) {
+  let submitting = false;
+  // Going back can restore the page as it was when it was submitted.
+  window.addEventListener("pageshow", () => {
+    submitting = false;
+  });
   form.addEventListener("submit", (event) => {
     const fields = [...form.elements].filter((field) => field.willValidate);
     for (const field of fields) {
@@ -422,6 +427,11 @@ export function flagInvalidFields(form) {
       event.preventDefault();
       // Shows the browser's own message, which screen readers announce too.
       firstInvalid.reportValidity();
+    } else if (submitting) {
+      // A second click would send the request again.
+      event.preventDefault();
+    } else {
+      submitting = true;
     }
   });
   form.addEventListener("input", (event) => {
