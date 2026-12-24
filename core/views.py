@@ -1856,8 +1856,11 @@ def request_resource(request):
             title_fields = ["resource_title", "resource_name_disambiguator"]
             invalid_fields += title_fields
             for field_name in title_fields:
-                form.fields[field_name].widget.attrs["aria-describedby"] = (
-                    "title-collision-error"
+                form.fields[field_name].widget.attrs.update(
+                    {
+                        "aria-describedby": "title-collision-error",
+                        "aria-invalid": "true",
+                    }
                 )
             # The page reloads at the top, far from the form.
             form.fields["resource_title"].widget.attrs["autofocus"] = True

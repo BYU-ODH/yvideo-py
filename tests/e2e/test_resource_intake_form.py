@@ -163,8 +163,12 @@ def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_s
     expect(title).to_be_focused()
     expect(title).to_have_accessible_description(
         "Someone has already requested a resource with this title. If yours is a "
-        "different resource, add a title disambiguator, such as the release year or "
-        "director."
+        "different resource, add or change the title disambiguator (for example, the "
+        "release year or director)."
+    )
+    expect(title).to_have_attribute("aria-invalid", "true")
+    expect(form.get_by_label("Title disambiguator (optional)")).to_have_attribute(
+        "aria-invalid", "true"
     )
     expect(page.locator("#title-collision-error")).to_be_in_viewport()
 
