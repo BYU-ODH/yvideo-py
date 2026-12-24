@@ -87,6 +87,7 @@ export class AnnotationPlayer {
     this.allowFastPlayback = options.allowFastPlayback !== false;
     // Ignore allow_captions restriction in editor mode so subtitles can still be edited/previewed.
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
+    this.allowTranslations = options.allowTranslations !== false || this.editorMode;
     // Ignore clips_only restriction in editor mode.
     this.clipsOnly = options.clipsOnly === true && !this.editorMode;
     this.translationOptions = this.editorMode
@@ -501,10 +502,11 @@ export class AnnotationPlayer {
   }
 
   // The browser's own players (picture-in-picture, a separate tab, iPhone fullscreen) show the bare
-  // video, without the overlay or the instructor's playback limits.
+  // video, without the overlay or the instructor's playback limits. Some can also generate and
+  // translate subtitles themselves, even for a video that has none.
   get _mustPlayInPage() {
     return this.annotations.length > 0 || this.clips.length > 0 ||
-      this.clipsOnly || !this.allowFastPlayback;
+      this.clipsOnly || !this.allowFastPlayback || !this.allowCaptions || !this.allowTranslations;
   }
 
   // The annotation that muted, blanked, or blurred the screen may no longer exist, so its effect is
@@ -1361,6 +1363,11 @@ export class AnnotationPlayer {
   }
 
   onFullscreenChange() {
+    // Our own fullscreen shows the whole player. Safari's Video Viewer shows only the video.
+    if (this._mustPlayInPage && document.fullscreenElement === this.videoElem) {
+      document.exitFullscreen().catch(() => {});
+    }
+
     const isFullscreen = !!(document.fullscreenElement || document.webkitIsFullScreen ||
       document.mozFullScreen || document.msFullscreenElement);
 
@@ -1631,12 +1638,13 @@ export class AnnotationPlayer {
       }
     }
 
+    this._showActiveCaptionTrack();
+  }
+
+  _showActiveCaptionTrack() {
     this._updateCaptionsMenuHighlight();
     this._updateSubtitleSidebarButtonDisplay();
-
-    if (this.subtitleSidebar) {
-      this.subtitleSidebar.onTrackChanged();
-    }
+    this.subtitleSidebar?.onTrackChanged();
   }
 
   getCurrentVttTrack() {
@@ -1858,6 +1866,19 @@ export class AnnotationPlayer {
     // Some browser menus and shortcuts start picture-in-picture even when it is disabled.
     this.videoElem.addEventListener('enterpictureinpicture', () => {
       if (this._mustPlayInPage) document.exitPictureInPicture().catch(() => {});
+    });
+    // Browser menus and the iPhone's system player can change the speed without our controls.
+    this.videoElem.addEventListener('ratechange', () => {
+      const rate = this.videoElem.playbackRate;
+      if (rate !== this.state.playbackRate) this.setPlaybackRate(rate);
+    });
+    // The iPhone's system player has its own mute button and subtitle menu.
+    this.videoElem.addEventListener('webkitendfullscreen', () => {
+      if (this.videoElem.muted !== this.state.muted) {
+        if (this.videoElem.muted) this.mute();
+        else this.unmute();
+      }
+      this._showActiveCaptionTrack();
     });
 
     if (this.controls.playPauseBtn) {

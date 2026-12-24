@@ -1,3 +1,4 @@
+from playwright.sync_api import expect
 import pytest
 
 from core.models import Content
@@ -522,6 +523,8 @@ def _simulate_iphone_system_player(page):
         ({}, True),
         ({"allow_fast_playback": False}, False),
         ({"clips_only": True}, False),
+        ({"allow_captions": False}, False),
+        ({"allow_translations": False}, False),
     ],
 )
 def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_restricted(
@@ -561,6 +564,36 @@ def test_iphone_fullscreen_keeps_an_open_subtitle_sidebar(
     page.locator(".fullscreen-btn").click()
 
     assert page.evaluate("() => !!window.systemPlayerOpened")
+
+
+def test_choices_made_in_the_iphone_system_player_show_in_our_controls(
+    page, open_player, demo_content
+):
+    _simulate_iphone_system_player(page)
+    demo_content.overlay = None
+    demo_content.save()
+    open_player(viewport={"width": 844, "height": 390})
+    page.wait_for_function("() => window.videoPlayer?.subtitleTracksReady === true")
+    expect(page.locator(".subtitle-sidebar-btn")).to_be_enabled()
+
+    sound_on_icon = page.locator(".volume-btn").inner_html()
+    page.locator(".fullscreen-btn").click()
+    page.evaluate(
+        """() => {
+            const video = document.querySelector('#video-player');
+            video.playbackRate = 1.5;
+            video.muted = true;
+            for (const track of video.textTracks) track.mode = 'disabled';
+            video.dispatchEvent(new Event('webkitendfullscreen'));
+        }"""
+    )
+
+    expect(page.locator(".speed-text")).to_have_text("1.5x")
+    expect(page.locator(".speed-option.active-value")).to_have_text("1.5x")
+    expect(page.locator(".caption-option.active-value")).to_have_text("Off")
+    expect(page.locator(".subtitle-sidebar-btn")).to_be_disabled()
+    assert page.locator(".volume-btn").inner_html() != sound_on_icon
+    expect(page.locator(".volume-slider")).to_have_value("0")
 
 
 def test_turning_the_phone_sideways_enters_fullscreen_and_upright_leaves(

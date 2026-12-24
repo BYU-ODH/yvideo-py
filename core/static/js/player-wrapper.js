@@ -97,6 +97,7 @@ function attachAnnotationPlayer() {
             subtitleSidebar: enableSubtitleSidebar,
             allowFastPlayback: playerData.allowFastPlayback !== false,
             allowCaptions: playerData.allowCaptions !== false,
+            allowTranslations: playerData.allowTranslations !== false,
             clipsOnly: playerData.clipsOnly === true,
             translationLanguages: playerData.translationLanguages,
             translate: (subtitleId, texts) => translateSubtitleText(contentId, subtitleId, texts),
