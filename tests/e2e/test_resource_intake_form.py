@@ -83,6 +83,41 @@ def test_missing_agreements_are_flagged_without_leaving_the_users_place(
     expect(checkboxes.first).not_to_have_attribute("aria-invalid", "true")
 
 
+def test_requesting_access_flags_missing_agreements_in_the_modal(
+    logged_in_page, live_server
+):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/playlists/")
+    # The demo admin can already access every resource.
+    page.get_by_label("Act for:").fill("Ada")
+    page.get_by_label("Matching users").select_option(label="Ada Professor (profada)")
+    page.locator("#spoof-user-submit").click()
+    expect(page.locator("#spoof-warning")).to_be_visible()
+    page.goto(f"{live_server.url}/resource-intake-request/?q=Grid")
+    open_modal = page.get_by_role("button", name="Request access to").first
+    open_modal.click()
+    modal = page.locator("#request-access-modal")
+    submit = modal.get_by_role("button", name="Request access")
+    checkboxes = modal.get_by_role("checkbox")
+    flagged = modal.locator(".resource-intake-field-error")
+
+    submit.click()
+
+    expect(modal).to_be_visible()
+    expect(flagged).to_have_count(2)
+    expect(checkboxes.first).to_be_focused()
+
+    checkboxes.first.check()
+
+    expect(flagged).to_have_count(1)
+
+    modal.get_by_role("button", name="Cancel").click()
+    open_modal.click()
+
+    expect(flagged).to_have_count(0)
+    expect(checkboxes.first).not_to_be_checked()
+
+
 def test_pending_requests_explain_how_to_get_them_approved(logged_in_page, live_server):
     owner = User.objects.get(username=DEMO_ADMIN_USERNAME)
     for title in ["Pending one", "Pending two"]:

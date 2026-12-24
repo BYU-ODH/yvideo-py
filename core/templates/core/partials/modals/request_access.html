@@ -4,7 +4,7 @@
 {% block modal_title %}Request access{% endblock %}
 {% block modal_body_classes %}column-flex{% endblock %}
 {% block modal_body %}
-    <form method="post" class="column-flex">
+    <form method="post" class="column-flex" novalidate>
         {% csrf_token %}
         <input type="hidden" name="q" value="{{ query }}">
         {% if playlist_id %}
