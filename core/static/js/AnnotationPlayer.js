@@ -1330,9 +1330,10 @@ export class AnnotationPlayer {
       const enabled = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
         document.mozFullScreenEnabled || document.msFullscreenEnabled;
       if (!enabled) {
-        // The system player opens only from a tap, and has nothing to show for audio.
-        if (fromTap && !this._mustPlayInPage && this.videoElem.webkitSupportsFullscreen &&
-            this.videoElem.videoWidth > 0) {
+        // The system player opens only from a tap, has nothing to show for audio, and would hide
+        // the subtitle sidebar.
+        if (fromTap && !this._mustPlayInPage && !this.subtitleSidebar?.visible &&
+            this.videoElem.webkitSupportsFullscreen && this.videoElem.videoWidth > 0) {
           this.videoElem.webkitEnterFullscreen();
           return;
         }

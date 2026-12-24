@@ -93,6 +93,8 @@ proves nothing about iOS.
       the iPhone's own player, and any subtitles you turned on still show. Close it: the video is
       back in the page and still plays. Repeat, turning the phone sideways before closing it: the
       video is back in the page, not in a second fullscreen.
+- [ ] On the same video, turn the phone sideways and leave the fullscreen this starts. Open the
+      subtitle sidebar and tap fullscreen. The player fills the page, with the sidebar still open.
 
 ---
 

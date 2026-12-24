@@ -505,6 +505,17 @@ def test_player_fills_the_viewport_when_the_fullscreen_api_is_unavailable(
     _assert_relative_positions_match(before, _blur_position_relative_to_video(page))
 
 
+def _simulate_iphone_system_player(page):
+    _simulate_iphone_safari(page)
+    page.add_init_script(
+        """Object.defineProperty(HTMLVideoElement.prototype, 'webkitSupportsFullscreen',
+            {get: () => true});
+        HTMLVideoElement.prototype.webkitEnterFullscreen = () => {
+            window.systemPlayerOpened = true;
+        };"""
+    )
+
+
 @pytest.mark.parametrize(
     "restrictions, uses_system_player",
     [
@@ -516,14 +527,7 @@ def test_player_fills_the_viewport_when_the_fullscreen_api_is_unavailable(
 def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_restricted(
     page, open_player, restrictions, uses_system_player
 ):
-    _simulate_iphone_safari(page)
-    page.add_init_script(
-        """Object.defineProperty(HTMLVideoElement.prototype, 'webkitSupportsFullscreen',
-            {get: () => true});
-        HTMLVideoElement.prototype.webkitEnterFullscreen = () => {
-            window.systemPlayerOpened = true;
-        };"""
-    )
+    _simulate_iphone_system_player(page)
     content = Content.objects.get(title="Birds Draft Discussion")
     for name, value in restrictions.items():
         setattr(content, name, value)
@@ -534,6 +538,29 @@ def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_rest
 
     assert page.evaluate("() => !!window.systemPlayerOpened") == uses_system_player
     assert _in_any_fullscreen(page) != uses_system_player
+
+
+def test_iphone_fullscreen_keeps_an_open_subtitle_sidebar(
+    page, open_player, demo_content
+):
+    _simulate_iphone_system_player(page)
+    demo_content.overlay = None
+    demo_content.save()
+    # Sideways, because on an upright phone the sidebar covers the fullscreen button.
+    open_player(viewport={"width": 844, "height": 390})
+    page.wait_for_function("() => window.videoPlayer?.subtitleTracksReady === true")
+
+    page.locator(".subtitle-sidebar-btn").click()
+    page.locator(".fullscreen-btn").click()
+
+    assert _in_any_fullscreen(page)
+    assert not page.evaluate("() => !!window.systemPlayerOpened")
+
+    page.locator(".fullscreen-btn").click()
+    page.locator(".subtitle-sidebar-close").click()
+    page.locator(".fullscreen-btn").click()
+
+    assert page.evaluate("() => !!window.systemPlayerOpened")
 
 
 def test_turning_the_phone_sideways_enters_fullscreen_and_upright_leaves(
