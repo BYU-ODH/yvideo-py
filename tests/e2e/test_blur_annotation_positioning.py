@@ -1,4 +1,7 @@
+from playwright.sync_api import expect
 import pytest
+
+from core.models import Content
 
 pytestmark = [
     pytest.mark.e2e,
@@ -501,6 +504,121 @@ def test_player_fills_the_viewport_when_the_fullscreen_api_is_unavailable(
     assert restored["y"] == pytest.approx(windowed["y"], abs=2)
     assert restored["height"] == pytest.approx(windowed["height"], abs=2)
     _assert_relative_positions_match(before, _blur_position_relative_to_video(page))
+
+
+def _turn_subtitles_off(page):
+    page.locator(".captions-btn").click()
+    page.locator(".caption-option", has_text="Off").click()
+
+
+def _simulate_iphone_system_player(page):
+    _simulate_iphone_safari(page)
+    page.add_init_script(
+        """Object.defineProperty(HTMLVideoElement.prototype, 'webkitSupportsFullscreen',
+            {get: () => true});
+        HTMLVideoElement.prototype.webkitEnterFullscreen = () => {
+            window.systemPlayerOpened = true;
+        };"""
+    )
+
+
+@pytest.mark.parametrize(
+    "restrictions, uses_system_player",
+    [
+        ({}, True),
+        ({"allow_fast_playback": False}, False),
+        ({"clips_only": True}, False),
+        ({"allow_captions": False}, False),
+        ({"allow_translations": False}, False),
+    ],
+)
+def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_restricted(
+    page, open_player, restrictions, uses_system_player
+):
+    _simulate_iphone_system_player(page)
+    content = Content.objects.get(title="Birds Draft Discussion")
+    for name, value in restrictions.items():
+        setattr(content, name, value)
+    content.save()
+    open_player(content, viewport={"width": 390, "height": 844})
+
+    page.locator(".fullscreen-btn").click()
+
+    assert page.evaluate("() => !!window.systemPlayerOpened") == uses_system_player
+    assert _in_any_fullscreen(page) != uses_system_player
+
+
+@pytest.mark.parametrize(
+    "viewport",
+    [
+        {"width": 375, "height": 629},
+        {"width": 430, "height": 739},
+        {"width": 844, "height": 390},
+    ],
+    ids=["upright", "large-upright", "sideways"],
+)
+def test_iphone_fullscreen_stays_in_the_page_while_subtitles_are_on(
+    page, open_player, demo_content, viewport
+):
+    _simulate_iphone_system_player(page)
+    demo_content.overlay = None
+    demo_content.save()
+    open_player(viewport=viewport)
+    page.wait_for_function("() => window.videoPlayer?.subtitleTracksReady === true")
+
+    page.locator(".subtitle-sidebar-btn").click()
+    page.locator(".fullscreen-btn").click()
+
+    assert _in_any_fullscreen(page)
+    assert not page.evaluate("() => !!window.systemPlayerOpened")
+
+    page.locator(".fullscreen-btn").click()
+    page.locator(".subtitle-sidebar-close").click()
+    page.locator(".fullscreen-btn").click()
+
+    assert _in_any_fullscreen(page)
+    assert not page.evaluate("() => !!window.systemPlayerOpened")
+
+    page.locator(".fullscreen-btn").click()
+    _turn_subtitles_off(page)
+    page.locator(".fullscreen-btn").click()
+
+    assert page.evaluate("() => !!window.systemPlayerOpened")
+
+
+def test_choices_made_in_the_iphone_system_player_show_in_our_controls(
+    page, open_player, demo_content
+):
+    _simulate_iphone_system_player(page)
+    demo_content.overlay = None
+    demo_content.save()
+    open_player(viewport={"width": 844, "height": 390})
+    page.wait_for_function("() => window.videoPlayer?.subtitleTracksReady === true")
+    _turn_subtitles_off(page)
+    expect(page.locator(".subtitle-sidebar-btn")).to_be_disabled()
+
+    sound_on_icon = page.locator(".volume-btn").inner_html()
+    page.locator(".fullscreen-btn").click()
+    page.evaluate(
+        """() => {
+            const video = document.querySelector('#video-player');
+            // What the iPhone's player changes when a speed is chosen while paused.
+            video.defaultPlaybackRate = 1.5;
+            video.muted = true;
+            video.textTracks[0].mode = 'showing';
+        }"""
+    )
+
+    expect(page.locator(".speed-text")).to_have_text("1.5x")
+    expect(page.locator(".speed-option.active-value")).to_have_text("1.5x")
+    assert (
+        page.evaluate("() => document.querySelector('#video-player').playbackRate")
+        == 1.5
+    )
+    expect(page.locator(".caption-option.active-value")).to_contain_text("English")
+    expect(page.locator(".subtitle-sidebar-btn")).to_be_enabled()
+    assert page.locator(".volume-btn").inner_html() != sound_on_icon
+    expect(page.locator(".volume-slider")).to_have_value("0")
 
 
 def test_turning_the_phone_sideways_enters_fullscreen_and_upright_leaves(

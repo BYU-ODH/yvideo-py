@@ -218,8 +218,8 @@ export class SubtitleSidebar {
 
     const videoWrapper = container.querySelector('.video-wrapper');
     if (videoWrapper && this.visible) {
-      // Check if we're on mobile (where sidebar overlays)
-      if (window.innerWidth <= 425) {
+      // On a narrow screen the sidebar sits under the picture.
+      if (window.innerWidth <= 480) {
         videoWrapper.style.marginRight = '0px';
       } else {
         videoWrapper.style.marginRight = `${this.sidebarWidth}px`;

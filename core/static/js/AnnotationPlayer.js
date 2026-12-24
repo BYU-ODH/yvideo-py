@@ -60,7 +60,7 @@ export class AnnotationPlayer {
         this.captionLayer,
         Array.from(this.videoElem.textTracks)
           .filter((track) => track.mode === 'showing')
-          .flatMap((track) => Array.from(track.activeCues)),
+          .flatMap((track) => Array.from(track.activeCues ?? [])),
       );
       // cuechange doesn't bubble, but capturing on the <video> catches it from each <track> child.
       this.videoElem.addEventListener('cuechange', drawShowingCues, true);
@@ -87,6 +87,7 @@ export class AnnotationPlayer {
     this.allowFastPlayback = options.allowFastPlayback !== false;
     // Ignore allow_captions restriction in editor mode so subtitles can still be edited/previewed.
     this.allowCaptions = options.allowCaptions !== false || this.editorMode;
+    this.allowTranslations = options.allowTranslations !== false || this.editorMode;
     // Ignore clips_only restriction in editor mode.
     this.clipsOnly = options.clipsOnly === true && !this.editorMode;
     this.translationOptions = this.editorMode
@@ -154,8 +155,8 @@ export class AnnotationPlayer {
     speed: `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%"><path d="M 10,24 18.5,18 10,12 V 24 z M 19,12 V 24 L 27.5,18 19,12 z"></path></svg>`,
     speedLeft: `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%"><path d="M 26,24 17.5,18 26,12 V 24 z M 17,12 V 24 L 8.5,18 17,12 z"></path></svg>`,
     captionsBtn: `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%"><path d="M11,11 C9.89,11 9,11.9 9,13 L9,23 C9,24.1 9.89,25 11,25 L25,25 C26.1,25 27,24.1 27,23 L27,13 C27,11.9 26.1,11 25,11 L11,11 Z M17,17 L15.5,17 L15.5,16.5 L13.5,16.5 L13.5,19.5 L15.5,19.5 L15.5,19 L17,19 L17,20 C17,20.55 16.55,21 16,21 L13,21 C12.45,21 12,20.55 12,20 L12,16 C12,15.45 12.45,15 13,15 L16,15 C16.55,15 17,15.45 17,16 L17,17 L17,17 Z M24,17 L22.5,17 L22.5,16.5 L20.5,16.5 L20.5,19.5 L22.5,19.5 L22.5,19 L24,19 L24,20 C24,20.55 23.55,21 23,21 L20,21 C19.45,21 19,20.55 19,20 L19,16 C19,15.45 19.45,15 20,15 L23,15 C23.55,15 24,15.45 24,16 L24,17 L24,17 Z"></path></svg>`,
-    subtitleSidebarBtn: `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
-    clipsBtn: `<svg viewBox="0 0 24 24" fill="currentColor" width="100%" height="100%"><path d="M9.64,7.64c0.23-0.5,0.36-1.05,0.36-1.64c0-2.21-1.79-4-4-4S2,3.79,2,6s1.79,4,4,4c0.59,0,1.14-0.13,1.64-0.36L10,12l-2.36,2.36 C7.14,14.13,6.59,14,6,14c-2.21,0-4,1.79-4,4s1.79,4,4,4s4-1.79,4-4c0-0.59-0.13-1.14-0.36-1.64L12,14l7,7h3v-1L9.64,7.64z M6,8 C4.9,8,4,7.11,4,6s0.9-2,2-2s2,0.89,2,2S7.1,8,6,8z M6,20c-1.1,0-2-0.89-2-2s0.9-2,2-2s2,0.89,2,2S7.1,20,6,20z M12,12.5 c-0.28,0-0.5-0.22-0.5-0.5s0.22-0.5,0.5-0.5s0.5,0.22,0.5,0.5S12.28,12.5,12,12.5z M19,3l-6,6l2,2l7-7V3H19z"/></svg>`,
+    subtitleSidebarBtn: `<svg viewBox="-6 -6 36 36" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+    clipsBtn: `<svg viewBox="-8 -8 40 40" fill="currentColor" width="100%" height="100%"><path d="M9.64,7.64c0.23-0.5,0.36-1.05,0.36-1.64c0-2.21-1.79-4-4-4S2,3.79,2,6s1.79,4,4,4c0.59,0,1.14-0.13,1.64-0.36L10,12l-2.36,2.36 C7.14,14.13,6.59,14,6,14c-2.21,0-4,1.79-4,4s1.79,4,4,4s4-1.79,4-4c0-0.59-0.13-1.14-0.36-1.64L12,14l7,7h3v-1L9.64,7.64z M6,8 C4.9,8,4,7.11,4,6s0.9-2,2-2s2,0.89,2,2S7.1,8,6,8z M6,20c-1.1,0-2-0.89-2-2s0.9-2,2-2s2,0.89,2,2S7.1,20,6,20z M12,12.5 c-0.28,0-0.5-0.22-0.5-0.5s0.22-0.5,0.5-0.5s0.5,0.22,0.5,0.5S12.28,12.5,12,12.5z M19,3l-6,6l2,2l7-7V3H19z"/></svg>`,
     fullscreenBtn: {
       enter: `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%"><g><path d="m 10,16 2,0 0,-4 4,0 0,-2 L 10,10 l 0,6 0,0 z"></path></g><g><path d="m 20,10 0,2 4,0 0,4 2,0 L 26,10 l -6,0 0,0 z"></path></g><g><path d="m 24,24 -4,0 0,2 L 26,26 l 0,-6 -2,0 0,4 0,0 z"></path></g><g><path d="M 12,20 10,20 10,26 l 6,0 0,-2 -4,0 0,-4 0,0 z"></path></g></svg>`,
       exit: `<svg height="100%" version="1.1" viewBox="0 0 36 36" width="100%"><g><path d="m 14,14 -4,0 0,2 6,0 0,-6 -2,0 0,4 0,0 z"></path></g><g><path d="m 22,14 0,-4 -2,0 0,6 6,0 0,-2 -4,0 0,0 z"></path></g><g><path d="m 20,26 2,0 0,-4 4,0 0,-2 -6,0 0,6 0,0 z"></path></g><g><path d="m 10,22 4,0 0,4 2,0 0,-6 -6,0 0,2 0,0 z"></path></g></svg>`
@@ -482,6 +483,7 @@ export class AnnotationPlayer {
         this.annotations = [];
       }
     }
+    this.videoElem.disablePictureInPicture = this._mustPlayInPage;
     this._removeDeletedAnnotationElements();
     this._clearAnnotationEffects();
     this.setupVideoElemAnnotations();
@@ -497,6 +499,14 @@ export class AnnotationPlayer {
         this.renderClipsOnScrubber();
       }, { once: true });
     }
+  }
+
+  // The browser's own players (picture-in-picture, a separate tab, iPhone fullscreen) show the bare
+  // video, without the overlay or the instructor's playback limits. Some can also generate and
+  // translate subtitles themselves, even for a video that has none.
+  get _mustPlayInPage() {
+    return this.annotations.length > 0 || this.clips.length > 0 ||
+      this.clipsOnly || !this.allowFastPlayback || !this.allowCaptions || !this.allowTranslations;
   }
 
   // The annotation that muted, blanked, or blurred the screen may no longer exist, so its effect is
@@ -1306,7 +1316,7 @@ export class AnnotationPlayer {
     this.wasPlayingBeforeDrag = false;
   }
 
-  toggleFullscreen(rotateToFit = true) {
+  toggleFullscreen(fromTap = true) {
     if (!this.controls.container) return;
 
     const elem = this.controls.container;
@@ -1317,17 +1327,25 @@ export class AnnotationPlayer {
     }
 
     if (!this.state.fullscreen) {
-      // iPhone Safari can only fullscreen a bare <video> through the system player, which does
-      // not draw our blurs, so there we stretch the player over the page instead.
+      // iPhone Safari can only fullscreen a bare <video> through the system player. When that will
+      // not do, we stretch the player over the page instead.
       const enabled = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
         document.mozFullScreenEnabled || document.msFullscreenEnabled;
       if (!enabled) {
+        // The system player opens only from a tap and has nothing to show for audio. It would hide
+        // the subtitle sidebar, and its menu says subtitles are off when we turned them on, so they
+        // could not be turned off there.
+        if (fromTap && !this._mustPlayInPage && !this._getActiveTrack() &&
+            this.videoElem.webkitSupportsFullscreen && this.videoElem.videoWidth > 0) {
+          this.videoElem.webkitEnterFullscreen();
+          return;
+        }
         this._setViewportFullscreen(true);
         return;
       }
       if (elem.requestFullscreen) {
         elem.requestFullscreen().then(
-          () => { if (rotateToFit) this._rotateToFitVideo(); },
+          () => { if (fromTap) this._rotateToFitVideo(); },
           () => { if (this.state.fullscreen) this._setViewportFullscreen(true); },
         );
       }
@@ -1346,6 +1364,11 @@ export class AnnotationPlayer {
   }
 
   onFullscreenChange() {
+    // Our own fullscreen shows the whole player. Safari's Video Viewer shows only the video.
+    if (this._mustPlayInPage && document.fullscreenElement === this.videoElem) {
+      document.exitFullscreen().catch(() => {});
+    }
+
     const isFullscreen = !!(document.fullscreenElement || document.webkitIsFullScreen ||
       document.mozFullScreen || document.msFullscreenElement);
 
@@ -1404,6 +1427,8 @@ export class AnnotationPlayer {
   _onScreenRotated() {
     // Our own lock turned the screen, not the user.
     if (this._lockedOrientation || performance.now() < this._ignoreRotationsUntil) return;
+    // The iPhone's system player is covering the page and turns with the phone by itself.
+    if (this.videoElem.webkitDisplayingFullscreen) return;
     const landscape = screen.orientation.type.startsWith('landscape');
     if (landscape !== this.state.fullscreen) this.toggleFullscreen(false);
   }
@@ -1437,6 +1462,8 @@ export class AnnotationPlayer {
     }
     this.state.playbackRate = rate;
     this.videoElem.playbackRate = rate;
+    // The iPhone's system player shows this as the current speed.
+    this.videoElem.defaultPlaybackRate = rate;
 
     if (this.controls.speedBtn) {
       const speedText = this.controls.speedBtn.querySelector('.speed-text');
@@ -1794,6 +1821,7 @@ export class AnnotationPlayer {
       this.renderSkipsOnScrubber();
       this._conditionallyUpdateControlsIconVisibility();
       this._setVideoAspect();
+      this.updateTimeDisplay();
     });
 
     this.videoElem.addEventListener('timeupdate', () => this.onProgress());
@@ -1833,6 +1861,34 @@ export class AnnotationPlayer {
       this.togglePlayPause();
       this.onMouseMove();  // to trigger controls visibility/fade
     });
+
+    // The browser's menu offers picture-in-picture and opening the video in a new tab.
+    this.videoFrame.addEventListener('contextmenu', (e) => {
+      if (this._mustPlayInPage) e.preventDefault();
+    });
+    // Some browser menus and shortcuts start picture-in-picture even when it is disabled.
+    this.videoElem.addEventListener('enterpictureinpicture', () => {
+      if (this._mustPlayInPage) document.exitPictureInPicture().catch(() => {});
+    });
+    // Browser menus and the iPhone's system player can change the speed without our controls.
+    this.videoElem.addEventListener('ratechange', () => {
+      // While paused, the iPhone's player changes only the default speed.
+      const newRate = [this.videoElem.defaultPlaybackRate, this.videoElem.playbackRate]
+        .find((rate) => rate !== this.state.playbackRate);
+      if (newRate !== undefined) this.setPlaybackRate(newRate);
+    });
+    // The iPhone's system player has its own mute button and subtitle menu.
+    this.videoElem.addEventListener('volumechange', () => {
+      if (this._mustPlayInPage || this.videoElem.muted === this.state.muted) return;
+      if (this.videoElem.muted) this.mute();
+      else this.unmute();
+    });
+    if (this.videoElem.tagName === 'VIDEO') {
+      this.videoElem.textTracks.addEventListener('change', () => {
+        this._updateCaptionsMenuHighlight();
+        this._updateSubtitleSidebarButtonDisplay();
+      });
+    }
 
     if (this.controls.playPauseBtn) {
       this.controls.playPauseBtn.addEventListener('click', (e) => {

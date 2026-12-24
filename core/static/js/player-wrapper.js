@@ -57,6 +57,17 @@ function keepPositionOnBack(player) {
   window.addEventListener("pagehide", saveTime);
 }
 
+// iPhones load no picture until the video plays or seeks, which leaves the player black. This tiny
+// seek loads the first frame, and also shows the video's length when it loaded before the player did.
+// It only works with preload="metadata": with "auto", Safari on iPhone does not load more for a seek.
+function showFirstFrame(videoElem) {
+  const seek = () => {
+    if (videoElem.currentTime === 0) videoElem.currentTime = 0.001;
+  };
+  if (videoElem.readyState >= HTMLMediaElement.HAVE_METADATA) seek();
+  else videoElem.addEventListener("loadedmetadata", seek, { once: true });
+}
+
 let playerReady;
 
 function attachAnnotationPlayer() {
@@ -97,6 +108,7 @@ function attachAnnotationPlayer() {
             subtitleSidebar: enableSubtitleSidebar,
             allowFastPlayback: playerData.allowFastPlayback !== false,
             allowCaptions: playerData.allowCaptions !== false,
+            allowTranslations: playerData.allowTranslations !== false,
             clipsOnly: playerData.clipsOnly === true,
             translationLanguages: playerData.translationLanguages,
             translate: (subtitleId, texts) => translateSubtitleText(contentId, subtitleId, texts),
@@ -112,6 +124,10 @@ function attachAnnotationPlayer() {
 
         if (container.dataset.editorMode !== 'true') {
             keepPositionOnBack(annotationPlayer);
+        }
+        // Seeking a YouTube video can start it playing.
+        if (videoElem.tagName === 'VIDEO') {
+            showFirstFrame(videoElem);
         }
 
         window.videoPlayer = annotationPlayer;

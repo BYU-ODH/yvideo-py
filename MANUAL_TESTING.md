@@ -27,6 +27,7 @@ presence, not behaviour, so nobody mistakes one for the other.
 | 9 | [International Cinema: a showing in the real booth](#9-international-cinema-a-showing-in-the-real-booth) | **Critical** | Never |
 | 10 | [International Cinema: sync and its indicators against real machines](#10-international-cinema-sync-and-its-indicators-against-real-machines) | **Critical** | Never |
 | 11 | [Fullscreen on Android](#11-fullscreen-on-android) | Medium | Never |
+| 12 | [Picture-in-picture is refused](#12-picture-in-picture-is-refused) | Medium | Never |
 
 Severity reflects what a silent failure would expose. Blurs exist to cover copyrighted,
 violent, and explicit content, so a blur that does not render — or renders but does not
@@ -75,6 +76,7 @@ proves nothing about iOS.
 
 **On a physical iPhone**, at `/player/<content_id>/` for *Birds Overview*:
 
+- [ ] Before you tap play, the first frame and the video's length are showing.
 - [ ] Tap play. Playback stays **inside the page**; iOS does not take over the screen.
 - [ ] The *Bird Watermark* blur is visible over the video while it plays.
 - [ ] The *Bird Flight Path* blur **moves** with the bird rather than jumping between three
@@ -88,6 +90,23 @@ proves nothing about iOS.
 - [ ] Leave fullscreen. Still aligned.
 - [ ] Out of fullscreen, turn the phone sideways: the player enters fullscreen on its own.
       Turn it upright: it leaves. The blur stays aligned with the picture throughout.
+- [ ] Open a video with no overlay and no playback restrictions, turn its subtitles off, and tap
+      fullscreen. It opens in the iPhone's own player. Close it: the video is
+      back in the page and still plays. Repeat, turning the phone sideways before closing it: the
+      video is back in the page, not in a second fullscreen.
+- [ ] On a video like that one, with subtitles off, tap fullscreen, then change the speed, mute the
+      sound and turn subtitles on in the iPhone's player. Close it: the player's speed
+      button, volume button, captions menu and subtitle sidebar button match what you chose.
+      Repeat, changing the speed while paused. The phone's volume buttons do not count: they change
+      the phone's volume, which the page cannot see.
+- [ ] With subtitles on, tap fullscreen. The player fills the page. It does not open the iPhone's
+      player, whose menu says subtitles are off even while the ones we turned on are showing.
+- [ ] Upright, open the subtitle sidebar. It sits under the picture, with the player's controls still
+      in reach.
+- [ ] On the same video, turn the phone sideways and leave the fullscreen this starts. Open the
+      subtitle sidebar and tap fullscreen. The player fills the page, with the sidebar still open.
+- [ ] Turn off *Allow captions*, *Allow translations* or *Allow fast playback*, or turn on *Clips
+      only*, for that video. Upright, fullscreen fills the page instead of opening the iPhone's player.
 
 ---
 
@@ -447,6 +466,43 @@ nothing about whether Chrome honours the lock or whether the upright angles feel
       enters fullscreen.
 - [ ] In the video editor, turning the phone sideways does **not** enter fullscreen.
 - [ ] In split-screen, resizing the browser's half does **not** enter fullscreen.
+
+---
+
+## 12. Picture-in-picture is refused
+
+Picture-in-picture shows the bare video, so blurs, blanks and comments would not appear in it.
+
+**Why it cannot be automated:** each browser starts it from its own menus, shortcuts and buttons,
+which a test page cannot reach.
+
+**Guarded automatically:** [tests/e2e/test_playing_outside_the_page.py](tests/e2e/test_playing_outside_the_page.py)
+checks that the video asks browsers to disable picture-in-picture and that right-clicking it does
+not open the browser's menu. It also checks that fullscreen of the bare video closes, and that the
+speed limit holds when something other than the player's own controls changes the speed.
+
+**Not covered: YouTube videos.** YouTube's player runs in its own frame, where the page cannot
+block the right-click menu or picture-in-picture. Viewers can watch a YouTube video there without
+its overlay or playback restrictions, just as they can on YouTube itself.
+
+**Not covered: Firefox's Shift + right-click.** It opens the browser's menu even when the page blocks
+it, and that menu can open the bare video in a new tab.
+
+Play a video that has an overlay and is longer than 45 seconds (Firefox does not offer
+picture-in-picture for shorter ones):
+
+- [ ] **Chrome:** right-click does nothing. The toolbar's media control button does not offer
+      picture-in-picture.
+- [ ] **Safari:** right-click (twice) does nothing. Right-click the sound icon in the address bar
+      or tab: picture-in-picture is not offered, or closes as soon as it opens. Open the page menu
+      in the address bar: Video Viewer is not offered, or closes as soon as it opens.
+- [ ] **Firefox:** right-click does nothing, and hovering over the video shows no
+      picture-in-picture button. Start it with the keyboard shortcut (Ctrl+Shift+], or
+      Cmd+Option+Shift+] on a Mac) or the address bar button: in Firefox 153 or later it should
+      close as soon as it opens. Older versions give the page no way to close it.
+- [ ] **Firefox**, with *Allow fast playback* off: Shift + right-click and choose a faster speed. The
+      video returns to 1x.
+- [ ] A video with no overlay and no playback restrictions still offers picture-in-picture.
 
 ---
 

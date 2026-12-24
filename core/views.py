@@ -274,6 +274,7 @@ def get_player_data(request, content):
             "has_subtitles": has_subtitles,
             "allowFastPlayback": content.allow_fast_playback,
             "allowCaptions": content.allow_captions,
+            "allowTranslations": content.allow_translations,
             "clips": player_json["clips"],
             "clipsOnly": content.clips_only,
             "translationLanguages": (

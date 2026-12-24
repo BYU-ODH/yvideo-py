@@ -53,6 +53,12 @@ def _assert_video_plays(page, console_errors):
     assert not console_errors, f"unexpected page errors: {console_errors}"
 
 
+def test_video_length_shows_before_playing(page, open_player):
+    open_player()
+
+    expect(page.locator(".play-time")).to_contain_text("/ 0:00:20")
+
+
 def test_video_can_be_played_on_the_player_page(page, open_player):
     console_errors = []
     page.on("pageerror", lambda exc: console_errors.append(str(exc)))
