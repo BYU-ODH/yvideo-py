@@ -1,5 +1,7 @@
 import pytest
 
+from core.models import Content
+
 pytestmark = [
     pytest.mark.e2e,
     pytest.mark.django_db(transaction=True),
@@ -501,6 +503,37 @@ def test_player_fills_the_viewport_when_the_fullscreen_api_is_unavailable(
     assert restored["y"] == pytest.approx(windowed["y"], abs=2)
     assert restored["height"] == pytest.approx(windowed["height"], abs=2)
     _assert_relative_positions_match(before, _blur_position_relative_to_video(page))
+
+
+@pytest.mark.parametrize(
+    "restrictions, uses_system_player",
+    [
+        ({}, True),
+        ({"allow_fast_playback": False}, False),
+        ({"clips_only": True}, False),
+    ],
+)
+def test_iphone_fullscreen_without_an_overlay_uses_the_system_player_unless_restricted(
+    page, open_player, restrictions, uses_system_player
+):
+    _simulate_iphone_safari(page)
+    page.add_init_script(
+        """Object.defineProperty(HTMLVideoElement.prototype, 'webkitSupportsFullscreen',
+            {get: () => true});
+        HTMLVideoElement.prototype.webkitEnterFullscreen = () => {
+            window.systemPlayerOpened = true;
+        };"""
+    )
+    content = Content.objects.get(title="Birds Draft Discussion")
+    for name, value in restrictions.items():
+        setattr(content, name, value)
+    content.save()
+    open_player(content, viewport={"width": 390, "height": 844})
+
+    page.locator(".fullscreen-btn").click()
+
+    assert page.evaluate("() => !!window.systemPlayerOpened") == uses_system_player
+    assert _in_any_fullscreen(page) != uses_system_player
 
 
 def test_turning_the_phone_sideways_enters_fullscreen_and_upright_leaves(

@@ -482,6 +482,7 @@ export class AnnotationPlayer {
         this.annotations = [];
       }
     }
+    this.videoElem.disablePictureInPicture = this._mustPlayInPage;
     this._removeDeletedAnnotationElements();
     this._clearAnnotationEffects();
     this.setupVideoElemAnnotations();
@@ -497,6 +498,13 @@ export class AnnotationPlayer {
         this.renderClipsOnScrubber();
       }, { once: true });
     }
+  }
+
+  // The browser's own players (picture-in-picture, a separate tab, iPhone fullscreen) show the bare
+  // video, without the overlay or the instructor's playback limits.
+  get _mustPlayInPage() {
+    return this.annotations.length > 0 || this.clips.length > 0 ||
+      this.clipsOnly || !this.allowFastPlayback;
   }
 
   // The annotation that muted, blanked, or blurred the screen may no longer exist, so its effect is
@@ -1306,7 +1314,7 @@ export class AnnotationPlayer {
     this.wasPlayingBeforeDrag = false;
   }
 
-  toggleFullscreen(rotateToFit = true) {
+  toggleFullscreen(fromTap = true) {
     if (!this.controls.container) return;
 
     const elem = this.controls.container;
@@ -1317,17 +1325,23 @@ export class AnnotationPlayer {
     }
 
     if (!this.state.fullscreen) {
-      // iPhone Safari can only fullscreen a bare <video> through the system player, which does
-      // not draw our blurs, so there we stretch the player over the page instead.
+      // iPhone Safari can only fullscreen a bare <video> through the system player. When that will
+      // not do, we stretch the player over the page instead.
       const enabled = document.fullscreenEnabled || document.webkitFullscreenEnabled ||
         document.mozFullScreenEnabled || document.msFullscreenEnabled;
       if (!enabled) {
+        // The system player opens only from a tap, and has nothing to show for audio.
+        if (fromTap && !this._mustPlayInPage && this.videoElem.webkitSupportsFullscreen &&
+            this.videoElem.videoWidth > 0) {
+          this.videoElem.webkitEnterFullscreen();
+          return;
+        }
         this._setViewportFullscreen(true);
         return;
       }
       if (elem.requestFullscreen) {
         elem.requestFullscreen().then(
-          () => { if (rotateToFit) this._rotateToFitVideo(); },
+          () => { if (fromTap) this._rotateToFitVideo(); },
           () => { if (this.state.fullscreen) this._setViewportFullscreen(true); },
         );
       }
@@ -1404,6 +1418,8 @@ export class AnnotationPlayer {
   _onScreenRotated() {
     // Our own lock turned the screen, not the user.
     if (this._lockedOrientation || performance.now() < this._ignoreRotationsUntil) return;
+    // The iPhone's system player is covering the page and turns with the phone by itself.
+    if (this.videoElem.webkitDisplayingFullscreen) return;
     const landscape = screen.orientation.type.startsWith('landscape');
     if (landscape !== this.state.fullscreen) this.toggleFullscreen(false);
   }
@@ -1832,6 +1848,15 @@ export class AnnotationPlayer {
       e.preventDefault();
       this.togglePlayPause();
       this.onMouseMove();  // to trigger controls visibility/fade
+    });
+
+    // The browser's menu offers picture-in-picture and opening the video in a new tab.
+    this.videoFrame.addEventListener('contextmenu', (e) => {
+      if (this._mustPlayInPage) e.preventDefault();
+    });
+    // Some browser menus and shortcuts start picture-in-picture even when it is disabled.
+    this.videoElem.addEventListener('enterpictureinpicture', () => {
+      if (this._mustPlayInPage) document.exitPictureInPicture().catch(() => {});
     });
 
     if (this.controls.playPauseBtn) {

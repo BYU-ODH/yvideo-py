@@ -99,7 +99,12 @@ class InlinePlaybackAttributeTests(SimpleTestCase):
         # substring of "webkit-playsinline" - a substring search would still pass with the bare
         # (and load-bearing; the webkit- spelling is the legacy alias) attribute removed. Names
         # are lowercased by HTMLParser, hence "disableremoteplayback".
-        for required in ("playsinline", "webkit-playsinline", "disableremoteplayback"):
+        for required in (
+            "playsinline",
+            "webkit-playsinline",
+            "disableremoteplayback",
+            "disablepictureinpicture",
+        ):
             with self.subTest(attribute=required):
                 self.assertIn(
                     required,

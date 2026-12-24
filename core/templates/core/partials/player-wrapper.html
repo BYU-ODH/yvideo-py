@@ -13,12 +13,14 @@
         playsinline (+ the legacy webkit- spelling) keeps iOS from handing playback to the OS
         fullscreen player, where our #annotation-box is not composited and blurs would
         silently not apply. disableRemotePlayback does the same for AirPlay/Cast.
+        disablePictureInPicture holds until AnnotationPlayer knows whether there is an overlay.
         {% endcomment %}
         <video id="video-player"
                preload="auto"
                playsinline
                webkit-playsinline
-               disableRemotePlayback>
+               disableRemotePlayback
+               disablePictureInPicture>
             {% if resource_file_key_id %}
                 <source src="{% url 'stream_file' resource_file_key_id %}">
             {% elif content_source_url %}
