@@ -22,6 +22,10 @@ const show = (element, visible) => {
 
 const sync = (form) => {
   const { elements } = form;
+  show(form.querySelector("#intake-approval-barcode"), !elements.new_resource_file_has_no_barcode.checked);
+  // Only requests for a new resource have a resource section.
+  if (!elements.resource_to_use) return;
+
   show(
     form.querySelector("#intake-approval-call-number"),
     elements.owned_by_byu_library.checked || elements.owned_by_byu_collection.checked,
@@ -32,16 +36,15 @@ const sync = (form) => {
   const creating = resource === "create-resource";
   show(form.querySelector("#intake-approval-new-resource"), creating);
   show(form.querySelector("#intake-approval-imdb-id"), creating && !elements.new_resource_not_in_imdb.checked);
-
-  show(form.querySelector("#intake-approval-barcode"), !elements.new_resource_file_has_no_barcode.checked);
 };
 
 content.addEventListener("change", (event) => {
-  keepOneByuOwner(event);
+  if (event.target.form.elements.resource_to_use) keepOneByuOwner(event);
   sync(event.target.form);
   // An old "Progress saved" would suggest this change was saved too.
   content.querySelector("#intake-approval-save-status").textContent = "";
 });
+const fileInputs = (form) => form.querySelectorAll('input[type="file"]');
 // Disabled fields are left out of a form's data, so the hidden sections are switched
 // on just long enough to read them.
 const allAnswers = (form) => {
@@ -61,9 +64,11 @@ content.addEventListener("htmx:configRequest", (event) => {
       parameters.append(name, value);
     }
   }
-  // The file is too large to save.
+  // Files are not saved with the other answers.
   if (elt.name === "save_draft") {
-    parameters.delete("new_resource_file");
+    for (const { name } of fileInputs(elt.form)) {
+      parameters.delete(name);
+    }
   }
 });
 const serverError = "The server could not process this request. Try again, or reload the page.";
@@ -100,10 +105,12 @@ content.addEventListener("htmx:confirm", async (event) => {
     submit.disabled = false;
     showFailure(serverError);
   } else {
-    const fileInput = form.elements.new_resource_file;
+    const chosenFiles = fileInputs(form);
     content.innerHTML = await response.text();
     window.htmx.process(content);
-    content.querySelector('input[name="new_resource_file"]').replaceWith(fileInput);
+    for (const input of chosenFiles) {
+      content.querySelector(`input[name="${input.name}"]`).replaceWith(input);
+    }
     showFailure("");
     content.querySelector('[role="alert"]')?.focus();
   }

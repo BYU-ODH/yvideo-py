@@ -288,6 +288,19 @@ class IntakeRequestTests(TestCase):
 
         self.assertFalse(ResourceIntakeRequest.objects.exists())
 
+    def test_the_date_needed_must_leave_staff_enough_time(self):
+        def submit_days_ahead(days):
+            date_needed = timezone.localdate() + timedelta(days=days)
+            return self.submit(date_needed=date_needed.isoformat())
+
+        with self.settings(FILE_REQUEST_MIN_DAYS=3):
+            response = submit_days_ahead(2)
+            self.assertIn("date_needed", response.context["form"].errors)
+            self.assertFalse(ResourceIntakeRequest.objects.exists())
+
+            submit_days_ahead(3)
+            self.assertTrue(ResourceIntakeRequest.objects.exists())
+
     def test_a_request_records_special_requests(self):
         self.submit(special_requests="Only disc 2 of the box set")
 
@@ -341,14 +354,87 @@ class IntakeRequestTests(TestCase):
         self.assertEqual(intake_request.resource_title, "Le Fabuleux")
         self.assertEqual(intake_request.resource_name_disambiguator, "2001 film")
 
-    def test_a_title_differing_only_by_spacing_is_reported_as_a_duplicate(self):
-        self.submit(resource_title="Le Fabuleux")
+    def conflicts(self, **answers):
+        return self.client.get(reverse("resource_intake_conflicts"), answers).json()
 
-        response = self.submit(resource_title="Le  Fabuleux")
+    def test_the_same_title_can_be_requested_more_than_once(self):
+        self.submit()
+        self.submit()
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Someone has already requested a resource")
-        self.assertEqual(ResourceIntakeRequest.objects.count(), 1)
+        self.assertEqual(ResourceIntakeRequest.objects.count(), 2)
+        conflicts = self.conflicts(resource_title="Amélie")
+        self.assertEqual(conflicts["title"]["html"].strip(), "")
+
+    def test_every_resource_with_the_title_is_listed(self):
+        ResourceFactory(name="Élite", name_disambiguator="2001", imdb_id="tt0211915")
+        ResourceFactory(name="Élite", name_disambiguator="remake")
+        ResourceFactory(name="Élite and friends")
+
+        title = self.conflicts(resource_title=" élite ")["title"]
+
+        self.assertFalse(title["invalid"])
+        self.assertInHTML("<td>2001</td>", title["html"])
+        self.assertInHTML("<td>remake</td>", title["html"])
+        self.assertIn("https://www.imdb.com/title/tt0211915/", title["html"])
+        self.assertNotIn("Élite and friends", title["html"])
+
+    def test_matches_are_listed_when_the_page_opens(self):
+        ResourceFactory(name="Élite", name_disambiguator="2001")
+
+        response = self.client.get(reverse("request_resource"), {"q": "élite"})
+
+        self.assertContains(response, "Check that yours is not one of them")
+
+    def test_a_resource_already_in_the_library_cannot_be_requested_as_new(self):
+        ResourceFactory(name="Amélie", name_disambiguator="2001", imdb_id="tt0211915")
+
+        response = self.submit(
+            resource_title="amélie", resource_name_disambiguator="2001"
+        )
+        self.assertContains(response, "ask for a new file of it")
+        response = self.submit(imdb_link="https://www.imdb.com/title/tt0211915/")
+        self.assertContains(response, "already has a resource with this IMDb link")
+        self.assertFalse(ResourceIntakeRequest.objects.exists())
+
+        self.submit(resource_name_disambiguator="2024")
+        self.assertTrue(ResourceIntakeRequest.objects.exists())
+
+    def test_a_request_records_burned_in_subtitles_and_subtitle_tracks(self):
+        spanish = Language.objects.get(bcp47="es")
+        french = Language.objects.get(bcp47="fr")
+
+        self.submit(
+            subtitle_language=spanish.pk,
+            subtitle_track_languages=[self.english.pk, "", french.pk],
+            subtitle_track_languages_other="Old Norse",
+        )
+
+        intake_request = ResourceIntakeRequest.objects.get()
+        self.assertEqual(intake_request.subtitle_language, spanish)
+        self.assertCountEqual(
+            intake_request.subtitle_track_languages.all(), [self.english, french]
+        )
+        self.assertEqual(intake_request.subtitle_track_languages_other, "Old Norse")
+
+    def test_a_web_video_title_is_flagged_without_offering_access(self):
+        ResourceFactory(name="Amélie", media_type="www")
+
+        title = self.conflicts(resource_title="Amélie")["title"]
+
+        self.assertIn("already has a web video", title["html"])
+        self.assertNotIn("request access", title["html"])
+
+    def test_an_imdb_link_in_the_library_is_flagged(self):
+        ResourceFactory(name="Amélie", imdb_id="tt0211915")
+
+        def imdb_link(imdb_id):
+            return self.conflicts(
+                imdb_link=f"https://m.imdb.com/title/{imdb_id}/?ref_=x"
+            )["imdb_link"]
+
+        self.assertInHTML("<td>Amélie</td>", imdb_link("tt0211915")["html"])
+        self.assertTrue(imdb_link("tt0211915")["invalid"])
+        self.assertFalse(imdb_link("tt02119150")["invalid"])
 
 
 class ResourceWhitespaceTests(TestCase):

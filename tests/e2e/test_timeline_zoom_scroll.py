@@ -442,8 +442,10 @@ def test_a_playhead_past_the_follow_position_eases_back(page, open_editor):
     assert 0.05 < run["travelled"] < 0.25, "expected to stop partway back"
     # Scrolling at twice the playhead's speed carries it left as fast as it plays to the right.
     assert run["paused"] == pytest.approx(0.95 - run["travelled"], abs=0.03)
-    # The first frame is left out: the video has moved a little by the time following begins.
-    drift = run["positions"][1:]
+    # The playhead moves right until following begins, which can take a frame or two.
+    turning_point = run["positions"].index(max(run["positions"]))
+    assert turning_point <= 3, "following began late"
+    drift = run["positions"][turning_point:]
     assert drift == sorted(drift, reverse=True), "it shook"
     assert _misalignments(page) == []
 

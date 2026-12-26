@@ -1,0 +1,30 @@
+{% if conflict.resources %}
+    <p id="{{ conflict.message_id }}"
+       {% if conflict.invalid %}class="resource-intake-error-message"{% endif %}>{{ conflict.message }}</p>
+    <table class="request-table">
+        <thead>
+            <tr>
+                <th scope="col">Title</th>
+                <th scope="col">Disambiguator</th>
+                <th scope="col">Type</th>
+                <th scope="col">IMDb</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for resource in conflict.resources %}
+                <tr>
+                    <td>{{ resource.name }}</td>
+                    <td>{{ resource.name_disambiguator }}</td>
+                    <td>{{ resource.get_media_type_display }}</td>
+                    <td>
+                        {% if resource.imdb_url %}
+                            <a href="{{ resource.imdb_url }}"
+                               target="_blank"
+                               aria-label="{{ resource }} on IMDb ({{ resource.imdb_id }})">{{ resource.imdb_id }}</a>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endif %}

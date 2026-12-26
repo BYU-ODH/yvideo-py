@@ -1,0 +1,135 @@
+<fieldset class="intake-approval-step">
+    <legend>1. Resource</legend>
+    <p>
+        A resource is the work itself, such as a film or album. If Y-Video already has this work, use
+        it; otherwise create a new resource from the request.
+    </p>
+    {{ form.resource_to_use.errors }}
+    {% if form.resource_options %}
+        {% for option in form.resource_options %}
+            <label class="intake-approval-choice">
+                <input type="radio"
+                       name="resource_to_use"
+                       value="{{ option.value }}"
+                       required
+                       {% if form.shown.resource == option.value %}checked{% endif %}>
+                <span>
+                    <strong>Use existing: {{ option.resource }}</strong>
+                    <span class="intake-approval-meta">{{ option.description }}.
+                        {% if option.imdb_id %}
+                            <a href="https://www.imdb.com/title/{{ option.imdb_id }}/"
+                               target="_blank"
+                               rel="noopener">IMDb {{ option.imdb_id }}</a>
+                        {% else %}
+                            No IMDb ID.
+                        {% endif %}
+                    </span>
+                </span>
+            </label>
+        {% endfor %}
+        <label class="intake-approval-choice">
+            <input type="radio"
+                   name="resource_to_use"
+                   value="{{ form.CREATE_RESOURCE }}"
+                   required
+                   {% if form.shown.new_resource %}checked{% endif %}>
+            <span>
+                <strong>Create a new resource</strong>
+                <span class="intake-approval-meta">Filled in from the request. Correct anything the physical copy shows differently.</span>
+            </span>
+        </label>
+    {% else %}
+        <input type="hidden"
+               name="resource_to_use"
+               value="{{ form.CREATE_RESOURCE }}">
+        <p>
+            <strong>Create a new resource</strong>
+            <span class="intake-approval-meta">No existing resource matches this request. Filled in from the request. Correct anything the physical copy shows differently.</span>
+        </p>
+    {% endif %}
+    <fieldset id="intake-approval-new-resource"
+              class="intake-approval-details"
+              {% if not form.shown.new_resource %}hidden disabled{% endif %}>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_name.id_for_label }}">{{ form.new_resource_name.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+            {{ form.new_resource_name }}
+            {{ form.new_resource_name.errors }}
+            <p class="intake-approval-meta">Requested: {{ file_request.resource_title }}</p>
+        </div>
+        <div class="intake-approval-field">
+            <label for="{{ form.new_resource_name_disambiguator.id_for_label }}">
+                {{ form.new_resource_name_disambiguator.label }}
+            </label>
+            {{ form.new_resource_name_disambiguator }}
+            {{ form.new_resource_name_disambiguator.errors }}
+            <p class="intake-approval-meta">
+                Shown in parentheses after the name to tell works apart when they share the same name, e.g. the
+                release year or director. Requested: {{ file_request.resource_name_disambiguator|default:"none" }}
+            </p>
+        </div>
+        <fieldset id="intake-approval-imdb-id"
+                  class="intake-approval-details intake-approval-nested"
+                  {% if not form.shown.imdb_id %}hidden disabled{% endif %}>
+            <label for="{{ form.new_resource_imdb_id.id_for_label }}">{{ form.new_resource_imdb_id.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+            {{ form.new_resource_imdb_id }}
+            {{ form.new_resource_imdb_id.errors }}
+            <p class="intake-approval-meta">
+                Find it in the address of the title's IMDb page, e.g. imdb.com/title/<strong>tt2278388</strong>/.
+                Requested: {{ file_request.imdb_link|default:"none" }}
+            </p>
+        </fieldset>
+        <label class="intake-approval-choice">
+            {{ form.new_resource_not_in_imdb }}
+            <span>
+                {{ form.new_resource_not_in_imdb.label }}
+                <span class="intake-approval-meta">Y-Video will give it an internal ID instead.</span>
+            </span>
+        </label>
+        <fieldset class="intake-approval-group">
+            <legend>Content advisories</legend>
+            {% for field in form.content_advisory_fields %}
+                <label class="intake-approval-choice">
+                    {{ field }}
+                    {{ field.label }}
+                </label>
+            {% endfor %}
+            <p class="intake-approval-meta">Requested: {{ form.requested_advisories|join:", "|default:"none" }}</p>
+        </fieldset>
+        <fieldset class="intake-approval-group">
+            <legend>BYU ownership</legend>
+            <label class="intake-approval-choice">
+                {{ form.owned_by_byu_library }}
+                {{ form.owned_by_byu_library.label }}
+            </label>
+            <label class="intake-approval-choice">
+                {{ form.owned_by_byu_collection }}
+                {{ form.owned_by_byu_collection.label }}
+            </label>
+            {{ form.owned_by_byu_collection.errors }}
+            <p class="intake-approval-meta">
+                Requested: {% if file_request.owned_by_byu_library %}a BYU library{% elif file_request.owned_by_byu_collection %}another BYU collection{% else %}not BYU-owned{% endif %}.
+                Every instructor can use a BYU-owned resource, so check that the copy does not belong to an individual.
+            </p>
+            <fieldset id="intake-approval-call-number"
+                      class="intake-approval-details intake-approval-nested"
+                      {% if not form.shown.call_number %}hidden disabled{% endif %}>
+                <label for="{{ form.byu_call_number.id_for_label }}">{{ form.byu_call_number.label }} <span class="resource-intake-required-marker" aria-hidden="true">*</span></label>
+                {{ form.byu_call_number }}
+                {{ form.byu_call_number.errors }}
+                <p class="intake-approval-meta">
+                    Requested: {{ file_request.byu_call_number|default:"none" }}.
+                    Look up a call number in the BYU Library catalog:
+                    <a href="https://lib.byu.edu/search/byu/search?q={{ file_request.resource_title|urlencode }}&type=video"
+                       target="_blank"
+                       rel="noopener">by title</a>
+                    {% if form.new_resource_imdb_id.initial %}
+                        or
+                        <a href="https://lib.byu.edu/search/byu/search?q={{ form.new_resource_imdb_id.initial }}"
+                           target="_blank"
+                           rel="noopener">by IMDb ID</a>
+                    {% endif %}
+                </p>
+            </fieldset>
+        </fieldset>
+    </fieldset>
+</fieldset>

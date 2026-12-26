@@ -1,3 +1,4 @@
+import re
 from urllib.parse import parse_qs
 from urllib.parse import urlsplit
 
@@ -5,7 +6,10 @@ from playwright.sync_api import expect
 import pytest
 
 from core.dev_features import DEMO_ADMIN_USERNAME
+from core.models import Language
 from core.models import Playlist
+from core.models import Resource
+from core.models import ResourceAccessRequest
 from core.models import ResourceIntakeRequest
 from core.models import User
 
@@ -83,6 +87,34 @@ def test_missing_agreements_are_flagged_without_leaving_the_users_place(
     expect(checkboxes.first).not_to_have_attribute("aria-invalid", "true")
 
 
+def test_requesting_a_new_file_of_an_existing_resource(logged_in_page, live_server):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=Grid")
+    page.get_by_role("button", name="Request a new file of Grid", exact=True).click()
+    modal = page.locator("#request-access-modal")
+    expect(modal.get_by_role("heading", name="Request a new file")).to_be_visible()
+    expect(modal.get_by_role("table", name="Existing files")).to_be_visible()
+    expect(modal.get_by_role("table", name="Existing subtitle tracks")).to_be_visible()
+    expect(modal.get_by_text("Do you need us to make a new file?")).to_be_hidden()
+
+    modal.get_by_role("combobox", name="Audio Language").select_option(
+        label="French (fr)"
+    )
+    modal.get_by_label("Subtitle track language 1").select_option(label="English (en)")
+    modal.get_by_role("button", name="Add another subtitle language").click()
+    modal.get_by_label("Subtitle track language 2").select_option(label="Spanish (es)")
+    for checkbox in modal.get_by_role("checkbox").all():
+        checkbox.check()
+    modal.get_by_role("button", name="Request a new file").click()
+
+    expect(page.get_by_text("Your request for a new file of Grid")).to_be_visible()
+    access_request = ResourceAccessRequest.objects.get()
+    assert access_request.audio_language.bcp47 == "fr"
+    assert {
+        language.bcp47 for language in access_request.subtitle_track_languages.all()
+    } == {"en", "es"}
+
+
 def test_requesting_access_flags_missing_agreements_in_the_modal(
     logged_in_page, live_server
 ):
@@ -100,6 +132,10 @@ def test_requesting_access_flags_missing_agreements_in_the_modal(
     submit = modal.get_by_role("button", name="Request access")
     checkboxes = modal.get_by_role("checkbox")
     flagged = modal.locator(".resource-intake-field-error")
+    audio_language = modal.get_by_role("combobox", name="Audio Language")
+    expect(audio_language).to_be_visible()
+    modal.get_by_role("radio", name="No").check()
+    expect(audio_language).to_be_hidden()
 
     submit.click()
 
@@ -143,30 +179,112 @@ def test_pending_requests_explain_how_to_get_them_approved(logged_in_page, live_
         page.keyboard.press("Escape")
 
 
-def test_a_duplicate_title_is_explained_next_to_the_title(logged_in_page, live_server):
-    ResourceIntakeRequest.objects.create(
-        resource_title="Duplicate film",
-        acknowledged_compliance=True,
-        acknowledged_fair_use_limitation=True,
-    )
+def test_conflicts_are_checked_when_leaving_a_field(logged_in_page, live_server):
+    Resource.objects.filter(name="Grid").update(imdb_id="tt7654321")
     page = logged_in_page
-    page.goto(f"{live_server.url}/resource-intake-request/?q=Duplicate film")
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
     form = page.locator("#resource-intake-form")
-    form.get_by_label("Resource Title").fill("Duplicate film")
-    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
-    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
-        checkbox.check()
+    title = form.get_by_label("Resource Title (exactly as published)")
+    disambiguator = form.get_by_label("Title disambiguator (optional)")
+    imdb_link = form.get_by_label("IMDb Link")
+    unflagged_border = imdb_link.evaluate(
+        "input => getComputedStyle(input).borderColor"
+    )
+
+    title.fill("Grid")
+    title.press("Tab")
+
+    conflict = page.locator("#title-conflict")
+    expect(conflict.get_by_role("cell", name="Grid", exact=True)).to_be_visible()
+    expect(conflict.get_by_role("link")).to_have_attribute(
+        "href", "https://www.imdb.com/title/tt7654321/"
+    )
+    expect(title).to_have_accessible_description(
+        re.compile("already has a resource with this title and disambiguator")
+    )
+    for field in [title, disambiguator]:
+        expect(field).to_have_attribute("aria-invalid", "true")
+        expect(field).not_to_have_css("border-color", unflagged_border)
+
+    disambiguator.fill("1996")
+
+    expect(disambiguator).to_have_css("border-color", unflagged_border)
+
+    disambiguator.press("Tab")
+
+    expect(title).not_to_have_attribute("aria-invalid", "true")
+    expect(disambiguator).not_to_have_attribute("aria-invalid", "true")
+    expect(conflict).to_contain_text("Check that yours is not one of them")
+
+    title.fill("No such film")
+    title.press("Tab")
+
+    expect(conflict.get_by_role("table")).to_have_count(0)
+
+    imdb_link.fill("https://www.imdb.com/title/tt7654321/")
+    imdb_link.press("Tab")
+
+    expect(
+        page.locator("#imdb-link-conflict").get_by_role("cell", name="Grid", exact=True)
+    ).to_be_visible()
+    expect(imdb_link).to_have_attribute("aria-invalid", "true")
 
     form.get_by_role("button", name="Submit").click()
 
-    title = page.locator("#resource-intake-form").get_by_label("Resource Title")
-    expect(title).to_be_focused()
-    expect(title).to_have_accessible_description(
-        "Someone has already requested a resource with this title. If yours is a "
-        "different resource, add a title disambiguator, such as the release year or "
-        "director."
+    expect(form.get_by_label("Audio Language").first).to_have_attribute(
+        "aria-invalid", "true"
     )
-    expect(page.locator("#title-collision-error")).to_be_in_viewport()
+    expect(imdb_link).to_have_attribute("aria-invalid", "true")
+
+
+def test_a_conflict_message_does_not_interrupt_a_click(logged_in_page, live_server):
+    Resource.objects.filter(name="Grid").update(imdb_id="tt7654321")
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    form.get_by_label("IMDb Link").fill("https://www.imdb.com/title/tt7654321/")
+    checkbox = form.get_by_label("Violence or blood and gore")
+    checkbox.hover()
+
+    with page.expect_response("**/conflicts/**"):
+        page.mouse.down()
+    page.wait_for_timeout(100)
+    page.mouse.up()
+
+    expect(checkbox).to_be_checked()
+    expect(page.locator("#imdb-link-conflict").get_by_role("table")).to_be_visible()
+
+
+def test_clicking_submit_twice_sends_one_request(logged_in_page, live_server):
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
+    form = page.locator("#resource-intake-form")
+    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
+    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
+        checkbox.check()
+    held = []
+
+    def hold_submission(route):
+        if route.request.method == "POST":
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/resource-intake-request/?*", hold_submission)
+    submit = form.get_by_role("button", name="Submit")
+
+    submit.scroll_into_view_if_needed()
+    box = submit.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    page.mouse.click(x, y)
+    page.wait_for_timeout(200)
+    page.mouse.click(x, y)
+    page.wait_for_timeout(200)
+
+    assert len(held) == 1
+    held[0].continue_()
+    expect(page.get_by_text("Your resource request has been submitted")).to_be_visible()
 
 
 def test_each_language_has_its_own_other_field_when_other_is_chosen(
@@ -176,17 +294,21 @@ def test_each_language_has_its_own_other_field_when_other_is_chosen(
     page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
     form = page.locator("#resource-intake-form")
     audio_other = form.get_by_label("Other Audio Language")
-    subtitle_other = form.get_by_label("Other Subtitle Language")
+    subtitle_other = form.get_by_label("Other Burned-in Subtitle Language")
     expect(audio_other).to_be_hidden()
     expect(subtitle_other).to_be_hidden()
 
-    form.get_by_role("combobox", name="Subtitle Language").select_option(label="Other")
+    form.get_by_role("combobox", name="Burned-in Subtitle Language").select_option(
+        label="Other"
+    )
 
     expect(audio_other).to_be_hidden()
     expect(subtitle_other).to_be_visible()
     expect(subtitle_other).to_have_attribute("required", "")
 
-    form.get_by_role("combobox", name="Subtitle Language").select_option(index=0)
+    form.get_by_role("combobox", name="Burned-in Subtitle Language").select_option(
+        index=0
+    )
 
     expect(subtitle_other).to_be_hidden()
     expect(subtitle_other).not_to_have_attribute("required", "")
@@ -221,6 +343,7 @@ def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
         acknowledged_compliance=True,
         acknowledged_fair_use_limitation=True,
     )
+    intake_request.subtitle_track_languages.set(Language.objects.filter(bcp47="fr"))
     page = logged_in_page
     page.goto(f"{live_server.url}/resource-access-requests/")
     page.get_by_role("link", name="Process request for Approval test film").click()
@@ -234,6 +357,13 @@ def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
     )
     form.get_by_label("Media file").set_input_files(
         {"name": "approval.mp4", "mimeType": "video/mp4", "buffer": b"unique bytes"}
+    )
+    form.get_by_label("French (fr) subtitles").set_input_files(
+        {
+            "name": "french.srt",
+            "mimeType": "text/plain",
+            "buffer": b"1\n00:00:01,000 --> 00:00:02,000\nBonjour\n",
+        }
     )
     form.get_by_label("The physical copy has no barcode").check()
     expect(form.get_by_role("textbox", name="Barcode", exact=True)).to_be_hidden()
@@ -253,6 +383,37 @@ def test_staff_approve_a_new_resource_request(logged_in_page, live_server):
     intake_request.refresh_from_db()
     assert intake_request.status == ResourceIntakeRequest.Status.APPROVED
     assert intake_request.generated_resource.name == "Approval test film, corrected"
+    assert intake_request.generated_resource.subtitles.get().language.bcp47 == "fr"
+
+
+def test_declining_a_new_file_requires_a_reason(logged_in_page, live_server):
+    access_request = ResourceAccessRequest.objects.create(
+        user=User.objects.get(netid="profada"),
+        resource=Resource.objects.get(name="Grid"),
+        needs_new_file=True,
+        acknowledged_compliance=True,
+        acknowledged_fair_use_limitation=True,
+    )
+    page = logged_in_page
+    page.goto(f"{live_server.url}/resource-access-requests/")
+    page.get_by_role("button", name="Approve access only").click()
+    modal = page.locator("#decline-file-modal")
+    submit = modal.get_by_role("button", name="Approve access only")
+    expect(submit).to_have_class("blue-button")
+
+    submit.click()
+
+    reason = modal.get_by_label("Reason")
+    expect(reason).to_be_focused()
+    access_request.refresh_from_db()
+    assert access_request.status == ResourceAccessRequest.Status.PENDING
+
+    reason.fill("The existing file already has this audio")
+    submit.click()
+
+    expect(page.get_by_text("and declined the new file")).to_be_visible()
+    access_request.refresh_from_db()
+    assert access_request.file_was_declined
 
 
 def test_staff_can_save_progress_and_come_back_to_it(logged_in_page, live_server):

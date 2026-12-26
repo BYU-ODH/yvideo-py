@@ -182,6 +182,9 @@ LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = getattr(secret_settings, "TIME_ZONE", "America/Denver")
 
+# How many days ahead an instructor must ask for a new file.
+FILE_REQUEST_MIN_DAYS = getattr(secret_settings, "FILE_REQUEST_MIN_DAYS", 5)
+
 USE_I18N = True
 
 USE_TZ = True

@@ -2,13 +2,17 @@ import logging
 import re
 
 from django import forms
+from django.conf import settings
 from django.contrib.admin.widgets import AdminFileWidget
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
+from django.utils.formats import date_format
+from django.utils.functional import cached_property
 import requests
 
 from .api import Api
+from .intake_approval import intake_conflicts
 from .model_utils import apply_byu_records
 from .models import ONE_BYU_OWNER_MESSAGE
 from .models import YEARTERM_VALIDATOR
@@ -19,9 +23,11 @@ from .models import Language
 from .models import Playlist
 from .models import PlaylistRole
 from .models import PlaylistUserAccess
+from .models import ResourceAccessRequest
 from .models import ResourceIntakeRequest
 from .models import Subtitle
 from .models import User
+from .models import earliest_date_needed
 from .subtitle_uploads import build_subtitle_file_from_upload
 from .utils import hms2seconds
 
@@ -439,15 +445,54 @@ class LegalComplianceForm(forms.Form):
     acknowledged_fair_use_limitation = forms.BooleanField(required=True)
 
 
-class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
+class LanguageRowsWidget(forms.SelectMultiple):
+    """One dropdown per chosen language, any of which may be left blank."""
+
+    def value_from_datadict(self, data, files, name):
+        return [
+            value for value in super().value_from_datadict(data, files, name) if value
+        ]
+
+
+FILE_REQUEST_FIELDS = (
+    "audio_language",
+    "audio_language_other",
+    "subtitle_language",
+    "subtitle_language_other",
+    "subtitle_track_languages",
+    "subtitle_track_languages_other",
+    "date_needed",
+    "special_requests",
+)
+FILE_REQUEST_WIDGETS = {
+    "date_needed": forms.DateInput(attrs={"type": "date"}),
+    "subtitle_track_languages": LanguageRowsWidget,
+    "special_requests": forms.Textarea(
+        attrs={
+            "rows": 3,
+            "placeholder": (
+                "e.g. only disc 2 of the box set is needed, or "
+                "when and how you will drop off the media"
+            ),
+        }
+    ),
+}
+
+
+class FileRequestForm(LegalComplianceForm, forms.ModelForm):
+    """What an instructor needs from a new file. Subclasses say which resource."""
+
     OTHER_LANGUAGE = "other"
     LANGUAGE_FIELDS = ("audio_language", "subtitle_language")
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.languages = [
+            (str(language.pk), str(language)) for language in Language.objects.all()
+        ]
         choices = [
             ("", "---------"),
-            *((language.pk, str(language)) for language in Language.objects.all()),
+            *self.languages,
             (self.OTHER_LANGUAGE, "Other"),
         ]
         for name in self.LANGUAGE_FIELDS:
@@ -456,6 +501,31 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
             )
         # Staff may leave it blank for silent media, but requesters must choose one.
         self.fields["audio_language"].required = True
+        # The browser compares against min before submitting.
+        self.fields["date_needed"].widget.attrs["min"] = (
+            earliest_date_needed().isoformat()
+        )
+        self.fields["subtitle_language"].widget.attrs["aria-describedby"] = (
+            self["subtitle_language"].auto_id + "-help"
+        )
+
+    @property
+    def min_days(self):
+        return settings.FILE_REQUEST_MIN_DAYS
+
+    def clean_date_needed(self):
+        date_needed = self.cleaned_data["date_needed"]
+        if date_needed < earliest_date_needed():
+            raise ValidationError(
+                f"Choose {date_format(earliest_date_needed())} or later."
+            )
+        return date_needed
+
+    @property
+    def subtitle_track_rows(self):
+        """The language chosen in each dropdown, with at least one dropdown."""
+        chosen = self["subtitle_track_languages"].value() or [""]
+        return [str(value) for value in chosen]
 
     def clean(self):
         cleaned_data = super().clean()
@@ -470,6 +540,62 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
                 cleaned_data[name] = Language.objects.get(pk=value) if value else None
                 # Text typed before switching away from "Other" is still posted.
                 cleaned_data[other_name] = ""
+        return cleaned_data
+
+
+class ResourceAccessRequestForm(FileRequestForm):
+    needs_new_file = forms.TypedChoiceField(
+        choices=[("yes", "Yes"), ("no", "No")],
+        coerce=lambda value: value == "yes",
+        empty_value=False,
+        required=False,
+        widget=forms.RadioSelect,
+        label="Do you need us to make a new file?",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial["needs_new_file"] = "yes"
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if not cleaned_data.get("needs_new_file"):
+            for name in FILE_REQUEST_FIELDS:
+                self.errors.pop(name, None)
+                cleaned_data.pop(name, None)
+        return cleaned_data
+
+    class Meta:
+        model = ResourceAccessRequest
+        fields = [
+            "needs_new_file",
+            *FILE_REQUEST_FIELDS,
+            "acknowledged_compliance",
+            "acknowledged_fair_use_limitation",
+        ]
+        widgets = FILE_REQUEST_WIDGETS
+
+
+class ResourceIntakeRequestForm(FileRequestForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, message_id in {
+            "resource_title": "title-conflict-message",
+            "resource_name_disambiguator": "title-conflict-message",
+            "imdb_link": "imdb-link-conflict-message",
+        }.items():
+            self.fields[name].widget.attrs["aria-describedby"] = message_id
+
+    @cached_property
+    def conflicts(self):
+        return intake_conflicts(
+            self["resource_title"].value() or "",
+            self["resource_name_disambiguator"].value() or "",
+            self["imdb_link"].value() or "",
+        )
+
+    def clean(self):
+        cleaned_data = super().clean()
         # Staff look up library call numbers, but only the requester can name another
         # collection.
         if not cleaned_data.get("owned_by_byu_collection"):
@@ -480,6 +606,12 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
             "owned_by_byu_collection"
         ):
             self.add_error("owned_by_byu_collection", ONE_BYU_OWNER_MESSAGE)
+        for name, conflict in (
+            ("resource_title", self.conflicts["title"]),
+            ("imdb_link", self.conflicts["imdb_link"]),
+        ):
+            if conflict["invalid"]:
+                self.add_error(name, conflict["message"])
         return cleaned_data
 
     class Meta:
@@ -492,19 +624,7 @@ class ResourceIntakeRequestForm(LegalComplianceForm, forms.ModelForm):
             "denial_reason",
             "approval_draft",
         ]
-        widgets = {
-            "date_needed": forms.DateInput(attrs={"type": "date"}),
-            "special_requests": forms.Textarea(
-                attrs={
-                    "rows": 3,
-                    "placeholder": (
-                        "e.g. only disc 2 of the box set is needed, which "
-                        "subtitle tracks to include if there are several, or "
-                        "when and how you will drop off the media"
-                    ),
-                }
-            ),
-        }
+        widgets = FILE_REQUEST_WIDGETS
 
 
 class AddUserLookupForm(forms.Form):

@@ -108,6 +108,11 @@ urlpatterns = [
         name="request_resource",
     ),
     path(
+        "resource-intake-request/conflicts/",
+        views.resource_intake_conflicts,
+        name="resource_intake_conflicts",
+    ),
+    path(
         "resources/<int:resource_id>/request-access/",
         views.request_resource_access,
         name="request_resource_access",
@@ -126,6 +131,11 @@ urlpatterns = [
         "resource-access-requests/<int:access_request_id>/deny/",
         views.deny_resource_access_request,
         name="deny_resource_access_request",
+    ),
+    path(
+        "resource-access-requests/<int:access_request_id>/process/",
+        views.process_resource_access_request,
+        name="process_resource_access_request",
     ),
     path(
         "resource-intake-requests/<int:intake_request_id>/approve/",

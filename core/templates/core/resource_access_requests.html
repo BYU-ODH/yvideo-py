@@ -6,7 +6,7 @@
 {% block content %}
     <div class="main-content">
         <h2>Resource Requests</h2>
-        <h3>Access to Existing Resources</h3>
+        <h3>Requests for Existing Resources</h3>
         <p>Approve a request once the instructor has shown their physical copy of the resource.</p>
         <table class="request-table">
             <thead>
@@ -14,6 +14,7 @@
                     <th scope="col">Instructor</th>
                     <th scope="col">Resource</th>
                     <th scope="col">Barcodes</th>
+                    <th scope="col">New file</th>
                     <th scope="col">Requested</th>
                     <th scope="col">Action</th>
                 </tr>
@@ -29,27 +30,61 @@
                                 {% if not forloop.last %}<br>{% endif %}
                             {% endfor %}
                         </td>
+                        <td>
+                            {% if access_request.needs_new_file %}
+                                <dl class="file-request-details">
+                                    {% include "core/partials/file_request_details.html" with file_request=access_request %}
+                                </dl>
+                            {% else %}
+                                Not needed
+                            {% endif %}
+                        </td>
                         <td>{{ access_request.created_at|date }}</td>
                         <td>
                             <div class="row-flex">
-                                <form method="post"
-                                      action="{% url 'approve_resource_access_request' access_request.pk %}">
-                                    {% csrf_token %}
-                                    <button class="blue-button"
-                                            type="submit"
-                                            aria-label="Approve {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
-                                        Approve
+                                {% if access_request.needs_new_file %}
+                                    <a class="blue-button"
+                                       href="{% url 'process_resource_access_request' access_request.pk %}"
+                                       aria-label="{% if access_request.approval_draft %}Continue{% else %}Process{% endif %} {{ access_request.user.get_full_name }}'s request for a new file of {{ access_request.resource }}">
+                                        {% if access_request.approval_draft %}
+                                            Continue
+                                        {% else %}
+                                            Process
+                                        {% endif %}
+                                    </a>
+                                {% else %}
+                                    <form method="post"
+                                          action="{% url 'approve_resource_access_request' access_request.pk %}">
+                                        {% csrf_token %}
+                                        <button class="blue-button"
+                                                type="submit"
+                                                aria-label="Approve {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
+                                            Approve
+                                        </button>
+                                    </form>
+                                {% endif %}
+                                {% if access_request.needs_new_file and not access_request.has_access %}
+                                    <button class="white-button-with-border"
+                                            type="button"
+                                            command="show-modal"
+                                            commandfor="decline-file-modal"
+                                            data-action="{% url 'approve_resource_access_request' access_request.pk %}"
+                                            data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
+                                            data-request="{{ access_request.kind }}: {{ access_request.resource }}"
+                                            data-requested="{{ access_request.created_at|date }}"
+                                            aria-label="Approve access only: {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
+                                        Approve access only
                                     </button>
-                                </form>
+                                {% endif %}
                                 <button class="red-button"
                                         type="button"
                                         command="show-modal"
                                         commandfor="deny-request-modal"
                                         data-action="{% url 'deny_resource_access_request' access_request.pk %}"
                                         data-instructor="{{ access_request.user.get_full_name }} ({{ access_request.user.netid }})"
-                                        data-request="Access to {{ access_request.resource }}"
+                                        data-request="{{ access_request.kind }}: {{ access_request.resource }}"
                                         data-requested="{{ access_request.created_at|date }}"
-                                        aria-label="Deny {{ access_request.user.get_full_name }}'s access to {{ access_request.resource }}">
+                                        aria-label="Deny {{ access_request.user.get_full_name }}'s {{ access_request.kind|lower }} request for {{ access_request.resource }}">
                                     Deny
                                 </button>
                             </div>
@@ -57,7 +92,7 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="5">No pending access requests.</td>
+                        <td colspan="6">No pending access requests.</td>
                     </tr>
                 {% endfor %}
             </tbody>
@@ -69,9 +104,8 @@
                 <tr>
                     <th scope="col">Instructor</th>
                     <th scope="col">Title</th>
-                    <th scope="col">Needed by</th>
+                    <th scope="col">New file</th>
                     <th scope="col">Requested</th>
-                    <th scope="col">Special requests</th>
                     <th scope="col">Action</th>
                 </tr>
             </thead>
@@ -85,9 +119,12 @@
                             {{ intake_request.resource_title }}
                             {% if intake_request.resource_name_disambiguator %}({{ intake_request.resource_name_disambiguator }}){% endif %}
                         </td>
-                        <td>{{ intake_request.date_needed|date }}</td>
+                        <td>
+                            <dl class="file-request-details">
+                                {% include "core/partials/file_request_details.html" with file_request=intake_request %}
+                            </dl>
+                        </td>
                         <td>{{ intake_request.created_at|date }}</td>
-                        <td>{{ intake_request.special_requests|linebreaksbr }}</td>
                         <td>
                             <div class="row-flex">
                                 <a class="blue-button"
@@ -113,12 +150,13 @@
                     </tr>
                 {% empty %}
                     <tr>
-                        <td colspan="6">No pending new resource requests.</td>
+                        <td colspan="5">No pending new resource requests.</td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
-        {% include "core/partials/modals/deny_request.html" with dialog_id="deny-request-modal" %}
+        {% include "core/partials/modals/deny_request.html" with dialog_id="deny-request-modal" heading="Deny request" submit="Deny" submit_class="red-button" %}
+        {% include "core/partials/modals/deny_request.html" with dialog_id="decline-file-modal" heading="Approve access, decline new file" submit="Approve access only" submit_class="blue-button" %}
     </div>
     <script type="module" src="{% static 'js/request_modal.js' %}"></script>
 {% endblock %}

@@ -117,6 +117,10 @@ def one_byu_owner_constraint(model_name):
     )
 
 
+class RequestAlreadyProcessed(Exception):
+    pass
+
+
 class ReviewedRequest(models.Model):
     """A request that HLC staff approve or deny.
 
@@ -140,6 +144,12 @@ class ReviewedRequest(models.Model):
         abstract = True
 
     def record_review(self, status, denial_reason=""):
+        # Only one of two simultaneous decisions finds the request still pending.
+        still_pending = type(self).objects.filter(
+            pk=self.pk, status=self.Status.PENDING
+        )
+        if not still_pending.update(status=status):
+            raise RequestAlreadyProcessed
         self.status = status
         self.denial_reason = denial_reason
         self.reviewed_at = timezone.now()
@@ -147,6 +157,70 @@ class ReviewedRequest(models.Model):
 
     def deny(self, reason=""):
         self.record_review(self.Status.DENIED, reason)
+
+
+def earliest_date_needed():
+    return timezone.localdate() + timedelta(days=settings.FILE_REQUEST_MIN_DAYS)
+
+
+# Migration 0001 refers to the function by this name.
+get_date_5_days_from_now = earliest_date_needed
+
+
+class FileRequest(ReviewedRequest):
+    """A request that can ask HLC staff to make a file from a physical copy.
+
+    Everything here describes the file and its subtitles, not the work itself.
+    """
+
+    date_needed = models.DateField(default=earliest_date_needed)
+    audio_language = models.ForeignKey(
+        "Language",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    audio_language_other = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Audio language that isn't in the list.",
+    )
+    subtitle_language = models.ForeignKey(
+        "Language",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="burned-in subtitle language",
+        help_text="Subtitles that are part of the picture and cannot be edited.",
+    )
+    subtitle_language_other = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name="other burned-in subtitle language",
+        help_text="Burned-in subtitle language that isn't in the list.",
+    )
+    subtitle_track_languages = models.ManyToManyField(
+        "Language",
+        blank=True,
+        related_name="+",
+        help_text="Subtitles that viewers can turn on or off, and that can be edited.",
+    )
+    subtitle_track_languages_other = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Subtitle track languages that aren't in the list.",
+    )
+    special_requests = models.TextField(max_length=255, blank=True, default="")
+    # A lab assistant's unfinished answers in the approval form.
+    approval_draft = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        abstract = True
 
 
 class Resource(models.Model):
@@ -498,17 +572,20 @@ class ResourceAccess(models.Model):  # "through" model
         )
 
 
-class ResourceAccessRequest(ReviewedRequest):
-    """A request for access to a Resource already in the library.
+class ResourceAccessRequest(FileRequest):
+    """A request for access to a Resource already in the library, a new file of it,
+    or both.
 
     Staff approve it once the instructor has shown proof of owning a physical copy.
     """
 
-    kind = "Access"
-
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE)
     created_at = models.DateTimeField(auto_now_add=True)
+    needs_new_file = models.BooleanField(
+        default=False,
+        help_text="The instructor needs a file the resource does not have yet.",
+    )
     acknowledged_compliance = models.BooleanField(default=False)
     acknowledged_fair_use_limitation = models.BooleanField(default=False)
 
@@ -523,13 +600,31 @@ class ResourceAccessRequest(ReviewedRequest):
     def __str__(self):
         return f"{self.user.netid} {self.user.username} | {self.resource}"
 
-    def approve(self):
+    @property
+    def kind(self):
+        return "New file" if self.needs_new_file else "Access"
+
+    @property
+    def requester(self):
+        return self.user
+
+    @property
+    def file_was_declined(self):
+        """Whether the instructor got access but not the new file they asked for."""
+        return (
+            self.needs_new_file
+            and self.status == self.Status.APPROVED
+            and self.denial_reason != ""
+        )
+
+    def approve_access(self, file_denial_reason=""):
+        """Give access without making a file, saying why if one was requested."""
+        self.record_review(self.Status.APPROVED, file_denial_reason)
         ResourceAccess.objects.update_or_create(
             user_id=self.user_id,
             resource_id=self.resource_id,
             defaults={"last_verified": timezone.now()},
         )
-        self.record_review(self.Status.APPROVED)
 
 
 class Playlist(models.Model):
@@ -2514,25 +2609,11 @@ class AuthToken(models.Model):
         return f"Token ending {self.token[-4:]}"
 
 
-def get_date_5_days_from_now():
-    return timezone.localdate() + timedelta(days=5)
-
-
-class ResourceIntakeRequest(ReviewedRequest):
+class ResourceIntakeRequest(FileRequest):
     kind = "New resource"
 
     class Meta:
         constraints = [
-            # A denied request does not stop anyone from requesting the title again.
-            models.UniqueConstraint(
-                fields=["resource_title", "resource_name_disambiguator"],
-                condition=~models.Q(status=ReviewedRequest.Status.DENIED),
-                name="unique_resource_title_and_disambiguator",
-                violation_error_code="unique_together",
-                violation_error_message=(
-                    "A request for this title and disambiguator already exists."
-                ),
-            ),
             acknowledgements_constraint("resource_intake_request"),
             one_byu_owner_constraint("resource_intake_request"),
         ]
@@ -2541,7 +2622,6 @@ class ResourceIntakeRequest(ReviewedRequest):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    date_needed = models.DateField(default=get_date_5_days_from_now)
     generated_resource = models.ForeignKey(
         Resource,
         on_delete=models.SET_NULL,
@@ -2559,33 +2639,6 @@ class ResourceIntakeRequest(ReviewedRequest):
         help_text="Provide some information that would differentiate this resource from another of the same name (e.g. release year, starring actor/actress, or director)",
     )
     imdb_link = models.URLField(default="", blank=True)
-    audio_language = models.ForeignKey(
-        Language,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-    )
-    audio_language_other = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-        help_text="Audio language that isn't in the list.",
-    )
-    subtitle_language = models.ForeignKey(
-        Language,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-    )
-    subtitle_language_other = models.CharField(
-        max_length=255,
-        blank=True,
-        default="",
-        help_text="Subtitle language that isn't in the list.",
-    )
-
     # BYU ownership
     owned_by_byu_library = models.BooleanField(
         default=False, verbose_name=BYU_LIBRARY_LABEL
@@ -2612,13 +2665,13 @@ class ResourceIntakeRequest(ReviewedRequest):
     self_harm_or_suicide = models.BooleanField(default=False)
     drug_use = models.BooleanField(default=False)
 
-    special_requests = models.TextField(max_length=255, blank=True, default="")
-    # A lab assistant's unfinished answers in the approval form.
-    approval_draft = models.JSONField(default=dict, blank=True)
-
     # Legal compliance
     acknowledged_compliance = models.BooleanField(default=False)
     acknowledged_fair_use_limitation = models.BooleanField(default=False)
+
+    @property
+    def requester(self):
+        return self.owner
 
     def __str__(self):
         return f"Content request for {self.resource_title} by {self.owner} due by {self.date_needed}"

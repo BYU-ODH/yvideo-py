@@ -16,6 +16,7 @@ from ..factories import ResourceFactory
 from ..factories import ResourceFileFactory
 from ..factories import UserFactory
 from ..models import Language
+from ..models import RequestAlreadyProcessed
 from ..models import Resource
 from ..models import ResourceAccess
 from ..models import ResourceAccessRequest
@@ -124,8 +125,8 @@ class ResourceAccessRequestTests(TestCase):
         self.assertFalse(self.instructor.can_access_resource(self.resource))
         response = self.client.get(self.url, {"q": "Amelie"})
         self.assertContains(response, "Access requested")
-        self.assertNotContains(response, "Request access")
-        self.assertNotContains(response, 'id="request-access-modal"')
+        self.assertNotContains(response, "Request access to Amelie")
+        self.assertContains(response, "Request a new file of Amelie (2001)")
 
         lab_assistant = UserFactory(lab_assistant=True, netid="rar_la")
         self.client.force_login(lab_assistant)
@@ -154,6 +155,105 @@ class ResourceAccessRequestTests(TestCase):
         self.assertContains(response, "You already have access")
         self.assertContains(response, "<td>Approved</td>", html=True)
         self.assertContains(response, "<td>Access</td>", html=True)
+
+    def test_requesting_a_new_file_of_an_existing_resource(self):
+        english = Language.objects.get(bcp47="en")
+        spanish = Language.objects.get(bcp47="es")
+
+        self.request_access(
+            self.resource,
+            needs_new_file="yes",
+            audio_language=spanish.pk,
+            subtitle_track_languages=[english.pk],
+            date_needed=(timezone.localdate() + timedelta(days=7)).isoformat(),
+        )
+
+        access_request = ResourceAccessRequest.objects.get()
+        self.assertTrue(access_request.needs_new_file)
+        self.assertEqual(access_request.audio_language, spanish)
+        self.assertEqual(list(access_request.subtitle_track_languages.all()), [english])
+        response = self.client.get(self.url, {"q": "Amelie"})
+        self.assertContains(response, "New file requested.")
+
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+        response = self.client.get(reverse("resource_access_requests"))
+        self.assertContains(response, "Spanish (es)")
+        self.assertContains(
+            response,
+            reverse("process_resource_access_request", args=[access_request.pk]),
+        )
+        self.assertContains(response, "Approve access only: ")
+
+        approve = reverse("approve_resource_access_request", args=[access_request.pk])
+        self.client.post(approve)
+        self.assertFalse(self.instructor.can_access_resource(self.resource))
+
+        self.client.post(approve, {"denial_reason": "Already have a Spanish copy"})
+
+        self.assertTrue(self.instructor.can_access_resource(self.resource))
+        self.client.force_login(self.instructor)
+        response = self.client.get(self.url)
+        self.assertContains(
+            response,
+            "Access approved. New file declined: Already have a Spanish copy",
+        )
+
+    def test_a_new_file_request_needs_an_audio_language(self):
+        response = self.request_access(self.resource, needs_new_file="yes")
+
+        self.assertIn(
+            "Your request was not sent",
+            str(next(iter(get_messages(response.wsgi_request)))),
+        )
+        self.assertFalse(ResourceAccessRequest.objects.exists())
+
+    def test_a_new_file_can_be_requested_while_access_is_pending(self):
+        self.request_access(self.resource)
+
+        self.request_access(
+            self.resource,
+            needs_new_file="yes",
+            audio_language=Language.objects.get(bcp47="fr").pk,
+            date_needed=(timezone.localdate() + timedelta(days=7)).isoformat(),
+        )
+
+        self.assertTrue(ResourceAccessRequest.objects.get().needs_new_file)
+
+    def test_file_answers_are_ignored_when_no_new_file_is_needed(self):
+        self.request_access(
+            self.resource, needs_new_file="no", special_requests="left over"
+        )
+
+        self.assertEqual(ResourceAccessRequest.objects.get().special_requests, "")
+
+    def test_someone_with_access_can_request_a_new_file_but_not_access(self):
+        ResourceAccess.objects.create(user=self.instructor, resource=self.resource)
+        ResourceFileFactory(
+            resource=self.resource,
+            version="Theatrical cut",
+            audio_language=Language.objects.get(bcp47="fr"),
+        )
+
+        response = self.client.get(self.url, {"q": "Amelie"})
+        self.assertContains(response, "You already have access")
+        self.assertContains(response, "Request a new file of Amelie (2001)")
+        self.assertContains(response, "<td>Theatrical cut</td>", html=True)
+        self.assertContains(response, "<td>French (fr)</td>", html=True)
+
+        self.request_access(self.resource, needs_new_file="no")
+        self.assertFalse(ResourceAccessRequest.objects.exists())
+
+        self.request_access(
+            self.resource,
+            needs_new_file="yes",
+            audio_language=Language.objects.get(bcp47="en").pk,
+            date_needed=(timezone.localdate() + timedelta(days=7)).isoformat(),
+        )
+        self.assertTrue(ResourceAccessRequest.objects.get().needs_new_file)
+
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+        response = self.client.get(reverse("resource_access_requests"))
+        self.assertNotContains(response, "Approve access only: ")
 
     def test_denied_request_shows_reason_and_can_be_requested_again(self):
         self.request_access(self.resource)
@@ -185,6 +285,21 @@ class ResourceAccessRequestTests(TestCase):
         )
         self.assertFalse(self.instructor.can_access_resource(self.resource))
 
+    def test_denying_a_request_requires_a_reason(self):
+        self.request_access(self.resource)
+        access_request = ResourceAccessRequest.objects.get()
+        self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
+
+        response = self.client.post(
+            reverse("deny_resource_access_request", args=[access_request.pk]),
+            {"denial_reason": "  "},
+            follow=True,
+        )
+
+        self.assertContains(response, "Give a reason")
+        access_request.refresh_from_db()
+        self.assertEqual(access_request.status, ResourceAccessRequest.Status.PENDING)
+
     def test_a_decided_request_cannot_be_decided_again(self):
         self.request_access(self.resource)
         access_request = ResourceAccessRequest.objects.get()
@@ -192,34 +307,57 @@ class ResourceAccessRequestTests(TestCase):
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))
 
         response = self.client.post(
-            reverse("approve_resource_access_request", args=[access_request.pk])
+            reverse("approve_resource_access_request", args=[access_request.pk]),
+            follow=True,
         )
 
-        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, "already been processed")
         self.assertFalse(self.instructor.can_access_resource(self.resource))
 
-    def test_admin_can_approve_and_deny_from_the_django_admin(self):
-        other = ResourceFactory(name="Delicatessen")
+        process_url = reverse(
+            "process_resource_access_request", args=[access_request.pk]
+        )
+        access_request.delete()
+        response = self.client.get(process_url, follow=True)
+        self.assertContains(response, "already been processed")
+
+    def test_a_denial_does_not_overwrite_a_simultaneous_approval(self):
         self.request_access(self.resource)
-        self.request_access(other)
-        to_approve = ResourceAccessRequest.objects.get(resource=self.resource)
-        to_deny = ResourceAccessRequest.objects.get(resource=other)
+        seen_by_denier = ResourceAccessRequest.objects.get()
+        ResourceAccessRequest.objects.get().approve_access()
+
+        with self.assertRaises(RequestAlreadyProcessed):
+            seen_by_denier.deny("Too late")
+
+        self.assertEqual(
+            ResourceAccessRequest.objects.get().status,
+            ResourceAccessRequest.Status.APPROVED,
+        )
+
+    def test_bulk_approval_in_the_admin_skips_requests_for_a_new_file(self):
+        self.request_access(self.resource)
+        new_file = ResourceAccessRequest.objects.create(
+            user=self.instructor,
+            resource=ResourceFactory(name="Delicatessen"),
+            needs_new_file=True,
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        )
         self.client.force_login(UserFactory(admin=True, netid="rar_admin"))
-        changelist = reverse("admin:core_resourceaccessrequest_changelist")
 
         self.client.post(
-            changelist,
-            {"action": "approve_selected", "_selected_action": [to_approve.pk]},
-        )
-        self.client.post(
-            changelist,
-            {"action": "deny_selected", "_selected_action": [to_deny.pk]},
+            reverse("admin:core_resourceaccessrequest_changelist"),
+            {
+                "action": "approve_selected",
+                "_selected_action": list(
+                    ResourceAccessRequest.objects.values_list("pk", flat=True)
+                ),
+            },
         )
 
         self.assertTrue(self.instructor.can_access_resource(self.resource))
-        self.assertFalse(self.instructor.can_access_resource(other))
-        to_deny.refresh_from_db()
-        self.assertEqual(to_deny.status, ResourceAccessRequest.Status.DENIED)
+        new_file.refresh_from_db()
+        self.assertEqual(new_file.status, ResourceAccessRequest.Status.PENDING)
 
     def test_lab_assistants_review_requests_but_nothing_else_in_the_django_admin(self):
         self.client.force_login(UserFactory(lab_assistant=True, netid="rar_la"))

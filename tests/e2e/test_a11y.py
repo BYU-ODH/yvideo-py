@@ -28,7 +28,9 @@ import pytest
 
 from core.models import Content
 from core.models import Playlist
+from core.models import Resource
 from core.models import ResourceIntakeRequest
+from core.models import User
 from core.user_guide import PAGES as USER_GUIDE_PAGES
 from ic.testing import FFMPEG_AVAILABLE
 from ic.testing import make_video_item
@@ -233,7 +235,6 @@ def awkward_data(seeded_demo_data):
     from core.factories import PlaylistFactory
     from core.models import Language
     from core.models import ResourceAccessRequest
-    from core.models import ResourceIntakeRequest
 
     playlist = Playlist.objects.get(name="Demo Review Shelf")
     birds = Content.objects.get(title="Birds Overview")
@@ -267,6 +268,14 @@ def awkward_data(seeded_demo_data):
         resource_access_request=ResourceAccessRequest.objects.create(
             user=playlist.owner,
             resource=birds.resource_file.resource,
+            acknowledged_compliance=True,
+            acknowledged_fair_use_limitation=True,
+        ),
+        new_file_request=ResourceAccessRequest.objects.create(
+            user=User.objects.get(netid="profada"),
+            resource=birds.resource_file.resource,
+            needs_new_file=True,
+            audio_language=Language.objects.get(bcp47="en"),
             acknowledged_compliance=True,
             acknowledged_fair_use_limitation=True,
         ),
@@ -311,6 +320,9 @@ FULL_PAGE_VIEWS = {
     "logged_out": lambda d, everything: "/logged-out/",
     "request_resource": lambda d, everything: "/resource-intake-request/?q=Grid",
     "resource_access_requests": lambda d, everything: "/resource-access-requests/",
+    "process_resource_access_request": lambda d, everything: (
+        f"/resource-access-requests/{d.new_file_request.pk}/process/"
+    ),
     "approve_resource_intake_request": lambda d, everything: (
         f"/resource-intake-requests/{d.resource_intake_request.pk}/approve/"
     ),
@@ -579,27 +591,17 @@ def test_the_resource_request_form_has_no_a11y_violations_when_it_rejects_a_subm
     assert_no_violations(page, "the rejected resource request form")
 
 
-def test_the_duplicate_title_message_has_no_a11y_violations(
-    logged_in_page: Page, live_server
-):
-    ResourceIntakeRequest.objects.create(
-        resource_title="A11y Duplicate",
-        acknowledged_compliance=True,
-        acknowledged_fair_use_limitation=True,
-    )
+def test_the_library_matches_have_no_a11y_violations(logged_in_page: Page, live_server):
+    Resource.objects.filter(name="Grid").update(imdb_id="tt7654321")
     page = logged_in_page
-    page.goto(f"{live_server.url}/resource-intake-request/?q=A11y Duplicate")
+    page.goto(f"{live_server.url}/resource-intake-request/?q=No such film")
     form = page.locator("#resource-intake-form")
-    form.get_by_label("Resource Title").fill("A11y Duplicate")
-    form.get_by_role("combobox", name="Audio Language").select_option(index=1)
-    for checkbox in form.locator("input[type=checkbox][name^=acknowledged]").all():
-        checkbox.check()
-    form.get_by_role("button", name="Submit").click()
-    page.wait_for_selector("#title-collision-error")
+    form.get_by_label("Resource Title").fill("Grid")
+    form.get_by_label("IMDb Link").fill("https://www.imdb.com/title/tt7654321/")
+    form.get_by_label("IMDb Link").press("Tab")
+    expect(form.get_by_role("table")).to_have_count(2)
 
-    assert_no_violations(
-        page, "the duplicate title message", include=["#resource-intake-form"]
-    )
+    assert_no_violations(page, "the library matches", include=["#resource-intake-form"])
 
 
 def test_the_title_disambiguator_info_popover_has_no_a11y_violations(
@@ -1101,20 +1103,21 @@ def test_the_request_access_modal_has_no_a11y_violations(
 
     flagged = modal.locator(".resource-intake-field-error")
     confirm.click()
-    expect(flagged).to_have_count(2)
+    expect(flagged).to_have_count(3)
     assert_no_violations(
         page, "request access modal with errors", include=["#request-access-modal"]
     )
 
     for checkbox in modal.locator("input[type=checkbox]").all():
         checkbox.check()
+    modal.get_by_role("combobox", name="Audio Language").select_option(index=1)
     expect(flagged).to_have_count(0)
     assert_no_violations(
         page, "request access modal after agreeing", include=["#request-access-modal"]
     )
 
     confirm.click()
-    expect(page.get_by_text("Your request for access")).to_be_visible()
+    expect(page.get_by_text("Your request for a new file")).to_be_visible()
 
 
 def test_the_deny_request_modal_has_no_a11y_violations(
@@ -1125,7 +1128,9 @@ def test_the_deny_request_modal_has_no_a11y_violations(
     page.get_by_role("button", name="Deny", exact=False).first.click()
     modal = page.locator("#deny-request-modal")
 
-    expect(modal.get_by_text("The instructor will see this reason.")).to_be_visible()
+    expect(
+        modal.get_by_text("the instructor will see exactly what you write")
+    ).to_be_visible()
     expect(modal.get_by_role("button", name="Deny")).to_be_enabled()
     modal.get_by_label("Reason").fill("No proof of ownership")
     assert_no_violations(page, "deny request modal", include=["#deny-request-modal"])
@@ -1289,6 +1294,11 @@ AUDITED_TEMPLATES = {
     "core/partials/search_wrapper.html",
     "core/partials/member_assignment_list.html",
     "core/partials/course_assignment_list.html",
+    "core/partials/intake_conflict.html",
+    "core/partials/intake_approval_resource.html",
+    "core/partials/file_request_fields.html",
+    "core/partials/file_request_details.html",
+    "core/partials/resource_files.html",
     "core/partials/resource_intake_request.html",
     "core/partials/legal_compliance_checkboxes.html",
     "core/resource_access_requests.html",

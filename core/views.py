@@ -14,13 +14,13 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.contrib.auth.views import redirect_to_login
 from django.contrib.messages.storage.base import Message
-from django.core.exceptions import NON_FIELD_ERRORS
 from django.db import IntegrityError
 from django.db import transaction
 from django.db.models import Count
 from django.db.models import Prefetch
 from django.db.models import ProtectedError
 from django.db.models import Q
+from django.db.models import prefetch_related_objects
 from django.db.models.functions import Lower
 from django.http import Http404
 from django.http import HttpResponse
@@ -47,11 +47,12 @@ from . import user_guide as guide
 from .forms import AssignCoursesForm
 from .forms import AssignMemberForm
 from .forms import EditAssignedCoursesForm
-from .forms import LegalComplianceForm
 from .forms import PlaylistSettingsForm
+from .forms import ResourceAccessRequestForm
 from .forms import ResourceIntakeRequestForm
-from .intake_approval import RequestAlreadyProcessed
+from .intake_approval import FileApprovalForm
 from .intake_approval import ResourceIntakeApprovalForm
+from .intake_approval import intake_conflicts
 from .middleware import keep_form_on_back
 from .models import THUMBNAIL_COLORS
 from .models import THUMBNAIL_TEXT_COLORS
@@ -60,11 +61,13 @@ from .models import Content
 from .models import Playlist
 from .models import PlaylistRole
 from .models import PlaylistUserAccess
+from .models import RequestAlreadyProcessed
 from .models import Resource
 from .models import ResourceAccessRequest
 from .models import ResourceFile
 from .models import ResourceFileKey
 from .models import ResourceIntakeRequest
+from .models import Subtitle
 from .models import Thumbnail
 from .models import User
 from .models import UserCourses
@@ -1564,6 +1567,26 @@ def _barcoded_files(lookup):
     )
 
 
+def _files_and_subtitles(prefix=""):
+    """Prefetches for core/partials/resource_files.html."""
+    return (
+        Prefetch(
+            f"{prefix}resource_files",
+            queryset=ResourceFile.objects.filter(is_projection_file=False)
+            .select_related("audio_language", "burned_in_subtitles_language")
+            .order_by("version", "pk"),
+            to_attr="viewable_files",
+        ),
+        Prefetch(
+            f"{prefix}subtitles",
+            queryset=Subtitle.objects.select_related("language").order_by(
+                "language__language", "name"
+            ),
+            to_attr="subtitle_tracks",
+        ),
+    )
+
+
 def _search_resources(user, query):
     """Library resources matching a title or barcode, flagged with the user's status."""
     resources = list(
@@ -1575,23 +1598,26 @@ def _search_resources(user, query):
         )
         .distinct()
         .order_by(title_sort("name"), Lower("name_disambiguator"), "pk")
-        .prefetch_related(_barcoded_files("resource_files"))[:SEARCH_RESULT_LIMIT]
+        .prefetch_related(_barcoded_files("resource_files"), *_files_and_subtitles())[
+            :SEARCH_RESULT_LIMIT
+        ]
     )
     accessible_ids = set(
         user.accessible_resources()
         .filter(pk__in=[r.pk for r in resources])
         .values_list("pk", flat=True)
     )
-    pending_ids = set(
+    pending = dict(
         ResourceAccessRequest.objects.filter(
             user=user,
             resource__in=resources,
             status=ResourceAccessRequest.Status.PENDING,
-        ).values_list("resource_id", flat=True)
+        ).values_list("resource_id", "needs_new_file")
     )
     for resource in resources:
         resource.user_has_access = resource.pk in accessible_ids
-        resource.access_requested = resource.pk in pending_ids
+        resource.already_requested = resource.pk in pending
+        resource.file_requested = pending.get(resource.pk, False)
     return resources
 
 
@@ -1601,29 +1627,48 @@ def request_resource_access(request, resource_id):
     resource = get_object_or_404(
         Resource.objects.exclude(media_type=Resource.MediaType.WEB), pk=resource_id
     )
-    compliance = LegalComplianceForm(request.POST)
-    if not compliance.is_valid():
+    form = ResourceAccessRequestForm(request.POST)
+    requests = ResourceAccessRequest.objects.filter(
+        user=request.user, resource=resource
+    )
+    pending = requests.filter(status=ResourceAccessRequest.Status.PENDING)
+    if form.has_error("acknowledged_compliance") or form.has_error(
+        "acknowledged_fair_use_limitation"
+    ):
         messages.error(
             request,
             "Please agree to the legal compliance terms before requesting access.",
         )
-    elif not request.user.can_access_resource(resource):
-        # A new request replaces a decided one. The revision keeps a record of who
-        # agreed to the terms.
-        with reversion.create_revision():
-            ResourceAccessRequest.objects.filter(
-                user=request.user, resource=resource
-            ).exclude(status=ResourceAccessRequest.Status.PENDING).delete()
-            ResourceAccessRequest.objects.get_or_create(
-                user=request.user, resource=resource, defaults=compliance.cleaned_data
-            )
+    elif not form.is_valid():
+        field_name, errors = next(iter(form.errors.items()))
+        messages.error(
+            request,
+            f"Your request was not sent. {form[field_name].label}: {errors[0]}",
+        )
+    elif not pending.filter(needs_new_file=True).exists() and (
+        form.cleaned_data["needs_new_file"]
+        or not (pending.exists() or request.user.can_access_resource(resource))
+    ):
+        # A new request replaces a decided one, or one that only asked for access. The
+        # revision keeps a record of who agreed to the terms.
+        with transaction.atomic(), reversion.create_revision():
+            requests.delete()
+            access_request = form.save(commit=False)
+            access_request.user = request.user
+            access_request.resource = resource
+            access_request.save()
+            form.save_m2m()
             reversion.set_user(_spoof_actor(request))
+        wanted = "a new file of" if access_request.needs_new_file else "access to"
         messages.success(
             request,
-            f"Your request for access to {resource} has been submitted. Please bring "
+            f"Your request for {wanted} {resource} has been submitted. Please bring "
             "your physical copy of this resource to the Humanities Learning Commons "
-            "(HLC) in 1141 JFSB as proof of ownership.",
+            "(HLC) in 1141 JFSB as proof of ownership. If BYU owns the copy, please "
+            "bring us that copy.",
         )
+    elif pending.exists():
+        messages.info(request, f"You already have a pending request for {resource}.")
     params = {"q": request.POST.get("q") or resource.name}
     if playlist_id := request.POST.get("playlist_id"):
         params["playlist_id"] = playlist_id
@@ -1637,15 +1682,24 @@ def resource_access_requests(request):
         ResourceAccessRequest.objects.filter(
             status=ResourceAccessRequest.Status.PENDING
         )
-        .select_related("user", "resource")
-        .prefetch_related(_barcoded_files("resource__resource_files"))
+        .select_related("user", "resource", "audio_language", "subtitle_language")
+        .prefetch_related(
+            _barcoded_files("resource__resource_files"), "subtitle_track_languages"
+        )
         .order_by("created_at")
     )
+    for access_request in pending:
+        # Only a request for a new file can come from someone who already has access.
+        access_request.has_access = (
+            access_request.needs_new_file
+            and access_request.user.can_access_resource(access_request.resource)
+        )
     intake_requests = (
         ResourceIntakeRequest.objects.filter(
             status=ResourceIntakeRequest.Status.PENDING
         )
-        .select_related("owner")
+        .select_related("owner", "audio_language", "subtitle_language")
+        .prefetch_related("subtitle_track_languages")
         .order_by("date_needed", "created_at")
     )
     return render(
@@ -1659,29 +1713,62 @@ def resource_access_requests(request):
     )
 
 
+REASON_REQUIRED_MESSAGE = "Give a reason, so the instructor knows why."
+ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
+
+
+def explain_already_processed(view):
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except RequestAlreadyProcessed:
+            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+
+    return wrapper
+
+
+def _pending_request(model, pk):
+    # An instructor's newer request replaces the old one, so it may also be gone.
+    pending = model.objects.filter(pk=pk, status=model.Status.PENDING).first()
+    if pending is None:
+        raise RequestAlreadyProcessed
+    return pending
+
+
 @require_POST
 @lab_assistant_required
+@explain_already_processed
 def approve_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(
-        ResourceAccessRequest,
-        pk=access_request_id,
-        status=ResourceAccessRequest.Status.PENDING,
-    )
+    access_request = _pending_request(ResourceAccessRequest, access_request_id)
+    reason = request.POST.get("denial_reason", "").strip()
+    if access_request.needs_new_file and not reason:
+        return _back_to_resource_requests(
+            request, REASON_REQUIRED_MESSAGE, level=messages.ERROR
+        )
     with reversion.create_revision():
-        access_request.approve()
+        access_request.approve_access(
+            file_denial_reason=reason if access_request.needs_new_file else ""
+        )
         reversion.set_user(_spoof_actor(request))
         reversion.set_comment("Approved resource access request")
+    declined = " and declined the new file" if access_request.needs_new_file else ""
     messages.success(
         request,
         f"Granted {access_request.user.get_full_name()} access to "
-        f"{access_request.resource}.",
+        f"{access_request.resource}{declined}.",
     )
     return redirect("resource_access_requests")
 
 
 def _deny_request(request, pending_request, description):
+    reason = request.POST.get("denial_reason", "").strip()
+    if not reason:
+        return _back_to_resource_requests(
+            request, REASON_REQUIRED_MESSAGE, level=messages.ERROR
+        )
     with reversion.create_revision():
-        pending_request.deny(request.POST.get("denial_reason", "").strip())
+        pending_request.deny(reason)
         reversion.set_user(_spoof_actor(request))
         reversion.set_comment(f"Denied {pending_request._meta.verbose_name}")
     messages.success(request, f"Denied {description}.")
@@ -1690,60 +1777,66 @@ def _deny_request(request, pending_request, description):
 
 @require_POST
 @lab_assistant_required
+@explain_already_processed
 def deny_resource_access_request(request, access_request_id):
-    access_request = get_object_or_404(
-        ResourceAccessRequest,
-        pk=access_request_id,
-        status=ResourceAccessRequest.Status.PENDING,
-    )
+    access_request = _pending_request(ResourceAccessRequest, access_request_id)
     return _deny_request(
         request,
         access_request,
-        f"{access_request.user.get_full_name()}'s access to {access_request.resource}",
+        f"{access_request.user.get_full_name()}'s "
+        f"{'request for a new file of' if access_request.needs_new_file else 'access to'} "
+        f"{access_request.resource}",
     )
 
 
 @require_POST
 @lab_assistant_required
+@explain_already_processed
 def deny_resource_intake_request(request, intake_request_id):
-    intake_request = get_object_or_404(
-        ResourceIntakeRequest,
-        pk=intake_request_id,
-        status=ResourceIntakeRequest.Status.PENDING,
-    )
+    intake_request = _pending_request(ResourceIntakeRequest, intake_request_id)
     return _deny_request(
         request, intake_request, f"the request for {intake_request.resource_title}"
     )
 
 
-ALREADY_PROCESSED_MESSAGE = "That request has already been processed."
+@require_http_methods(["GET", "POST"])
+@lab_assistant_required
+@keep_form_on_back
+@explain_already_processed
+def approve_resource_intake_request(request, intake_request_id):
+    intake_request = _pending_request(ResourceIntakeRequest, intake_request_id)
+    return _process_file_request(
+        request,
+        intake_request,
+        ResourceIntakeApprovalForm,
+        intake_request.resource_title,
+    )
 
 
 @require_http_methods(["GET", "POST"])
 @lab_assistant_required
 @keep_form_on_back
-def approve_resource_intake_request(request, intake_request_id):
-    intake_request = get_object_or_404(
-        ResourceIntakeRequest.objects.select_related(
-            "owner", "audio_language", "subtitle_language"
-        ),
-        pk=intake_request_id,
+@explain_already_processed
+def process_resource_access_request(request, access_request_id):
+    access_request = _pending_request(ResourceAccessRequest, access_request_id)
+    prefetch_related_objects([access_request], *_files_and_subtitles("resource__"))
+    return _process_file_request(
+        request, access_request, FileApprovalForm, str(access_request.resource)
     )
-    if intake_request.status != ResourceIntakeRequest.Status.PENDING:
-        return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+
+
+def _process_file_request(request, file_request, form_class, title):
     if "save_draft" in request.POST:
-        intake_request.approval_draft = ResourceIntakeApprovalForm.draft_from(
-            request.POST
-        )
-        intake_request.save(update_fields=["approval_draft"])
+        file_request.approval_draft = form_class.draft_from(request.POST)
+        file_request.save(update_fields=["approval_draft"])
         return HttpResponse(
             f"Progress saved at {date_format(timezone.localtime(), 'TIME_FORMAT')}."
         )
-    form = ResourceIntakeApprovalForm(
+    form = form_class(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
-        initial=intake_request.approval_draft,
-        intake_request=intake_request,
+        initial=file_request.approval_draft,
+        file_request=file_request,
     )
     if form.is_bound and form.is_valid():
         if form.checking:
@@ -1752,12 +1845,12 @@ def approve_resource_intake_request(request, intake_request_id):
             with transaction.atomic(), reversion.create_revision():
                 resource, _ = form.approve()
                 reversion.set_user(_spoof_actor(request))
-                reversion.set_comment("Approved new resource request")
-        except RequestAlreadyProcessed:
-            return _back_to_resource_requests(request, ALREADY_PROCESSED_MESSAGE)
+                reversion.set_comment(f"Approved {file_request.kind.lower()} request")
         except IntegrityError:
             logger.exception(
-                "Could not approve resource intake request %s", intake_request.pk
+                "Could not approve %s %s",
+                file_request._meta.verbose_name,
+                file_request.pk,
             )
             form.add_error(
                 None,
@@ -1766,25 +1859,21 @@ def approve_resource_intake_request(request, intake_request_id):
         else:
             return _back_to_resource_requests(
                 request,
-                f"Approved the request for {intake_request.resource_title}. "
-                f"{intake_request.owner.get_full_name()} now has access to {resource}.",
+                f"Approved the request for {title}. The file was added, and "
+                f"{file_request.requester.get_full_name()} has access to {resource}.",
                 level=messages.SUCCESS,
             )
+    context = {"form": form, "file_request": file_request}
     if request.method == "POST":
-        return render(
-            request,
-            "core/partials/intake_approval_form.html",
-            {"form": form, "intake_request": intake_request},
-        )
+        return render(request, "core/partials/intake_approval_form.html", context)
     return render(
         request,
         "core/intake_approval.html",
-        {
-            "form": form,
-            "intake_request": intake_request,
+        context
+        | {
             "breadcrumbs": breadcrumb_trail(
                 ("Resource Requests", reverse("resource_access_requests")),
-                (f"Process {intake_request.resource_title}", None),
+                (f"Process {title}", None),
             ),
         },
     )
@@ -1830,13 +1919,13 @@ def _resource_request_playlist_id(request):
 def request_resource(request):
     playlist_id = _resource_request_playlist_id(request)
     query = normalize_whitespace(request.GET.get("q", ""))
-    title_collision_error = False
     if request.method == "POST":
         form = ResourceIntakeRequestForm(request.POST)
         if form.is_valid():
             content_request = form.save(commit=False)
             content_request.owner = request.user
             content_request.save()
+            form.save_m2m()
             messages.success(
                 request,
                 "Your resource request has been submitted. Please bring your VHS, "
@@ -1846,28 +1935,21 @@ def request_resource(request):
             )
             params = {"playlist_id": playlist_id} if playlist_id else None
             return redirect(reverse("request_resource", query=params))
-        else:
-            title_collision_error = form.has_error(
-                NON_FIELD_ERRORS, code="unique_together"
-            )
-
-        invalid_fields = [name for name in form.errors if name in form.fields]
-        if title_collision_error:
-            title_fields = ["resource_title", "resource_name_disambiguator"]
-            invalid_fields += title_fields
-            for field_name in title_fields:
-                form.fields[field_name].widget.attrs["aria-describedby"] = (
-                    "title-collision-error"
-                )
-            # The page reloads at the top, far from the form.
-            form.fields["resource_title"].widget.attrs["autofocus"] = True
-        for field_name in invalid_fields:
-            widget = form.fields[field_name].widget
-            widget.attrs["class"] = (
-                f"{widget.attrs.get('class', '')} invalid-input".strip()
-            )
     else:
         form = ResourceIntakeRequestForm(initial={"resource_title": query})
+
+    # The page reloads at the top, far from the form.
+    for field_name in ("resource_title", "imdb_link"):
+        if form.has_error(field_name):
+            form.fields[field_name].widget.attrs["autofocus"] = True
+            break
+    invalid_fields = {name for name in form.errors if name in form.fields}
+    if form.conflicts["title"]["invalid"]:
+        invalid_fields |= {"resource_title", "resource_name_disambiguator"}
+    for field_name in invalid_fields:
+        form.fields[field_name].widget.attrs.update(
+            {"class": "invalid-input", "aria-invalid": "true"}
+        )
 
     results = _search_resources(request.user, query) if query else []
     return render(
@@ -1875,18 +1957,37 @@ def request_resource(request):
         "core/partials/resource_intake_request.html",
         {
             "form": form,
-            "title_collision_error": title_collision_error,
+            "conflicts": form.conflicts,
             "query": query,
             "playlist_id": playlist_id,
             "results": results,
-            "any_requestable": any(
-                not r.user_has_access and not r.access_requested for r in results
-            ),
-            # Its ids must differ from the intake form's copy of the same checkboxes.
-            "access_form": LegalComplianceForm(auto_id="access-%s"),
+            "any_requestable": any(not r.file_requested for r in results),
+            # Its ids must differ from the intake form's copy of the same fields.
+            "access_form": ResourceAccessRequestForm(auto_id="access-%s"),
             "my_requests": _requests_by(request.user),
             "breadcrumbs": breadcrumb_trail(("Request a resource", None)),
         },
+    )
+
+
+@require_GET
+@instructor_required
+def resource_intake_conflicts(request):
+    conflicts = intake_conflicts(
+        request.GET.get("resource_title", ""),
+        request.GET.get("resource_name_disambiguator", ""),
+        request.GET.get("imdb_link", ""),
+    )
+    return JsonResponse(
+        {
+            name: {
+                "html": render_to_string(
+                    "core/partials/intake_conflict.html", {"conflict": conflict}
+                ),
+                "invalid": conflict["invalid"],
+            }
+            for name, conflict in conflicts.items()
+        }
     )
 
 

@@ -1,7 +1,7 @@
 {% extends "core/partials/modals/user_view_modal.html" %}
 
 {% block modal_classes %}request-modal narrow-modal{% endblock %}
-{% block modal_title %}Request access{% endblock %}
+{% block modal_title %}<span data-field="heading">Request access</span>{% endblock %}
 {% block modal_body_classes %}column-flex{% endblock %}
 {% block modal_body %}
     <form method="post" class="column-flex" novalidate>
@@ -13,14 +13,27 @@
         <p>
             Resource: <strong data-field="resource"></strong>
         </p>
+        <section aria-label="What Y-Video already has" tabindex="0" data-files>
+        </section>
+        <fieldset class="file-request-question" data-file-question>
+            <legend>{{ access_form.needs_new_file.label }}</legend>
+            {% for radio in access_form.needs_new_file %}
+                <label for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>
+            {% endfor %}
+        </fieldset>
+        <fieldset class="file-request-section" data-file-section>
+            <legend>New file</legend>
+            {% include "core/partials/file_request_fields.html" with form=access_form %}
+        </fieldset>
         {% include "core/partials/legal_compliance_checkboxes.html" with form=access_form %}
 
         <p>
             After requesting, bring your physical copy of this resource to the Humanities Learning
-            Commons (HLC) in 1141 JFSB as proof of ownership.
+            Commons (HLC) in 1141 JFSB as proof of ownership. If BYU owns the copy, please bring us
+            that copy.
         </p>
         <div class="row-flex">
-            <button type="submit" class="blue-button">Request access</button>
+            <button type="submit" class="blue-button" data-field="heading">Request access</button>
             <button type="button"
                     class="cancel-button"
                     command="close"
